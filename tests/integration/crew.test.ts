@@ -47,7 +47,7 @@ async function everything(w: Awaited<ReturnType<typeof world>>) {
     askAgain: () => crew.askAgain(m, { ...place, allowed: [] }),
     recordAnswer: () => crew.recordAnswer(m, { ...place, response: 'declined', was: was(shift), allowed: [] }),
     allowOverlap: () => crew.allowOverlap(m, { ...place, key: 'x' }),
-    markTold: () => markTold(m, { notificationId: message!.id }),
+    markTold: () => markTold(m, { notificationIds: [message!.id] }),
     getCrew: () => getCrew(m, event.id),
   })
 }

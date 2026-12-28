@@ -82,6 +82,18 @@ test('someone else changed the shift: nothing is overwritten, and the latest ver
   await data.close()
 })
 
+test('links in "Needs attention" lead to the right part of the event page', async ({ page }) => {
+  await signInAs(page, 'owner')
+  await page.goto('/?attention=all')
+  const demo = page.getByRole('region', { name: 'Needs attention' }).getByRole('listitem').filter({ hasText: /Skopje Jazz Evening|Школски концерт/ })
+  const links = await demo.getByRole('link').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')!).filter((href) => href.includes('#')))])
+  expect(links.map((href) => href.replace(/.*#([a-z]+).*/, '$1'))).toEqual(expect.arrayContaining(['gear', 'shift']))
+  for (const href of links) {
+    await page.goto(href)
+    await expect(page.locator(`[id="${href.split('#')[1]}"]`)).toBeInViewport()
+  }
+})
+
 test('home and event page list what needs attention until it is solved', async ({ page }) => {
   const data = await crewData()
   const helper = await data.person('Helper', null)
@@ -94,7 +106,7 @@ test('home and event page list what needs attention until it is solved', async (
   const list = page.getByRole('region', { name: 'Needs attention' }).getByRole('listitem').filter({ hasText: event.name })
   await expect(list).toContainText(`${helper.name} did not get our message`)
   await expect(list.getByRole('link', { name: 'Call +389 70 300 001' })).toHaveAttribute('href', 'tel:+38970300001')
-  await list.getByRole('button', { name: `I told ${helper.name}` }).click()
+  await list.getByRole('button', { name: `I told them: ${helper.name}` }).click()
   await expect(list).not.toContainText('did not get our message')
   await expect(list).toContainText(`${helper.name} has not answered for Stage`)
 

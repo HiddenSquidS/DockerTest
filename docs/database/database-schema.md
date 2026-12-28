@@ -378,7 +378,8 @@ SELECT id, name, status, starts_at, app.event_closes_at(id) AS closes_at FROM ev
 WHERE status <> 'cancelled' AND id IN (SELECT app.open_events()) ORDER BY starts_at;
 
 -- 5.13 Messages that reached the crew member on no channel ("Needs attention"). Urgent ones are listed after
--- 10 minutes, while retries go on; others once every channel has given up or has nowhere to send it
+-- 10 minutes, while retries go on; others once every channel has given up or has nowhere to send it. The app then
+-- leaves out changes that a newer message or an answer has overtaken, and makes one entry per person and event
 WITH unsent AS MATERIALIZED (             -- first the few that nobody received, then ask which are still true
   SELECT n.id, n.employee_id, n.event_id, n.kind FROM notifications n JOIN employees p ON p.id = n.employee_id AND p.deactivated_at IS NULL
   WHERE n.handled_at IS NULL AND n.kind <> 'declined' AND n.event_id IN (SELECT app.open_events())

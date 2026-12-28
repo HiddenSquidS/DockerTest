@@ -7,6 +7,7 @@ import { Tag } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'
 import { overlapText } from '@/features/event-crew/overlap-text'
 import { AllowOverlapButton } from '@/features/event-crew/person-dialog'
+import { ClashText } from '@/features/event-gear/clash-text'
 import { cn } from '@/lib/cn'
 import type { Member } from '@/lib/permissions'
 import { formatRange } from '@/lib/time'
@@ -104,17 +105,10 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
       text = t('replace', { item: cause.item, labels: format.list(cause.labels), count: cause.labels.length })
       action = openGear
       break
-    case 'clash': {
-      const { problem, item, needed, stock, others } = cause
-      const labels = { item, labels: format.list(cause.labels), count: cause.labels.length }
-      const other = others[0]
-      if (problem === 'too_few') text = others.length ? t('clash.too_few', { item, needed, stock, events: format.list(others.map((o) => o.name)) }) : t('clash.too_fewAlone', { item, needed, stock })
-      else if (problem === 'not_in_service' || !other) text = t('clash.not_in_service', labels)
-      else if (other.id === event.id) text = t('clash.bookedHere', labels)
-      else text = t('clash.booked', { ...labels, event: other.name, range: formatRange(other.outAt, other.backAt, event.timeZone) })
+    case 'clash':
+      text = <ClashText clash={cause.clash} event={{ id: event.id, timeZone: event.timeZone, confirmed: false }} />
       action = openGear
       break
-    }
     case 'message':
       text = (
         <>
@@ -123,7 +117,7 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
             {cause.changes.map(({ change, shift, old }, i) => (
               <li key={i}>
                 {change === 'times_changed'
-                  ? t.rich('change.times_changed', { b, shift: shift.name, range: range(shift), old: old ? range(old) : '' })
+                  ? t.rich('change.times_changed', { b, shift: shift.name, range: range(shift), old: old ? formatRange(old.startsAt, old.endsAt, old.timeZone ?? event.timeZone) : '' })
                   : t.rich(`change.${change}`, { b, shift: shift.name, range: range(shift), place: event.place })}
               </li>
             ))}
@@ -134,11 +128,11 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
               {crew('person.call', { phone: cause.phone.text })}
             </a>
           ) : (
-            <p className="text-soft">{t('noPhone')}</p>
+            <Link href={`/people/${cause.employeeId}`} className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('addPhone')}</Link>
           )}
         </>
       )
-      action = <ToldButton notificationId={cause.notificationId} name={cause.name} />
+      action = <ToldButton notificationIds={cause.notificationIds} name={cause.name} />
   }
   return (
     <li className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 py-3 last:pb-0 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto]">

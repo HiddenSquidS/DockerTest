@@ -144,13 +144,6 @@
     "waiting": "{names} {count, plural, one {has} other {have}} not answered for <b>{shift}</b>, {range}.",
     "overlap": "{name} is on <b>{shift}</b>, {range}, and on {other}.",
     "replace": "{item} {labels} {count, plural, one {is} other {are}} out of service and {count, plural, one {needs} other {need}} a replacement.",
-    "clash": {
-      "booked": "{item} {labels} {count, plural, one {is} other {are}} booked for {event}, {range}.",
-      "bookedHere": "{item} {labels} {count, plural, one {is} other {are}} on this event twice at the same time.",
-      "too_few": "{item}: {needed} needed at the busiest moment, {stock} owned. Also booked for {events}.",
-      "too_fewAlone": "{item}: {needed} needed at the busiest moment, {stock} owned.",
-      "not_in_service": "{item} {labels} {count, plural, one {is} other {are}} out of service."
-    },
     "message": "{name} did not get our message. Tell them:",
     "messageRetry": "The app keeps trying.",
     "change": {
@@ -162,9 +155,9 @@
       "location_changed": "<b>{shift}</b>, {range}, is now at {place}."
     },
     "told": "I told them",
-    "toldNamed": "I told {name}",
+    "toldNamed": "I told them: {name}",
     "toldDone": "Marked as told.",
-    "noPhone": "No phone number saved"
+    "addPhone": "Add a phone number"
   },
   "home": {
     "plan": "Plan an event",

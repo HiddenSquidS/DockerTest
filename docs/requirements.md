@@ -140,7 +140,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested.
 
-**FR-EVT-7 "Needs attention" list [A].** Open events, soonest first, with any of these causes:
+**FR-EVT-7 "Needs attention" list [A].** On the home page for all open events, soonest first, and on the page of each event, with any of these causes:
 
 | Cause | Leaves the list when |
 |---|---|
@@ -148,9 +148,10 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Declined shift | It is accepted, or the person is removed (normally after a replacement is assigned) |
 | Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
 | Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
-| Tentative event: gear that is no longer available | The gear is swapped, removed or free again |
-| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over or the event has closed |
+| Tentative event: gear that is no longer available (only on the home page; the event page has a panel "Not ready to confirm") | The gear is swapped, removed or free again |
+| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, a newer message about the same shift does, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over or the event has closed |
 
+- A person has one entry per event for all messages that did not arrive, with what is true now: the latest times, and the times they know. A shift they never heard of stands as a question whether they can work it, not as a change, and is not listed as unanswered too. If they are taken off a shift they never knew of, there is nothing to tell.
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 
 ### 3.4 Crew
