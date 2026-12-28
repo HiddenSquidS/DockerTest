@@ -635,3 +635,8 @@ SELECT t.ok('no table with company_id lacks row-level security', NOT EXISTS (SEL
 SELECT t.ok('no foreign key between business tables omits company_id', NOT EXISTS (SELECT FROM pg_constraint k WHERE contype='f' AND connamespace='public'::regnamespace
   AND confrelid NOT IN ('companies'::regclass,'auth.users'::regclass) AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=k.conrelid AND a.attnum=k.conkey[1] AND a.attname='company_id')));
 \echo 'END OF RULES'
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'new90@example.test', 'h93');
+UPDATE employees SET role = 'employee', full_name = 'Emp Ninety' WHERE id = t.a(1,90);
+SELECT t.ok('saving the person with the same role keeps it', EXISTS (SELECT FROM app.find_invitation('h93')));
+UPDATE employees SET role = 'manager' WHERE id = t.a(1,90);
+SELECT t.ok('a new role cancels it: whoever made the link may not have been allowed to give that role', NOT EXISTS (SELECT FROM app.find_invitation('h93')));

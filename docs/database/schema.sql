@@ -163,8 +163,8 @@ CREATE TABLE invitations (
 CREATE UNIQUE INDEX invitations_one_open_per_employee ON invitations (company_id, employee_id)
   WHERE accepted_at IS NULL AND revoked_at IS NULL;
 
--- Deactivating a person or changing their email cancels an unused link for good. Deactivating also
--- stops push messages to their devices.
+-- Deactivating a person or changing their email or role cancels an unused link for good: whoever holds it
+-- must not get a role it was not made for. Deactivating also stops push messages to their devices.
 CREATE FUNCTION app.close_access() RETURNS trigger LANGUAGE plpgsql
 AS $$ BEGIN
   UPDATE public.invitations SET revoked_at = now()
@@ -174,8 +174,8 @@ AS $$ BEGIN
   END IF;
   RETURN NULL;
 END $$;
-CREATE TRIGGER close_access AFTER UPDATE OF deactivated_at, email ON employees
-  FOR EACH ROW WHEN (NEW.deactivated_at IS NOT NULL OR NEW.email IS DISTINCT FROM OLD.email)
+CREATE TRIGGER close_access AFTER UPDATE OF deactivated_at, email, role ON employees
+  FOR EACH ROW WHEN (NEW.deactivated_at IS NOT NULL OR NEW.email IS DISTINCT FROM OLD.email OR NEW.role <> OLD.role)
   EXECUTE FUNCTION app.close_access();
 
 CREATE TABLE equipment_categories (

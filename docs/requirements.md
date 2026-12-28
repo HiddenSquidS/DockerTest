@@ -72,7 +72,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - The command also asks for the country and the contact phone (FR-ACC-6).
 
 **FR-ACC-3 Invite a person [A].** A manager sends an email invitation, or copies the invitation link to send another way.
-- The link works once and expires after 7 days. Sending a new one, or changing the person's email, cancels the old one.
+- The link works once and expires after 7 days. Sending a new one, or changing the person's email or role, cancels the old one. Otherwise a link that a manager made could become an owner's login.
 - If the invitation email cannot be sent, the manager sees that at once and can copy the link instead.
 - Accepting it connects the login to the existing person record, so past and future shifts are kept.
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.

@@ -155,7 +155,7 @@ describe('invitations', () => {
     expect(await codeOf(acceptInvitation({ token, password }))).toBe('invitation_invalid')
   })
 
-  test('an old, cancelled, expired or unknown link does not work, nor one of a changed address or a deactivated person', async () => {
+  test('an old, cancelled, expired or unknown link does not work, nor one of a changed address or role or a deactivated person', async () => {
     const a = await makeCompany()
     const link = async (then: (p: Awaited<ReturnType<Company['person']>>) => Promise<unknown>) => {
       const p = await a.person()
@@ -168,10 +168,11 @@ describe('invitations', () => {
       await link((p) => revokeInvitation(a.owner, { id: p.id })),
       await link((p) => a.run((tx) => tx.execute(sql`update invitations set expires_at = now() where employee_id = ${p.id}`))),
       await link((p) => editPerson(a.owner, editInput(p, { email: `new-${p.id}@example.com` }))),
+      await link((p) => editPerson(a.owner, editInput(p, { role: 'owner' }))),
       await link((p) => deactivatePerson(a.owner, { id: p.id, shiftIds: [] })),
       await codeOf(acceptInvitation({ token: 'made-up', password })),
     ]
-    expect(results).toEqual(Array(6).fill('invitation_invalid'))
+    expect(results).toEqual(Array(7).fill('invitation_invalid'))
     expect(await link((p) => editPerson(a.owner, editInput(p, { fullName: 'Same address' })))).toBe('ok')
   })
 

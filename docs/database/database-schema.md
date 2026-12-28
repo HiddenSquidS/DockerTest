@@ -141,7 +141,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 |---|---|
 | `companies` | One row per company: default time zone, default preparation and return minutes, `urgent_notice_hours` (how close to a shift a new assignment also goes by SMS), the country (turns local phone numbers into international ones) and a contact phone and email. Crew without a login are asked to call that phone, because nobody can reply to an SMS |
 | `employees` | Every person, the owner included, with their role. **It is also the membership:** if `user_id` is set, that login may enter this company. One table fewer, and past assignments stay when someone gets a login later |
-| `invitations` | Single-use link, 7 days. Only a hash of the token is stored. One open invitation per person: to send a new one, set `revoked_at` on the old one first, even if it has expired. Deactivating the person or changing their email revokes it automatically |
+| `invitations` | Single-use link, 7 days. Only a hash of the token is stored. One open invitation per person: to send a new one, set `revoked_at` on the old one first, even if it has expired. Deactivating the person or changing their email or role revokes it automatically |
 | `equipment_categories` | The company's own list, optional on an item |
 | `equipment_items` | A kind of equipment. `tracking` says whether stock is counted by units or by `bulk_quantity` |
 | `equipment_units` | One physical piece: label, serial number, condition, status |
