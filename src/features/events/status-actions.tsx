@@ -1,0 +1,209 @@
+'use client'
+import { useTranslations } from 'next-intl'
+import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { DateTimeInput } from '@/components/date-time-input'
+import { Button } from '@/components/ui/button'
+import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
+import { Notice } from '@/components/ui/feedback'
+import { Field, Textarea } from '@/components/ui/form'
+import { useAction } from '@/components/use-action'
+import type { ActionResult } from '@/lib/action'
+import { formatDateTime } from '@/lib/time'
+import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
+import type { Overlap } from './problems'
+import { ClashList, OverlapList } from './clash-list'
+import type { CancelPreview, ConfirmPreview } from './service'
+import { TellNames } from './tell-names'
+
+export type EventRef = { id: string; version: number; name: string; status: 'tentative' | 'confirmed' | 'cancelled'; timeZone: string; closesAt: Date; pieces: number }
+const refOf = (e: EventRef) => ({ eventId: e.id, version: e.version })
+
+/** Asks the server what an action would do, each time its dialog opens. */
+function useLook<T>(run: () => Promise<ActionResult<T>>) {
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState<ActionResult<T> | null>(null)
+  const change = (next: boolean) => {
+    setOpen(next)
+    if (!next) return
+    setSeen(null)
+    run().then(setSeen, () => setSeen({ ok: false, error: 'unexpected' }))
+  }
+  return { open, change, seen, look: seen?.ok ? seen.data : null, error: seen && !seen.ok ? seen.error : null }
+}
+
+const Looking = ({ children }: { children: ReactNode }) => <p role="status" className="py-4 text-soft">{children}</p>
+
+export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; blocked: boolean }) {
+  const t = useTranslations('events')
+  const errors = useTranslations('errors')
+  const view = useLook<ConfirmPreview>(() => tryConfirmAction(refOf(event)))
+  const [late, setLate] = useState<Overlap[] | null>(null) // appeared between looking and confirming
+  const save = useAction(confirmEventAction, {
+    onDone: ({ told }) => {
+      view.change(false)
+      toast.success(t('confirm.done', { count: told }))
+    },
+  })
+  const overlaps = late ?? view.look?.overlaps ?? []
+  const blocked = (view.look?.clashes.length ?? 0) > 0
+  const submit = () => save.submit({ ...refOf(event), overlapsSeen: overlaps.map((o) => o.key) })
+  // A refusal with new overlaps shows them; the next press goes ahead with exactly those.
+  const refused = save.failure?.error === 'overlap_needs_confirmation' ? (save.failure.details?.overlaps as Overlap[]) : null
+  if (refused && refused !== late) setLate(refused)
+
+  return (
+    <>
+      <Button className="shrink-0" variant={likely ? 'secondary' : 'primary'} onClick={() => { setLate(null); save.clear(); view.change(true) }}>{t('confirm.button')}</Button>
+      <Dialog open={view.open} onOpenChange={view.change} title={t('confirm.title', { name: event.name })}>
+        {!view.seen && <Looking>{t('told.looking')}</Looking>}
+        {view.error && <Notice tone="error">{errors(view.error)}</Notice>}
+        {view.look && blocked && (
+          <div>
+            <Notice tone="error" title={t('confirm.blockedTitle')}>{t('confirm.blockedText')}</Notice>
+            <ClashList clashes={view.look.clashes} eventId={event.id} timeZone={event.timeZone} className="mt-2" />
+          </div>
+        )}
+        {view.look && !blocked && (
+          <div className="grid gap-4">
+            <p>{t('confirm.gear', { count: event.pieces })}</p>
+            <div>
+              <p>{t('confirm.asked', { count: view.look.told.length })} {view.look.told.some((p) => p.urgent) && t('confirm.sms')}</p>
+              <TellNames told={view.look.told} />
+            </div>
+            {overlaps.length > 0 && (
+              <div>
+                <Notice tone="warn" title={t('confirm.overlapsTitle', { count: new Set(overlaps.map((o) => o.employee_id)).size })} />
+                <OverlapList overlaps={overlaps} eventId={event.id} timeZone={event.timeZone} />
+              </div>
+            )}
+            <p className="text-soft">{t('confirm.noWayBack')}</p>
+          </div>
+        )}
+        {save.message && !refused && <Notice tone="error" className="mt-4">{save.message}</Notice>}
+        {view.look && !blocked && (
+          <Actions>
+            <Button busy={save.busy} onClick={submit}>{t(overlaps.length ? 'confirm.anyway' : 'confirm.button')}</Button>
+          </Actions>
+        )}
+      </Dialog>
+    </>
+  )
+}
+
+export function CancelEvent({ event }: { event: EventRef }) {
+  const t = useTranslations('events')
+  const errors = useTranslations('errors')
+  const common = useTranslations('common')
+  const view = useLook<CancelPreview>(() => tryCancelAction(refOf(event)))
+  const cancelled = useAction(cancelEventAction, {
+    onDone: ({ told }) => {
+      view.change(false)
+      toast.success(t('cancel.done', { count: told }))
+    },
+  })
+  const cancel = (gearIsHere: boolean) => cancelled.submit({ ...refOf(event), gearIsHere })
+  const look = view.look
+  const told = look && (
+    <div>
+      <p>{event.status === 'tentative' ? t('cancel.tentative') : t('cancel.told', { count: look.told.length })}</p>
+      <TellNames told={look.told} />
+    </div>
+  )
+  return (
+    <>
+      <Button variant="danger" onClick={() => { cancelled.clear(); view.change(true) }}>{t('page.cancel')}</Button>
+      <Dialog open={view.open} onOpenChange={view.change} title={t('cancel.title', { name: event.name })}>
+        {!view.seen && <Looking>{t('told.looking')}</Looking>}
+        {view.error && <Notice tone="error">{errors(view.error)}</Notice>}
+        {cancelled.message && <Notice tone="error" className="mb-4">{cancelled.message}</Notice>}
+        {look && !look.out.length && (
+          <>
+            <div className="grid gap-3">
+              {told}
+              <p>{t('cancel.gear', { closes: formatDateTime(event.closesAt, event.timeZone) })}</p>
+            </div>
+            <Actions>
+              <Button variant="danger" busy={cancelled.busy} onClick={() => cancel(false)}>{t('cancel.submit')}</Button>
+              <Button variant="quiet" onClick={() => view.change(false)}>{common('keep')}</Button>
+            </Actions>
+          </>
+        )}
+        {look && look.out.length > 0 && (
+          <div className="grid gap-4">
+            <Notice tone="warn" title={t('cancel.outTitle')}>{t('cancel.outText')}</Notice>
+            <ul className="font-condensed">
+              {look.out.map((o, i) => <li key={i}>{o.name} {o.label ?? `× ${o.quantity}`}</li>)}
+            </ul>
+            {told}
+            <CallOff event={event} gearBack={look.gearBack} onDone={() => view.change(false)} />
+            <div className="border-t border-line pt-4">
+              <h3>{t('cancel.here')}</h3>
+              <p className="mb-3 text-soft">{t('cancel.hereText')}</p>
+              <Button variant="danger" busy={cancelled.busy} onClick={() => cancel(true)}>{t('cancel.submit')}</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </>
+  )
+}
+
+function CallOff({ event, gearBack, onDone }: { event: EventRef; gearBack: CancelPreview['gearBack']; onDone: () => void }) {
+  const t = useTranslations('events')
+  const [back, setBack] = useState(gearBack)
+  const { submit, busy, failure, message } = useAction(callOffAction, {
+    onDone: ({ told }) => {
+      onDone()
+      toast.success(t('cancel.callOffDone', { count: told }))
+    },
+  })
+  const clashes = failure?.error === 'gear_conflicts' ? (failure.details?.clashes as ConfirmPreview['clashes']) : null
+  return (
+    <form className="grid gap-3 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), gearBack: back }) }}>
+      <h3>{t('cancel.callOff')}</h3>
+      <p className="text-soft">{t('cancel.callOffText')}</p>
+      <DateTimeInput label={t('cancel.backAt')} value={back} onChange={setBack} timeZone={event.timeZone} />
+      {message && <Notice tone="error">{message}</Notice>}
+      {clashes && <ClashList clashes={clashes} eventId={event.id} timeZone={event.timeZone} />}
+      <Button type="submit" variant="danger" busy={busy} className="sm:justify-self-start">{t('cancel.callOffSubmit')}</Button>
+    </form>
+  )
+}
+
+export function RestoreEvent({ event }: { event: EventRef }) {
+  const t = useTranslations('events.restore')
+  const [open, setOpen] = useState(false)
+  const { submit, busy, message } = useAction(restoreEventAction, { done: t('done'), onDone: () => setOpen(false) })
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>{t('button')}</Button>
+      <ConfirmDialog open={open} onOpenChange={setOpen} title={t('title', { name: event.name })} confirm={t('button')} danger={false} busy={busy} onConfirm={() => submit(refOf(event))}>
+        <p>{t('text')}</p>
+        {message && <Notice tone="error" className="mt-4">{message}</Notice>}
+      </ConfirmDialog>
+    </>
+  )
+}
+
+export function EditNotes({ event, notes }: { event: EventRef; notes: string | null }) {
+  const t = useTranslations('events')
+  const common = useTranslations('common')
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(notes ?? '')
+  const { submit, busy, failure, message } = useAction(saveNotesAction, { done: t('page.notesSaved'), onDone: () => setOpen(false) })
+  return (
+    <>
+      <Button variant="quiet" size="small" onClick={() => { setText(notes ?? ''); setOpen(true) }}>{t(notes ? 'page.editNotes' : 'page.addNotes')}</Button>
+      <Dialog open={open} onOpenChange={setOpen} title={t(notes ? 'page.editNotes' : 'page.addNotes')}>
+        <form onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), notes: text }) }}>
+          <Field label={t('fields.notes')} hint={t('fields.notesHint')} error={failure?.fields?.notes && t('fields.tooLong')}>
+            {(p) => <Textarea {...p} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}
+          </Field>
+          {message && <Notice tone="error" className="mt-4">{message}</Notice>}
+          <Actions><Button type="submit" busy={busy}>{common('save')}</Button></Actions>
+        </form>
+      </Dialog>
+    </>
+  )
+}

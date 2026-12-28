@@ -1,0 +1,24 @@
+/* FullCalendar's classic theme in our colours, instead of its own palette. */
+.month-view {
+  --fc-classic-primary: var(--color-congo);
+  --fc-classic-primary-foreground: #fff;
+  --fc-classic-event: var(--color-congo);
+  --fc-classic-event-contrast: #fff;
+  --fc-classic-today: var(--color-wait-pale);
+  --fc-classic-now: var(--color-ink);
+  --fc-classic-highlight: var(--color-congo-pale);
+  --fc-classic-background: var(--color-paper);
+  --fc-classic-faint: var(--color-floor);
+  --fc-classic-muted: var(--color-floor);
+  --fc-classic-strong: var(--color-line);
+  --fc-classic-foreground: var(--color-ink);
+  --fc-classic-faint-foreground: var(--color-soft);
+  --fc-classic-muted-foreground: var(--color-soft);
+  --fc-classic-border: var(--color-line);
+  --fc-classic-strong-border: var(--color-field);
+}
+
+/* The theme draws solid borders on events; a plan has a dashed one. */
+.month-view a.tentative-fill {
+  border: 1.5px dashed var(--color-congo);
+}

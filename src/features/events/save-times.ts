@@ -1,0 +1,120 @@
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } from '@/db/schema'
+import { rows, type Tx } from '@/db/with-company'
+import { AppError } from '@/lib/errors'
+import type { Member } from '@/lib/permissions'
+import { agreeToOverlaps, crewOverlaps, gearClashes } from './checks'
+import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
+import { readPlan } from './plan'
+import { stopsMoving, type Clash, type Overlap } from './problems'
+import type { EditEvent, MoveEvent } from './schemas'
+import { readTimes, type Changes, type EventPlan, type TimesInput } from './times'
+
+type Input = TimesInput & { version: number; overlapsSeen: string[] }
+type Effect = { clashes: Clash[]; overlaps: Overlap[]; askAgain: number }
+
+/**
+ * Changes times all or nothing (BR-6, query 5.5). `whole` is Move event: every shift and every own gear time must have
+ * been in the form, or it would be left behind. `trying`: overlaps are reported, not refused.
+ */
+async function saveTimes(tx: Tx, event: EventNow, input: Input, details: Partial<typeof events.$inferInsert>, how: { whole: boolean; trying: boolean; member: Member }): Promise<Effect> {
+  if (event.version !== input.version) throw new AppError('reload')
+  const plan = await readPlan(tx, event.id)
+  checkNothingMissed(plan, input, how.whole)
+  if (input.timeZone !== event.time_zone) {
+    const [zone] = await rows<{ known: boolean }>(tx, sql`select app.is_time_zone(${input.timeZone}) as known`)
+    if (!how.whole || !zone?.known) throw new AppError('invalid')
+  }
+  const { changes, problems } = readTimes(plan, input, new Date())
+  if (problems[0]) throw new AppError(problems[0].code, { key: problems[0].key, side: problems[0].side })
+  await refuseUnusableUnits(tx, event, changes)
+
+  const accepted = await tx.select({ shiftId: shiftAssignments.shiftId, employeeId: shiftAssignments.employeeId }).from(shiftAssignments)
+    .where(and(eq(shiftAssignments.eventId, event.id), eq(shiftAssignments.response, 'accepted')))
+
+  await tx.execute(sql`set constraints all deferred`) // halfway, a line that has moved may collide with one that has not
+  await tx.update(events)
+    .set({ ...details, timeZone: input.timeZone, startsAt: changes.start, endsAt: changes.end, gearOutAt: changes.gearOut, gearBackAt: changes.gearBack })
+    .where(eq(events.id, event.id))
+  for (const { kind, ids, from, to } of changes.items) {
+    if (kind === 'shift') await tx.update(eventShifts).set({ startsAt: from, endsAt: to }).where(inArray(eventShifts.id, ids))
+    else {
+      const lines = kind === 'unit' ? eventUnits : eventBulkItems
+      await tx.update(lines).set({ ownGearOutAt: from, ownGearBackAt: to }).where(inArray(lines.id, ids))
+    }
+  }
+
+  const clashes = await gearClashes(tx, event.id)
+  if (event.status === 'confirmed' && clashes.some(stopsMoving)) throw new AppError('gear_conflicts', { clashes: clashes.filter(stopsMoving) })
+
+  const moved = new Set(changes.items.filter((i) => i.kind === 'shift').flatMap((i) => i.ids))
+  const overlaps = (await crewOverlaps(tx, event.id)).filter((o) => !o.agreed && (moved.has(o.shift_id) || moved.has(o.other_shift_id)))
+  if (!how.trying) {
+    if (overlaps.some((o) => !input.overlapsSeen.includes(o.key))) throw new AppError('overlap_needs_confirmation', { overlaps })
+    await agreeToOverlaps(tx, overlaps, how.member.employeeId)
+  }
+
+  const pending = new Set((await tx.select().from(shiftAssignments).where(and(eq(shiftAssignments.eventId, event.id), eq(shiftAssignments.response, 'pending')))).map((a) => `${a.shiftId} ${a.employeeId}`))
+  const askAgain = new Set(accepted.filter((a) => pending.has(`${a.shiftId} ${a.employeeId}`)).map((a) => a.employeeId)).size
+  return { clashes, overlaps, askAgain }
+}
+
+/** Compares with the times the form was opened with; the event is locked, so nothing changes after this. */
+function checkNothingMissed(plan: EventPlan, input: Input, whole: boolean) {
+  const now = new Map(plan.items.flatMap((i) => i.ids.map((id) => [id, i])))
+  for (const item of input.items)
+    for (const id of item.ids) {
+      const saved = now.get(id)
+      if (!saved || saved.kind !== item.kind || saved.from !== item.was.from || saved.to !== item.was.to) throw new AppError('reload')
+      now.delete(id)
+    }
+  if (whole && now.size > 0) throw new AppError('reload')
+}
+
+/** A unit that is out of service may move along, but one that was retired, or whose booking was over, may not come back. */
+async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
+  if (event.status !== 'confirmed') return
+  const lines = await rows<Pick<Clash, 'item_name' | 'asset_label'> & { line_id: string; own: boolean; over: boolean; gone: boolean }>(tx, sql`
+    select b.id as line_id, i.name as item_name, u.asset_label, b.own_gear_out_at is not null as own, upper(b.booked_window) <= now() as over,
+           u.status = 'retired' or i.archived_at is not null as gone
+      from event_units b join equipment_units u on u.id = b.unit_id join equipment_items i on i.id = u.item_id
+     where b.event_id = ${event.id} and (u.status <> 'in_service' or i.archived_at is not null) order by i.name, u.asset_label`)
+  const now = new Date()
+  const refused = lines.filter((line) => {
+    const change = line.own ? changes.items.find((i) => i.ids.includes(line.line_id)) : { from: changes.gearOut, to: changes.gearBack }
+    return (change?.from || change?.to) && (line.gone || (line.over && change.to && change.to > now))
+  })
+  if (refused.length)
+    throw new AppError('gear_conflicts', {
+      clashes: refused.map((r): Clash => ({ line_id: r.line_id, item_name: r.item_name, asset_label: r.asset_label, problem: 'not_in_service', needed: null, stock: null, other_event_id: null, other_event_name: null, other_out_at: null, other_back_at: null })),
+    })
+}
+
+const detailsOf = (input: EditEvent) => ({ name: input.name, locationName: input.place, locationAddress: input.address, notes: input.notes })
+
+/** Edit: details, and only the times the manager changes. */
+export async function saveEdit(member: Member, input: EditEvent) {
+  return editEvent(member, input.eventId, (tx, event) => saveTimes(tx, event, input, detailsOf(input), { whole: false, trying: false, member }))
+}
+/** Move event: everything on it, to a new start or a new time zone. */
+export async function saveMove(member: Member, input: MoveEvent) {
+  return editEvent(member, input.eventId, (tx, event) => saveTimes(tx, event, input, {}, { whole: true, trying: false, member }))
+}
+
+/** What saving would do. `refused`: gear that stops it, on a confirmed event. */
+export type TimesPreview = Effect & { told: Told[]; refused: boolean }
+async function explain(run: () => Promise<{ result: Effect; told: Told[] }>): Promise<TimesPreview> {
+  try {
+    const { result, told } = await run()
+    return { ...result, told, refused: false }
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'gear_conflicts') return { clashes: error.details!.clashes as Clash[], overlaps: [], askAgain: 0, told: [], refused: true }
+    throw error
+  }
+}
+export async function tryEditTimes(member: Member, input: EditEvent) {
+  return explain(() => tryEdit(member, input.eventId, (tx, event) => saveTimes(tx, event, input, detailsOf(input), { whole: false, trying: true, member })))
+}
+export async function tryMove(member: Member, input: MoveEvent) {
+  return explain(() => tryEdit(member, input.eventId, (tx, event) => saveTimes(tx, event, input, {}, { whole: true, trying: true, member })))
+}
