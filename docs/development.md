@@ -53,10 +53,8 @@ The service worker (offline reading, push) runs only in the production build, no
 
 ## Design
 
-The look comes from the stage; the notes are in `src/app/globals.css`.
+The look is described in [design.md](design.md); its tokens are in `src/app/globals.css`.
 
-- Yellow waits for someone, green is agreed, red is off, Congo blue is an action or a promise. A word always says the same as the colour.
-- **A plan is an outline, a promise is solid**: tentative events are hatched with a dashed edge (`tentative-fill`), confirmed ones filled, wherever they appear.
-- White sheets (`Panel`) on a grey floor, never nested, no shadows, no gradients. Lists are rows with thin lines, not cards.
-- Headings, times and numbers in rows use the condensed face. No all-caps labels, no labels above headings, no arrows in buttons.
+- Cards (`Panel`) are never nested. Lists are rows with thin lines, not cards.
+- No all-caps labels, no labels above headings, no arrows in buttons.
 - Employee screens are designed at 360 px first, manager screens at desktop size but usable on a phone. Touch targets are at least 44 px. Everything works with the keyboard: a button that is busy keeps the focus, and `KeepFocus` moves it to the heading of the section when a button disappears.

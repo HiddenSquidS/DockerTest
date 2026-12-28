@@ -41,7 +41,7 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
         {shifts.map((shift) => (
           <li key={shift.id} id={`shift-${shift.id}`} className="grid scroll-mt-4 gap-x-8 gap-y-3 border-t border-line py-5 last:pb-0 lg:grid-cols-[17rem_1fr]">
             <div>
-              <h3 className="break-words">{shift.name}{shift.over && <> <Tag className="align-middle font-sans">{t('shift.over')}</Tag></>}</h3>
+              <h3 className="break-words">{shift.name}{shift.over && <> <Tag className="align-middle">{t('shift.over')}</Tag></>}</h3>
               <p className="num">{formatRange(shift.startsAt, shift.endsAt, event.timeZone)}</p>
               {(shift.startsAt < event.gearOutAt || shift.endsAt > event.gearBackAt) && (
                 <p className="text-sm text-soft">{t('shift.outside', { range: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</p>

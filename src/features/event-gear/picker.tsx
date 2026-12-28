@@ -80,7 +80,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
     <Dialog
       open={open}
       onOpenChange={(next) => { if (next) start(); onOpenChange(next) }}
-      trigger={<Button><Plus aria-hidden />{t('title')}</Button>}
+      trigger={<Button variant="secondary" size="small"><Plus aria-hidden />{t('title')}</Button>}
       title={t('title')}
       className={cn('flex max-h-none flex-col overflow-hidden pb-0 sm:w-[min(52rem,calc(100vw-2rem))] sm:pb-0 short:block short:overflow-y-auto [&>div:first-child]:mb-1', !choosingTimes && 'h-[92dvh] sm:h-[min(52rem,90dvh)]')}
     >
@@ -114,12 +114,12 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
                 }}
               />
             </div>
-            <Select aria-label={t('group')} className="pr-2 short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('group')} className="short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allGroups')}</option>
               <option value="musical">{t('musical')}</option>
               <option value="miscellaneous">{t('miscellaneous')}</option>
             </Select>
-            <Select aria-label={t('category')} className="pr-2 short:hidden" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('category')} className="short:hidden" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allCategories')}</option>
               {categories.map((name) => <option key={name}>{name}</option>)}
             </Select>
@@ -159,7 +159,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
 
 const Nothing = ({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) => (
   <div className="py-8">
-    <p className="tabular-nums text-base font-medium">{title}</p>
+    <p className="text-base font-medium">{title}</p>
     <p className="mt-1 mb-4 text-soft">{text}</p>
     {children}
   </div>
@@ -205,7 +205,7 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
           <p className="font-medium break-words">{item.name}</p>
           <p className="text-sm leading-5 text-soft">
             {about}
-            {onEvent > 0 && <>{about && ', '}<span className="font-medium text-blue">{t('onEvent', { count: onEvent })}</span></>}
+            {onEvent > 0 && <>{about && ', '}<span className="font-medium text-ink">{t('onEvent', { count: onEvent })}</span></>}
           </p>
         </div>
         <div className="sm:text-right">

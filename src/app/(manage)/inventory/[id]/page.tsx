@@ -38,8 +38,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {t('item.archivedText', { date: formatDay(item.archivedAt, 'UTC') })}
         </Notice>
       )}
-      {item.bookings.length > 0 && <a href="#bookings" className="mb-3 inline-flex tap items-center font-medium text-blue hover:underline lg:hidden">{t('bookings.jump', { count: groupBookings(item.bookings).length })}</a>}
-      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_23rem]">
+      {item.bookings.length > 0 && <a href="#bookings" className="mb-3 inline-flex tap items-center font-medium text-blue hover:underline xl:hidden">{t('bookings.jump', { count: groupBookings(item.bookings).length })}</a>}
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_23rem]">
         {item.tracking === 'bulk' ? <CountPanel item={item} /> : <UnitsPanel item={item} now={now} />}
         <Panel id="bookings" className="scroll-mt-4 self-start">
           <SectionHeader title={t('bookings.title')}>{t('bookings.text')}</SectionHeader>

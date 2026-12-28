@@ -18,10 +18,8 @@
   --color-blue-deep: #1e40af; /* text on blue-pale */
   --color-blue-pale: #dbeafe;
 
-  /* Each state and kind has one colour for bars, one for text and one for the ground behind that text. */
-  --color-gear: #a78bfa;
-  --color-gear-ink: #7c3aed;
-  --color-gear-pale: #ede9fe;
+  /* Each state has one colour for bars, one for text and one for the ground behind that text. */
+  --color-gear: #8b5cf6;
   --color-wait: #eab308;
   --color-wait-ink: #854d0e;
   --color-wait-pale: #fef9c3;
@@ -61,7 +59,7 @@
   @media (width >= 64rem) { h1 { font-size: 1.75rem; } }
   strong, b { font-weight: 600; }
   :is(h1, h2, h3):focus { outline: none; } /* focused only by the app, see KeepFocus */
-  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 4px; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: var(--radius-input); }
   button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }
   time, .num { font-variant-numeric: tabular-nums; }
 }
@@ -88,7 +86,7 @@
   @media (pointer: coarse) { &::after { content: ''; position: absolute; inset: -0.75rem 0; } }
 }
 
-/* A plan that is not a promise yet: hatched, with a dashed edge. Used for tentative events in every view. */
+/* A plan that is not a promise yet: hatched, with a dashed edge. Used for bars; tags and tiles have only the edge. */
 @utility tentative-fill {
   background: repeating-linear-gradient(-45deg, var(--color-paper) 0 5px, var(--color-line) 5px 6px);
   border: 1px dashed var(--color-field);
@@ -100,7 +98,7 @@
   background: var(--color-paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23525252' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0.625rem center / 1rem;
 }
 
-/* Fine dots, for the ground behind a page that is almost empty */
+/* Fine dots, for the ground around the card of the sign-in pages. Never behind text. */
 @utility dotted {
   background-image: radial-gradient(#d4d4d4 1px, transparent 1px);
   background-size: 16px 16px;

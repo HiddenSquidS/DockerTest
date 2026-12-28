@@ -167,7 +167,7 @@ function OutList({ out }: { out: CancelPreview['out'] }) {
     return labels.length && labels.length <= LABELS ? `${name}: ${labels.join(', ')}` : `${name} × ${lines.reduce((sum, o) => sum + o.quantity, 0)}`
   })
   return (
-    <ul className="gap-x-6 tabular-nums sm:columns-2">
+    <ul className="gap-x-6 sm:columns-2">
       {items.slice(0, SHOWN).map((item) => <li key={item} className="break-inside-avoid break-words">{item}</li>)}
       {items.length > SHOWN && <li>{t('moreOut', { count: items.length - SHOWN })}</li>}
     </ul>

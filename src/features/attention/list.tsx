@@ -59,9 +59,9 @@ async function EventLine({ event }: { event: AttentionEvent }) {
   const common = await getTranslations('common.status')
   return (
     <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <Link href={`/events/${event.id}`} className="tap-text break-words text-blue hover:underline">{event.name}</Link>
+      <Link href={`/events/${event.id}`} className="tap-text min-w-0 wrap-anywhere text-blue hover:underline">{event.name}</Link>
       <span className="num text-sm font-normal text-soft">{formatRange(event.startsAt, event.endsAt, event.timeZone)}</span>
-      {event.status !== 'confirmed' && <Tag look={event.status} className="font-sans">{common(event.status)}</Tag>}
+      {event.status !== 'confirmed' && <Tag look={event.status}>{common(event.status)}</Tag>}
     </h3>
   )
 }

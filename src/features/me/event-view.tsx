@@ -55,7 +55,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           <p className="font-medium break-words">{event.place}</p>
           {event.address && <p className="break-words text-soft">{event.address}</p>}
           <MapLink address={[event.place, event.address].filter(Boolean).join(', ')}>{t('event.map')}</MapLink>
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 [&_dd]:num [&_dd]:tabular-nums [&_dd]:leading-[1.6rem] [&_dd]:font-medium [&_dt]:text-soft">
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 [&_dd]:tabular-nums [&_dd]:font-medium [&_dt]:text-soft">
             <dt>{t('event.eventTime')}</dt><dd>{range(event.startsAt, event.endsAt)}</dd>
             <dt>{t('event.gearOut')}</dt><dd>{at(event.gearOutAt)}</dd>
             <dt>{t('event.gearBack')}</dt><dd>{at(event.gearBackAt)}</dd>

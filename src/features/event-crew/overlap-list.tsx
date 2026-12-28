@@ -15,7 +15,7 @@ export function OverlapList({ overlaps, className }: { overlaps: Overlap[]; clas
           <p className="font-medium">{o.employeeName}</p>
           <ul className="mt-1 list-disc pl-5">
             <li>{t('overlap.shift', { shift: o.shift.name, range: formatRange(o.shift.startsAt, o.shift.endsAt, o.shift.timeZone) })}</li>
-            <li>{o.other.eventId === o.shift.eventId ? overlapText(t, o) : <Link href={`/events/${o.other.eventId}`} className="underline underline-offset-2">{overlapText(t, o)}</Link>}</li>
+            <li>{o.other.eventId === o.shift.eventId ? overlapText(t, o) : <Link href={`/events/${o.other.eventId}`} className="text-blue underline underline-offset-2">{overlapText(t, o)}</Link>}</li>
           </ul>
         </li>
       ))}

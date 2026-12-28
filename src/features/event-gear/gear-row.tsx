@@ -38,7 +38,7 @@ export function GearRow({ group, clashes, event, editable }: { group: GearGroup;
           <div key={ids[0]} className={cn('col-span-full grid grid-cols-subgrid items-start', i > 0 && 'mt-3')}>
             <p className={cn('num text-right font-medium', over && 'text-soft')}>{lines.reduce((sum, line) => sum + line.quantity, 0).toLocaleString('en-GB')}</p>
             <div className="min-w-0">
-              {i === 0 && <h3 className="break-words"><Link href={`/inventory/${group.itemId}`} className="hover:underline">{group.itemName}</Link></h3>}
+              {i === 0 && <h3 className="break-words"><Link href={`/inventory/${group.itemId}`} className="tap-text hover:underline">{group.itemName}</Link></h3>}
               {labels.length > 0 && <p className={cn('tabular-nums text-soft', i > 0 && 'pt-0.5')}>{labels.join(', ')}</p>}
               {over && !ownTimes && <p className="text-sm text-soft">{t('line.backSince', { time: formatDateTime(backAt, event.timeZone) })}</p>}
               {!under && own}
@@ -57,8 +57,8 @@ export function GearRow({ group, clashes, event, editable }: { group: GearGroup;
                   const line = lines.find((l) => l.label === clash.labels[0])
                   const warning = clash.problem === 'also_tentative'
                   return (
-                    <li key={clash.key} className={cn('flex flex-wrap items-start gap-x-3 gap-y-1 rounded-control px-3 py-2 text-sm leading-6', warning ? 'bg-wait-pale text-wait-ink' : 'bg-stop-pale text-stop-ink')}>
-                      {out !== 'in_service' ? <Tag look="stop" className="py-0.5">{t(`line.${out}`)}</Tag> : <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />}
+                    <li key={clash.key} className={cn('flex flex-wrap items-start gap-x-3 gap-y-1 rounded-control px-3 py-2 text-sm leading-6 [&_a]:text-inherit', warning ? 'bg-wait-pale text-wait-ink' : 'bg-stop-pale text-stop-ink')}>
+                      {out !== 'in_service' ? <Tag look="stop" className="bg-paper">{t(`line.${out}`)}</Tag> : <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />}
                       <span className="min-w-0 flex-1 basis-48"><ClashText clash={clash} event={event} inRow tagged={out !== 'in_service'} /></span>
                       {editable && !over && line && clash.labels.length === 1 && out !== 'archived' && (
                         <Button size="small" className="sm:-my-1" variant={warning ? 'quiet' : 'secondary'} aria-label={t(isOut(line, event) ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: line.label! })} onClick={() => setView(swapView(event, line, true))}>

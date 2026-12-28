@@ -51,11 +51,11 @@ export function ItemActions({ item, categories }: { item: ItemPage; categories: 
     <>
       {!item.archivedAt && (
         <>
-          <Button size="small" variant="secondary" onClick={() => setOpen('edit')}><Pencil aria-hidden />{t('item.edit')}</Button>
-          <Button size="small" variant="secondary" onClick={() => { router.refresh(); setOpen('archive') }}><Archive aria-hidden />{t('item.archive')}</Button>
+          <Button variant="secondary" onClick={() => setOpen('edit')}><Pencil aria-hidden />{t('item.edit')}</Button>
+          <Button variant="secondary" onClick={() => { router.refresh(); setOpen('archive') }}><Archive aria-hidden />{t('item.archive')}</Button>
         </>
       )}
-      {!item.used && <Button size="small" variant="danger" onClick={() => setOpen('delete')}><Trash2 aria-hidden />{t('item.delete')}</Button>}
+      {!item.used && <Button variant="danger" onClick={() => setOpen('delete')}><Trash2 aria-hidden />{t('item.delete')}</Button>}
 
       <Dialog open={open === 'edit'} onOpenChange={close} title={t('form.editTitle')}><EditForm item={item} categories={categories} onClose={close} /></Dialog>
       {open === 'archive' && (

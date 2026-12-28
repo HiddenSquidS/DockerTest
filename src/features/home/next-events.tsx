@@ -42,8 +42,8 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
               </div>
               <div className="min-w-0">
                 <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Link href={`/events/${e.id}`} className="tap-text min-w-0 break-words text-blue hover:underline">{e.name}</Link>
-                  <Tag look={e.mark ?? e.status} className="font-sans">{common(e.mark ?? e.status)}</Tag>
+                  <Link href={`/events/${e.id}`} className="tap-text min-w-0 wrap-anywhere text-blue hover:underline">{e.name}</Link>
+                  <Tag look={e.mark ?? e.status}>{common(e.mark ?? e.status)}</Tag>
                 </h3>
                 <p className="mt-1 flex items-start gap-1.5 text-soft"><MapPin aria-hidden className="mt-1 size-4 shrink-0" /><span className="min-w-0 break-words">{e.place}</span></p>
               </div>

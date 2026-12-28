@@ -20,7 +20,7 @@ export function BookingList({ lines, now, className }: { lines: BookingLine[]; n
         <li key={b.key} className="grid gap-1 py-3 first:pt-0 last:pb-0">
           <time dateTime={b.gearOutAt.toISOString()} className="tabular-nums font-medium text-balance">{formatRange(b.gearOutAt, b.gearBackAt, b.timeZone)}</time>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={`/events/${b.eventId}`} className="tap-text font-medium break-words text-blue underline-offset-2 hover:underline">{b.eventName}</Link>
+            <Link href={`/events/${b.eventId}`} className="tap-text min-w-0 font-medium wrap-anywhere text-blue underline-offset-2 hover:underline">{b.eventName}</Link>
             {b.calledOff ? <Tag look="gearStillOut">{status('gearStillOut')}</Tag> : <Tag look={b.status}>{status(b.status)}</Tag>}
             {now && b.gearOutAt <= now && !b.calledOff && <Tag>{t('now')}</Tag>}
           </div>

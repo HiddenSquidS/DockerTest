@@ -2,7 +2,7 @@ import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 const control =
-  'w-full min-h-10 pointer-coarse:min-h-11 rounded-input border border-field bg-paper px-3 py-2 text-base text-ink pointer-fine:text-sm placeholder:text-soft hover:border-ink focus:border-ink disabled:bg-floor disabled:text-soft aria-invalid:border-stop aria-invalid:border-2'
+  'w-full min-h-10 pointer-coarse:min-h-11 rounded-input border border-field bg-paper px-3 py-2 text-base text-ink pointer-fine:text-sm text-ellipsis placeholder:text-soft enabled:hover:border-ink focus:border-ink disabled:bg-floor disabled:text-soft aria-invalid:border-stop aria-invalid:border-2'
 
 export const Input = ({ className, ...props }: ComponentProps<'input'>) => <input className={cn(control, className)} {...props} />
 export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) => <textarea rows={3} className={cn(control, className)} {...props} />

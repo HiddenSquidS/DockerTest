@@ -15,12 +15,12 @@ export function PageHeader({ title, back, children, actions }: {
       {back && (
         <Link href={back.href} className="-ml-1 mb-1 inline-flex tap items-center gap-1.5 px-1 text-soft hover:text-ink">
           <ArrowLeft aria-hidden className="size-4 shrink-0" />
-          {back.label}
+          <span className="min-w-0 wrap-anywhere">{back.label}</span>
         </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="break-words">{title}</h1>
+          <h1 className="wrap-anywhere">{title}</h1>
           {children && <div className="mt-1 text-soft">{children}</div>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

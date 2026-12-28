@@ -72,8 +72,8 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
                           <span className={cn('num text-lg font-semibold', (s.event.cancelled || s.mine.answer === 'declined') && 'text-soft')}>{hours(s.startsAt, s.endsAt, s.event.timeZone)}</span>
                           <AnswerTag mine={s.mine} cancelled={s.event.cancelled} />
                         </span>
-                        <span className="block break-words"><NameAndDuty shift={s} /></span>
-                        <span className="block text-soft break-words">{s.event.name}, {s.event.place}</span>
+                        <span className="block wrap-anywhere"><NameAndDuty shift={s} /></span>
+                        <span className="block text-soft wrap-anywhere">{s.event.name}, {s.event.place}</span>
                       </Link>
                     </li>
                   ))}
@@ -92,7 +92,7 @@ const NameAndDuty = ({ shift: { name, mine } }: { shift: OwnShift }) => <><span 
 function Description({ shift }: { shift: OwnShift }) {
   const { event } = shift
   return (
-    <div className="break-words">
+    <div className="min-w-0 wrap-anywhere">
       <p><NameAndDuty shift={shift} /></p>
       <Link href={`/me/events/${event.id}`} className="-my-1 inline-flex tap items-center font-medium text-blue underline underline-offset-4">{event.name}, {event.place}</Link>
     </div>

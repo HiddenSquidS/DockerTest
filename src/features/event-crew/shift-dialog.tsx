@@ -25,7 +25,7 @@ export function AddShiftButton({ event, first }: { event: CrewEvent; first: bool
   const t = useTranslations('crew.shift')
   const { open, onOpenChange, close } = useDialog()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('add')} trigger={<Button size={first ? 'normal' : 'small'} variant={first ? 'primary' : 'secondary'} className="max-sm:order-first">{t('add')}</Button>}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('add')} trigger={<Button size="small" variant="secondary" className="max-sm:order-first">{t('add')}</Button>}>
       <ShiftForm event={event} first={first} onClose={close} />
     </Dialog>
   )

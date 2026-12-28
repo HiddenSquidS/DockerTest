@@ -80,8 +80,8 @@ function PeopleForm({ event, shift, candidates, onClose }: { event: CrewEvent; s
       {others.length > 7 && <div className="sticky top-0 z-10 -mx-5 bg-paper px-5 pt-1 sm:-mx-6 sm:px-6"><Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="mb-4" /></div>}
       {!groups.length && <p className="text-soft">{t('noMatch')}</p>}
       {groups.map((group) => (
-        <fieldset key={group.title} className="mb-4">
-          <legend className="tabular-nums font-medium">{group.title}</legend>
+        <fieldset key={group.title} className="mb-4 min-w-0">
+          <legend className="font-medium">{group.title}</legend>
           <div className="divide-y divide-line border-y border-line">
             {group.people.map((c) => (
               <PickRow
@@ -153,8 +153,8 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
       {person && (
         <>
           <ReachWarning person={person} />
-          <fieldset className="my-4">
-            <legend className="tabular-nums font-medium">{t('shifts')}</legend>
+          <fieldset className="my-4 min-w-0">
+            <legend className="font-medium">{t('shifts')}</legend>
             <div className="divide-y divide-line border-y border-line">
               {shifts.map((s) => {
                 const on = s.crew.some((c) => c.employeeId === person.id)
@@ -202,7 +202,7 @@ function PickRow({ label, notes, picked, disabled, onToggle, duty, onDuty, dutyL
       <label className="flex tap items-start gap-3 py-2.5 has-disabled:text-soft">
         <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-ink" aria-label={label} aria-describedby={notes.length ? id : undefined} checked={picked} disabled={disabled} onChange={onToggle} />
         <span className="min-w-0">
-          <span className="font-medium">{label}</span>
+          <span className="font-medium wrap-anywhere">{label}</span>
           <span id={id} className="block text-sm text-soft">{notes.map((note, i) => <span key={i} className="block">{note}</span>)}</span>
         </span>
       </label>

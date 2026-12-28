@@ -54,13 +54,13 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-line bg-paper p-5 shadow-float outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]',
-            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-sheet sm:p-6',
+            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border-t border-line bg-paper p-5 shadow-float outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-sheet sm:border sm:p-6',
             className,
           )}
         >
           <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
+            <div className="min-w-0 wrap-anywhere">
               <Radix.Title>{title}</Radix.Title>
               {description && <Radix.Description className="mt-0.5 text-soft">{description}</Radix.Description>}
             </div>

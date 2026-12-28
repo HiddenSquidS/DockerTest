@@ -21,7 +21,7 @@ export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; 
   const about = (o: ClashGroup['others'][number]) => ({
     quantity: o.quantity ?? 0,
     times: formatRange(o.outAt, o.backAt, event.timeZone),
-    event: () => <Link href={`/events/${o.id}`} className="font-medium underline underline-offset-2">{o.name}</Link>,
+    event: () => <Link href={`/events/${o.id}`} className="font-medium text-blue underline underline-offset-2">{o.name}</Link>,
   })
 
   const archived = clash.state === 'archived' && (clash.problem === 'not_in_service' || !labels)

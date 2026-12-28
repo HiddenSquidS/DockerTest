@@ -47,14 +47,14 @@ function CategoryRow({ category }: { category: Category }) {
         <p className="font-medium break-words">{category.name}</p>
         <p className="text-sm text-soft">{t('items', { count: category.items })}</p>
       </div>
-      <button type="button" className="grid tap-icon shrink-0 place-items-center rounded-control text-blue hover:bg-floor" aria-label={t('renameOne', { name: category.name })} onClick={() => { setName(category.name); setMode('rename') }}>
-        <Pencil aria-hidden className="size-5" />
+      <button type="button" className="grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink" aria-label={t('renameOne', { name: category.name })} onClick={() => { setName(category.name); setMode('rename') }}>
+        <Pencil aria-hidden className="size-4" />
       </button>
       <button
         type="button" className="grid tap-icon shrink-0 place-items-center rounded-control text-stop-ink hover:bg-stop-pale" aria-label={t('deleteLabel', { name: category.name })}
         onClick={() => (category.items ? setMode('delete') : remove.submit({ id: category.id }))} // nothing to lose if it is empty
       >
-        <Trash2 aria-hidden className="size-5" />
+        <Trash2 aria-hidden className="size-4" />
       </button>
     </div>
   )

@@ -19,7 +19,7 @@ export function Planning({ event, eventRef }: { event: EventPage; eventRef: Even
   const state = stops.length ? 'blocked' : empty ? 'empty' : 'ready'
   const look = {
     blocked: { icon: <CircleX className="text-stop-ink" />, text: t('blockedText', { count: new Set(stops.map((c) => c.itemName)).size }) },
-    empty: { icon: <CircleDashed className="text-blue" />, text: t('emptyText') },
+    empty: { icon: <CircleDashed className="text-soft" />, text: t('emptyText') },
     ready: { icon: <CircleCheck className="text-go-ink" />, text: t('readyText') },
   }[state]
   const list = (icon: ReactNode, title: string, children: ReactNode, text?: string) => (

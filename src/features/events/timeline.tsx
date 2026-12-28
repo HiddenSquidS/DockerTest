@@ -64,8 +64,8 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
             <span className="hidden lg:inline"> {formatDay(d.at, timeZone).split(' ')[2]}</span>
           </span>
         ))}
-        {axis.hours.filter((h) => h.named).map((h) => (
-          <span key={h.at.getTime()} style={{ left: `${h.x}%` }} className={cn('absolute top-5 -translate-x-1/2 text-soft tabular-nums', !h.narrow && 'hidden lg:inline')}>
+        {axis.hours.filter((h) => h.named).map((h, i, { length }) => (
+          <span key={h.at.getTime()} style={{ left: `${h.x}%` }} className={cn('absolute top-5 -translate-x-1/2 text-soft tabular-nums', !h.narrow && 'hidden lg:inline', length > 10 && i % 2 && 'lg:hidden xl:inline')}>
             {formatTime(h.at, timeZone)}
           </span>
         ))}
@@ -90,16 +90,16 @@ const Bar = ({ className }: { className: string }) => <span className={cn('w-ful
 
 /** One strip per person; from nine people on, one per answer, as high as its share. */
 function ShiftBar({ status, answers = [] }: { status: TimelineProps['status']; answers?: Answer[] }) {
-  const height = answers.length > 8 ? 56 : Math.max(10, answers.length * 8)
-  if (status !== 'confirmed') return <span className={cn('w-full rounded-full', status === 'tentative' ? 'tentative-fill' : 'bg-line')} style={{ height }} />
-  if (!answers.length) return <span className="w-full rounded-full border-2 border-blue bg-paper" style={{ height }} />
+  const height = Math.min(40, Math.max(10, answers.length * 8))
+  if (status !== 'confirmed') return <span className={cn('w-full rounded-input', status === 'tentative' ? 'tentative-fill' : 'bg-line')} style={{ height }} />
+  if (!answers.length) return <span className="w-full rounded-input border-2 border-blue bg-paper" style={{ height }} />
   const strips = ORDER.flatMap((a) => {
     const count = answers.filter((x) => x === a).length
     return answers.length > 8 ? (count ? [{ a, grow: count }] : []) : Array.from({ length: count }, () => ({ a, grow: 1 }))
   })
   return (
     <span className="flex w-full flex-col gap-0.5" style={{ height }}>
-      {strips.map((s, i) => <span key={i} className={cn('rounded-full', tape[s.a])} style={{ flexGrow: s.grow }} />)}
+      {strips.map((s, i) => <span key={i} className={cn('rounded-input', tape[s.a])} style={{ flexGrow: s.grow }} />)}
     </span>
   )
 }
