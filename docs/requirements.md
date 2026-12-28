@@ -1,6 +1,6 @@
 # Event and equipment management app: requirements (v1)
 
-Status: draft for the owner's review. Nothing is built yet.
+Status: agreed with the owner. Section 9 lists the defaults we chose; each can still be changed.
 
 **Where each requirement comes from**
 
@@ -17,10 +17,10 @@ Status: draft for the owner's review. Nothing is built yet.
 | Web app, with a PWA as the mobile option | FR-PWA |
 | Manage an inventory of musical and miscellaneous equipment | FR-INV |
 | Schedule events with location, name, time and day | FR-EVT |
-| Manage employees and assign them to events | FR-ACC, FR-CREW |
+| Manage employees and assign them to events | FR-ACC, FR-CREW, FR-NOT |
 | Attach equipment from the inventory to events | FR-EQP |
 
-**v1 is successful when** the owner can plan a real event from start to finish (create it, add gear, assign crew, get answers) and an employee can answer from a phone, without a spreadsheet or a phone call.
+**v1 is successful when** the owner can plan a real event from start to finish (create it, add gear, plan shifts, confirm it, get answers) and an employee can answer from a phone, without a spreadsheet or a phone call.
 
 ### Terms
 
@@ -29,10 +29,13 @@ Status: draft for the owner's review. Nothing is built yet.
 | Item | A kind of equipment, for example "Shure SM58" or "XLR cable 10 m" |
 | Unit | One physical piece of a unit-tracked item, with its own serial number and condition |
 | Bulk item | An item tracked only as a total count |
-| Gear out / gear back | When equipment leaves stock and when it can be used again |
-| Reservation window | From gear out to gear back. Always contains the event itself. |
-| Open event | Not cancelled, and its gear-back time has not passed. Includes an event that is running now. |
-| Closed event | Its gear-back time has passed (BR-15) |
+| Shift | A named working time on an event, for example "Stage set-up, Fri 08:00-12:00". People are assigned to shifts |
+| Gear out / gear back | When equipment leaves stock and when it can be used again. Each event has one pair, used by all its gear |
+| Own times | Different gear-out and gear-back times for one line of the gear list |
+| Gear window | From gear out to gear back: the event's, or the line's own |
+| Tentative / confirmed | A tentative event is a plan: it only warns. A confirmed event reserves its gear and contacts its crew |
+| Open event | Not cancelled and not closed. Includes an event that is running now |
+| Closed event | All its gear is due back and its last shift is over (BR-15) |
 
 ## 2. Roles and permissions
 
@@ -44,13 +47,14 @@ Every person in a company has one role. A person can exist **without a login**, 
 | Add, edit, invite, deactivate **employees** | Yes | Yes | No |
 | Add, edit, invite, deactivate **owners and managers**; change roles | Yes | No | No |
 | View and manage inventory | Yes | Yes | No |
-| View all events; create, edit, cancel, restore | Yes | Yes | No |
-| Attach equipment, assign crew, override a crew overlap | Yes | Yes | No |
+| View all events; create, edit, confirm, cancel, restore | Yes | Yes | No |
+| Attach equipment, set own gear times | Yes | Yes | No |
+| Plan shifts, assign crew, override a crew overlap | Yes | Yes | No |
 | Record an answer on someone's behalf | Yes | Yes | No |
-| View events they are assigned to, with the equipment list | Yes | Yes | Yes |
-| Accept or decline their own assignment | Yes | Yes | Yes |
+| View confirmed events they have a shift on, with all shifts and the equipment list | Yes | Yes | Yes |
+| Accept or decline each of their own shifts | Yes | Yes | Yes |
 | See names of others on the same event (not phone or email) | Yes | Yes | Yes |
-| Edit own name, phone, password | Yes | Yes | Yes |
+| Edit own name, phone, password; turn push on or off per device | Yes | Yes | Yes |
 | Check gear in or out | Not in v1 | Not in v1 | Not in v1 [D] |
 
 ## 3. Functional requirements
@@ -65,23 +69,25 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-ACC-2 Company setup without public signup [D].** A company and its first owner are created by a command on the server.
 - No public page creates a company. There is no billing.
+- The command also asks for the country and the contact phone (FR-ACC-6).
 
 **FR-ACC-3 Invite a person [A].** A manager sends an email invitation, or copies the invitation link to send another way.
 - The link works once and expires after 7 days. Sending a new one, or changing the person's email, cancels the old one.
 - If the invitation email cannot be sent, the manager sees that at once and can copy the link instead.
-- Accepting it connects the login to the existing person record, so past and future assignments are kept.
+- Accepting it connects the login to the existing person record, so past and future shifts are kept.
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
 
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
 - A reset link works once and expires after 1 hour. The page does not reveal whether an email has an account.
-- Resetting the password signs the person out on all devices.
-- Changing a person's email in the app changes where notifications go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
+- Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
+- Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
 
 **FR-ACC-5 Role enforcement [A].** The permission matrix is enforced on the server.
 - Calling a forbidden action directly, bypassing the screen, is refused.
 
-**FR-ACC-6 Company settings [A].** Name, default time zone, and default preparation and return time in minutes (both start at 0).
-- Changing a default affects only events created afterwards.
+**FR-ACC-6 Company settings [A].** Name, default time zone, default preparation and return time in minutes (both start at 0), **"close to the shift"** in hours (starts at 48, see BR-17), country, contact phone and optional contact email. The company is in **North Macedonia** [D], so the setup command suggests country MK and time zone Europe/Skopje.
+- The contact phone cannot be empty: crew without a login are asked to call it. The country turns phone numbers typed in local form into international ones.
+- Changing a default time affects only events created afterwards. Changing the hours affects only messages created afterwards.
 
 ### 3.2 Inventory
 
@@ -97,11 +103,11 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Condition is information only. Status decides whether the unit can be booked.
 - Several units can be added in one step.
 
-**FR-INV-4 Bulk count [D].** A bulk item has one whole number: the usable quantity owned. Zero is allowed.
+**FR-INV-4 Bulk count [D].** A bulk item has one whole number: the usable quantity owned, from 0 to 100,000. The upper limit only catches typing errors [A].
 
 **FR-INV-5 Find items [A].** Search by name, brand, model, asset label or serial number. Filter by group, category and unit status.
 
-**FR-INV-6 See an item's bookings [A].** The item page lists current and future bookings with event, window and unit or quantity.
+**FR-INV-6 See an item's bookings [A].** The item page lists current and future bookings with event, window and unit or quantity. Tentative events are listed too, marked as such.
 
 **FR-INV-7 Keep history [A].** Items and units that were ever booked are archived or retired, never deleted.
 
@@ -109,88 +115,119 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-1 Schedule an event [U].** Required: name, location, start and end date and time.
 - Location is a place name plus an optional address. The address opens in the phone's map app.
-- Optional: gear-out time, gear-back time, notes (labelled "Visible to crew"). Crew see the gear-out and gear-back times too.
+- Optional: gear-out time, gear-back time, notes (labelled "Visible to crew").
 - An event can last past midnight or several days.
 
 **FR-EVT-2 Time zone [A].** Each event has its own time zone, starting from the company default. Times are always shown in the event's zone, and the zone is named if the viewer's device uses another.
 - A local time that does not exist because clocks go forward is refused. A time that occurs twice because clocks go back asks which one is meant.
-- Changing an event's zone keeps the local times as entered (18:00 stays 18:00). The real moment moves, so it counts as a time change (BR-6, BR-13).
+- Changing an event's zone keeps all local times as entered (18:00 stays 18:00), for the event, its shifts and own gear times. The real moments move, so it is handled as moving the whole event.
 
-**FR-EVT-3 Save an incomplete event [A].** An event can be saved with no gear and no crew.
+**FR-EVT-3 Tentative or confirmed [D].** A new event starts as **tentative** [A]. The manager confirms it when the job is certain (BR-5).
+- A tentative event can be planned completely: gear, shifts and people. It holds no gear and its crew are not told anything.
+- While planning, the event page lists every problem that would stop confirmation, and every other tentative event that wants the same gear.
+- **Confirm** re-checks all gear, all or nothing, and shows crew overlaps. When it succeeds, everyone on a shift is asked.
+- An event can be saved or confirmed with no gear and no crew.
 
-**FR-EVT-4 Edit and reschedule [A].** Follows BR-6 (gear) and BR-13 (crew).
-- When the event start moves, gear out moves by the same amount; when the event end moves, gear back does. The form shows the new gear times before saving, and the manager can change them.
-- If two managers edit the details of the same event (name, location, times, notes) at once, the second save is refused with a message to reload. Nothing is silently overwritten. Adding gear or crew, or an employee answering, does not cause this refusal.
+**FR-EVT-4 Edit and move [A].** Two separate actions, both following BR-6 (gear) and BR-13 (crew):
+- **Move event**: the manager picks a new start. End, gear times, own gear times and shifts all move by the same amount on the local clock: moved by a week, an 08:00 shift stays at 08:00, also when clocks change in between. The form lists every old and new time before saving, and each can still be changed. **What has already happened stays**, and is marked in the form:
+  - Gear that is already out keeps its gear-out time. Only its gear back moves, so it stays blocked the whole time.
+  - A shift that has started, and an own-times line that is over, do not move unless the manager ticks them.
+- **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Replace from now" and a "Whole event" shift. Own gear times that now lie outside the event's are pointed out.
+- If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free."
+- If two managers change the same details or times at once, the second save is refused with a message to reload. Nothing is silently overwritten. Adding gear or crew, or an employee answering, does not cause this refusal. One exception: **Move event** also asks to reload if a shift or own gear time was added since the form was opened, because it would be left behind.
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
 
-**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Cancelled events are hidden unless requested.
+**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested.
 
 **FR-EVT-7 "Needs attention" list [A].** Open events, soonest first, with any of these causes:
 
 | Cause | Leaves the list when |
 |---|---|
-| Unanswered assignment | It is accepted, or the person is removed |
-| Declined assignment | It is accepted, or the person is removed (normally after a replacement is assigned) |
-| Crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
-| Booked unit that is out of service | The unit is swapped, removed or back in service |
+| Confirmed event: unanswered shift | It is accepted, or the person is removed |
+| Declined shift | It is accepted, or the person is removed (normally after a replacement is assigned) |
+| Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
+| Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
+| Tentative event: gear that is no longer available | The gear is swapped, removed or free again |
+| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over |
 
-- Crew causes also leave the list when the event ends. Nothing can be dismissed without one of these steps.
+- Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 
 ### 3.4 Crew
 
 **FR-CREW-1 Manage employees [U].** Create, edit, deactivate and reactivate. Required: name. Optional: email, phone, notes (managers only). Email is required to invite.
 
-**FR-CREW-2 Assign people to an event [U].** One or more people, each with an optional role on the event such as "Sound" (free text).
-- A person appears at most once per event. Inactive people cannot be assigned.
-- Every new assignment starts as **pending**.
+**FR-CREW-2 Plan shifts [D].** An event has any number of named shifts, each with a start and end, so that different crews can work at different times.
+- A shift can lie before, during or after the event. One outside the event's gear times is pointed out, not refused [A].
+- For the first shift the form suggests "Whole event", from gear out to gear back [A].
+- A shift can be deleted. Crew who had been asked are told that it is cancelled.
 
-**FR-CREW-3 Accept or decline [D].** An employee answers their own assignment on the PWA, and can change the answer until the event ends. A declined event stays visible to them, marked "Declined", until then.
-- The manager sees the state (pending, accepted, declined) and when it changed.
-- If the times changed after the employee opened the page, the answer is refused and the new times are shown.
+**FR-CREW-3 Assign people to shifts [U][D].** One or more people per shift, each with an optional role such as "Sound" (free text). Several shifts can be picked for one person in one step.
+- One person can work several shifts, but appears at most once on each. Inactive people cannot be assigned, and nobody can be added to a shift that is over.
+- Every new assignment starts as **pending**. On a tentative event it is marked "not asked yet".
+- If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number. The manager then has to call [A].
 
-**FR-CREW-4 Answer on someone's behalf [A].** A manager can record accepted or declined, for people without a login or who replied by phone. The event shows who recorded it.
+**FR-CREW-4 Accept or decline each shift [D].** An employee answers every shift separately on the PWA, and can change an answer until that shift ends. A declined shift stays visible to them, marked "Declined", until then.
+- The manager sees the state (not asked yet, pending, accepted, declined) and when it changed.
+- If the shift's times changed after the employee opened the page, the answer is refused and the new times are shown.
 
-**FR-CREW-5 Overlap warning [A].** Follows BR-11.
-- The manager sees the clashing event's name and times, and can go ahead after confirming. Who confirmed, and when, is stored.
-- The overlap stays marked on both events while it exists, also after it is confirmed.
+**FR-CREW-5 Answer on someone's behalf [A].** Once the event is confirmed, a manager can record accepted or declined, for people without a login or who replied by phone. The event shows who recorded it.
 
-**FR-CREW-6 Remove or ask again [A].** Until the event closes, a manager can remove a person from it. Until the event ends, a manager can set a declined assignment back to pending.
+**FR-CREW-6 Overlap warning [A].** Follows BR-11.
+- The manager sees the clashing shift, its event and its times, and can go ahead after confirming. Who confirmed, and when, is stored.
+- The overlap stays marked on both shifts while it exists, also after it is confirmed.
+
+**FR-CREW-7 Remove or ask again [A].** Until the event closes, a manager can take a person off a shift. Until the shift ends, a manager can set a declined shift back to pending.
 
 ### 3.5 Equipment on events
 
-**FR-EQP-1 Attach equipment from the inventory [U].** Managers pick items for an open event. The picker shows what is free in that event's window, for example "3 of 5 free". Units that are out of service or retired are in neither number.
+**FR-EQP-1 Attach equipment from the inventory [U].** Managers pick items for an open event. The picker shows what is free in the window concerned, for example "3 of 5 free". Units that are out of service or retired are in neither number. Gear that a tentative event also wants is shown as free with a warning that names that event [D].
 
 **FR-EQP-2 Attach units [D].** The manager picks specific units, or enters a number and the app picks free units, which can be swapped.
 - A booking always names actual units, never just "any two".
 
-**FR-EQP-3 Attach bulk quantity [D].** One line per item per event, with a whole number of at least 1.
+**FR-EQP-3 Attach bulk quantity [D].** A whole number from 1 to 100,000.
 
-**FR-EQP-4 No overbooking [A].** The database refuses any change that would break BR-2 or BR-3.
-- 20 different events with overlapping windows request the same unit at the same moment: exactly 1 succeeds.
+**FR-EQP-4 Own times for a line [D].** Each line uses the event's gear-out and gear-back times unless the manager gives it its own, for example the PA on Friday and the guitars on Saturday. The rules are in BR-1.
+- The gear list shows clearly which lines have their own times.
+- "Use the event's times" removes them again.
+
+**FR-EQP-5 No overbooking [D].** The database refuses any change that would break BR-2 or BR-3 on confirmed events.
+- 20 different events with overlapping windows request the same unit at the same moment: exactly 1 succeeds. The same when 20 tentative events holding one unit are confirmed at the same moment.
 - 20 different events with the same window each request 1 piece of a bulk item with 10 in stock at the same moment: exactly 10 succeed.
-- In repeated tests where bookings race with a reschedule, a restore, a reduction of the count, a retirement or an archiving, BR-2, BR-3, BR-9 and BR-10 still hold afterwards.
+- In repeated tests where bookings race with a move, a confirmation, a change of own times, a reduction of the count, a retirement or an archiving, BR-2, BR-3, BR-9 and BR-10 still hold afterwards.
 - The refusal names the item and the event that holds it.
 
-**FR-EQP-5 Equipment list for crew [D].** Employees see item names, asset labels and quantities for their events, read-only.
+**FR-EQP-6 Equipment list for crew [D].** Employees see item names, asset labels, quantities and gear times for their events, read-only.
 
 ### 3.6 Notifications
 
-**FR-NOT-1 Emails [A].** Sent only to active people with an email address, and never about an event that has already closed (BR-15). A person without a login gets the details and is asked to reply to the company, not a link to a page they cannot open.
+**FR-NOT-1 Channels [D].** Every message about an event goes by **email and push**. **SMS** is added only for urgent ones (BR-17).
 
-| Trigger | Who gets it |
-|---|---|
-| Assigned, or asked again | The employee |
-| Any event time changed | Pending and accepted crew, with old and new times |
-| Location changed | Pending and accepted crew |
-| Event cancelled or restored | Pending and accepted crew |
-| Removed from an event | The employee, unless they had declined |
-| Employee declined in the app (not when a manager records it) | The manager who assigned them, or all owners if that person is no longer an active owner or manager |
+| Message | Who gets it | SMS |
+|---|---|---|
+| Event or shift cancelled | Its pending and accepted crew | Always |
+| Shift times changed | Its pending and accepted crew, with old and new times | Always |
+| Asked for a shift: event confirmed, newly assigned, or asked again | The employee | If close to the shift |
+| Taken off a shift | The employee, unless they had declined | No |
+| Location changed | Pending and accepted crew, with old and new place | No |
+| Employee declined in the app (not when a manager records it) | The manager who assigned them, or all owners if that person is no longer an active owner or manager | No |
 
-- Changes to the gear list or notes, and acceptances, do not send email. They are visible in the app.
-- A failed email never blocks or undoes the change. It is retried for 24 hours, then shown to managers as "not delivered" beside that person on the event page.
+- Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
+- **Nothing is sent about a shift that is already over**, before and after the change. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
+- **One save sends at most one message per person.** It lists everything that changed for them. If several rows of the table apply, the first one decides the title and whether SMS is used, so an urgent change is never hidden behind a small one.
+- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others.
+- Changes to the event's own times without a shift change, to the gear list or to notes, and acceptances, send nothing. They are visible in the app.
+- A person without a login gets the details and is asked to call the company's contact phone, not a link to a page they cannot open.
 
-**FR-NOT-2 In-app signals [A].** Employees see "Needs your answer" at the top of their home screen, marked "time changed" where relevant. Managers use "Needs attention" (FR-EVT-7). There is no separate inbox in v1.
+**FR-NOT-2 Delivery [A].** Each channel is sent, retried and recorded separately.
+- A failed message never blocks or undoes the change. It is retried for 24 hours, then shown to managers as "not delivered" beside that person on the event page, per channel. A missing email address, phone number or device is shown as "not possible".
+- **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again.
+- A message to a crew member that got through on **no** channel appears in "Needs attention", so that someone can call. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
+
+**FR-NOT-3 Phone numbers [A].** Stored with country code, for example +38970123456, because SMS needs it. A local number such as 070 123 456 is completed with the company's country code (+389). Anything else is refused with an example.
+
+**FR-NOT-4 In-app signals [A].** Employees see "Needs your answer" at the top of their home screen, one entry per shift, marked "time changed" where relevant. Managers use "Needs attention" (FR-EVT-7). There is no separate inbox in v1.
 
 ### 3.7 PWA
 
@@ -199,121 +236,164 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-PWA-2 Fits a phone [U].** All employee screens work at 360 px width. Manager screens are designed for desktop and remain usable on a phone.
 
-**FR-PWA-3 Read assigned events offline [A].** See section 6.
+**FR-PWA-3 Read own shifts offline [A].** See section 6.
 
 **FR-PWA-4 Updates [A].** A new version loads the next time the app is opened. A form being filled in is never reloaded without asking.
+
+**FR-PWA-5 Push on each device [D].** The app asks for permission only after the person taps "Turn on notifications", because a refusal is hard to undo. Tapping a push message opens the event, or "My shifts" if the person no longer has a shift on it. Links in emails and SMS do the same.
+- On iPhone, push works only after the app is added to the home screen. The app says so in that step.
+- Signing out stops push on that device. Being deactivated or resetting the password stops it on all of them.
 
 ## 4. Business rules
 
 ### Availability
 
-**BR-1 Reservation window.** Gear out <= event start < event end <= gear back. If not entered, gear out and gear back come from the company's default minutes. All gear on an event shares one window. Gear back cannot be earlier than the moment of saving.
+**BR-1 Gear windows.**
+- The event: gear out <= event start < event end <= gear back. If not entered, both come from the company's default minutes.
+- A line with own times: both are set, and its gear out is before its gear back. They **need not lie inside the event's gear times**: the event's times are the usual ones, a line's own times are the exception, earlier, later or shorter. The app points out when they lie outside.
+- The same unit can be on one event twice at different times (out Friday, home Saturday, out again Sunday). The same bulk item too; where its lines overlap, the quantities add up.
+- No gear-back time can be set earlier than the moment of saving.
 
-**BR-2 Unit availability.** A unit can be newly booked for a window only if it is in service, its item is not archived, and no other non-cancelled event books it in an overlapping window.
+**BR-2 Unit availability.** On a confirmed event, a unit can be newly booked for a window only if it is in service, its item is not archived, and no other line of a confirmed event books it in an overlapping window.
 
-**BR-3 Bulk availability.** At **every moment** in the window from now on, the quantities booked by all non-cancelled events must not exceed the usable quantity. An archived bulk item cannot be newly booked.
+**BR-3 Bulk availability.** At **every moment** in the window from now on, the quantities booked by all confirmed events must not exceed the usable quantity. An archived bulk item cannot be booked.
 - It is the peak that counts, not the sum of all overlapping bookings. *Example: stock 10. Event A uses 6 from 09:00 to 12:00 and B uses 6 from 13:00 to 16:00. Event C, 09:00 to 16:00, can take 4, because the peak already booked is 6, not 12.*
 
 **BR-4 Back-to-back is allowed.** The start of a window is included and the end is not. Gear back at 18:00 can go out on another event at 18:00. One minute of overlap is a conflict. Travel or cleaning time must be put into the preparation or return time.
 
-**BR-5 What reserves gear.** Every non-cancelled event reserves its gear as soon as the gear is attached. There is no draft or tentative status. Crew answers have no effect on gear.
+**BR-5 Status decides what reserves gear [D].**
+
+| | Tentative | Confirmed | Cancelled |
+|---|---|---|---|
+| Blocks its gear for others | No, others see a warning | Yes | No |
+| May list gear that is not available | Yes, with a warning | No (exception: BR-9) | Yes |
+| Crew are contacted and can answer | No | Yes | No |
+| Employees see it | No | Yes, if they have a shift on it | Until it would have closed, if they had been asked |
+
+- Tentative can become confirmed or cancelled. Confirmed can only be cancelled: there is no quiet way back to tentative, because crew have been asked [A]. Cancelled can be restored to tentative (BR-8).
+- **Confirming is all or nothing.** Every line is checked again, including lines that were free when they were added. If anything is missing, nothing changes and the manager sees each problem. Two tentative events that want the same unit can both exist; the first to be confirmed gets it.
+- Crew answers have no effect on gear. An event that nobody confirms simply passes and moves to the past list, marked "never confirmed".
 
 ### Changes to events
 
-**BR-6 Rescheduling with gear attached.** All or nothing.
-- The new window is checked for every attached unit and quantity, ignoring the event's own current booking. If all fit, times and bookings change together.
-- If anything conflicts, **nothing changes**. The manager sees each conflicting item, the event holding it and its window, and then picks another time or first removes or swaps that gear. The app never drops gear by itself.
-- Units already out of service do not block a reschedule, but stay flagged (BR-9).
-- The app also checks the crew for overlaps in the new window (BR-11) and shows them before saving.
+**BR-6 Moving or changing times with gear attached.** All or nothing.
+- Every line is checked in its new window, ignoring the event's own old booking. If all fit, the event, its gear, its own-times lines and its shifts change together. Which of them move is in FR-EVT-4.
+- If anything conflicts on a confirmed event, **nothing changes**. The manager sees each conflicting item, the event holding it and its window, and then picks another time or first removes or swaps that gear. The app never drops gear by itself. On a tentative event the same list is only a warning, and the change can be saved.
+- Units already out of service do not block a move, but stay flagged (BR-9).
+- The app also checks the crew for overlaps at the new shift times (BR-11) and shows them before saving.
 
-**BR-7 Cancelling.** Gear is released immediately. If gear-out time has already passed, the app first warns that the gear may still be away, and suggests ending the event early and setting a realistic gear-back time instead (BR-15). Gear and crew lists stay visible for reference. Crew are notified, can no longer answer, and see "Cancelled" until the event's end time. An event whose gear-back time has passed cannot be cancelled.
+**BR-7 Cancelling.** Gear is released immediately. Gear, shifts and answers stay visible for reference, but cannot be edited. Crew who were asked are told, can no longer answer, and see "Cancelled" until the event would have closed (BR-15). A closed event cannot be cancelled.
+- **If gear has already left**, releasing it would let another event book gear that is not back. The app says so and offers **"Call off, gear still out"** instead [A]:
+  - All shifts not yet over are deleted, so their crew are told it is cancelled, by SMS too. The shifts then disappear from "My shifts".
+  - Gear that has not left is taken off. For the rest the manager enters when it will be back.
+  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name. It then closes by itself and cannot be restored.
+- *Example: a concert is called off an hour before it starts, with the PA on site. The crew get an SMS at once. The PA stays blocked until 23:00, when the truck is back.*
 
-**BR-8 Restoring.** Allowed until gear-back time. Gear is checked as a new booking (BR-2, BR-3), all or nothing. The manager can remove conflicting gear from the cancelled event and try again; no other edits are possible while cancelled. Accepted crew return to pending; declined crew stay declined. An event postponed past its old gear-back time cannot be restored; create a new one.
+**BR-8 Restoring.** Allowed until the event would have closed. It returns as **tentative**: gear can be changed freely, and confirming checks everything as usual. Accepted answers to shifts not yet over return to pending, declined ones stay declined, and nobody is asked, or can say yes, until it is confirmed again. Shifts already worked keep their answers. An event postponed past its old closing time cannot be restored; create a new one.
 
 **BR-9 A unit goes out of service with bookings ahead.**
 - The change is always allowed, because it records a fact. The manager first sees the affected current and future events.
 - Those bookings stay, are marked "needs replacement" and appear in "Needs attention". The app does not swap units by itself.
-- No new bookings are possible while it is out of service, whatever the date. Returning it to service removes the marks.
-- **Retiring** a unit or archiving an item is refused while an open event books it. Replace or remove those bookings first.
-- **Replacing gear on an event that is already running.** The replacement must be free for the event's whole window, including the part already past. *Example: the mixer fails on Saturday of a Friday-to-Sunday festival. A spare that was on another job until Saturday morning is refused.* In that case the manager creates a second event, for example "Festival: replacement mixer", from now until gear back, and books the spare there. This is a known v1 limit.
+- No new bookings on confirmed events are possible while it is out of service, whatever the date. Bringing back a line that is already over counts as new. Returning it to service removes the marks.
+- **Retiring** a unit or archiving an item is refused while a confirmed event books it now or later. Replace or remove those bookings first. A line that has ended, for example after "Replace from now", does not prevent it. Tentative events do not prevent it; they get a warning.
+- **Replacing gear on a running event.** "Replace from now" ends the broken unit's line now and adds the spare with own times from now until the old gear-back time. The spare must be free only from now on, and follows if the event is extended (FR-EVT-4). *Example: the mixer fails on Saturday of a Friday-to-Sunday festival. A spare that was on another job until Saturday morning can take over at once.*
 
-**BR-10 Reducing a bulk count.** Refused if the new number is below the highest quantity booked at any moment from now on. The message gives that minimum and the events involved. *Example: 50 cables owned, 45 booked at the peak. 45 is accepted, 44 is refused until a booking is reduced.* Past bookings do not count. Increasing is always allowed.
+**BR-10 Reducing a bulk count.** Refused if the new number is below the highest quantity booked by confirmed events at any moment from now on. The message gives that minimum and the events involved. *Example: 50 cables owned, 45 booked at the peak. 45 is accepted, 44 is refused until a booking is reduced.* Past bookings do not count. Increasing is always allowed.
 
 ### Crew
 
-**BR-11 Double-booked person.** A warning, never a block. It applies when a person's pending or accepted assignments are on non-cancelled events with overlapping reservation windows, because crew normally handle preparation and return. Back-to-back is not an overlap. It is also checked when an event is rescheduled or restored. Declined assignments do not count.
-- A confirmation covers that person on those two events. It lapses if the window of either event changes.
+**BR-11 Double-booked person.** A warning, never a block. It applies when two shifts of one person overlap, on one event or on two, and the person is pending or accepted on both. Back-to-back is not an overlap. Only shift times count, not the event's or its gear's. Declined shifts and cancelled events do not count.
+- It is checked when assigning, when a shift or event moves, and when confirming. A clash with a tentative event is shown as such, and reaches "Needs attention" only once both events are confirmed.
+- A manager's confirmation covers that person on those two shifts. It lapses if either shift's times change.
 - An overlap can also appear without a manager present, when an employee changes a declined answer to accepted. The answer is saved, and the overlap goes to "Needs attention" for a manager to confirm or solve.
+- Travel time between two places is not included. The manager has to judge it, or make the shift longer.
 
 **BR-12 Deactivating a person.**
-- The manager first sees the person's assignments on events that have not ended, including cancelled events that could be restored, and confirms.
-- Those assignments become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Events that have ended are unchanged.
-- Their sign-in and any unused invitation link stop working at once, and all sessions end. The record and history are kept. Reactivating does not bring old answers back.
+- The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms.
+- Those shifts become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Shifts that have ended are unchanged.
+- Their sign-in, push messages and any unused invitation link stop working at once, and all sessions end. The record and history are kept. Reactivating does not bring old answers back.
 - A company always keeps at least one active owner with a login. Deactivating or demoting the last one is refused.
 
-**BR-13 Event times change after people accepted.**
-- If event start, event end, gear out or gear back changes, and the old or the new event start is still in the future, every accepted assignment returns to **pending** and the person is asked again. An old yes never counts for new times.
+**BR-13 Shift times change after people accepted [A].**
+- If a shift's start or end changes, and the old or the new start is still in the future, every accepted answer **to that shift** returns to pending and those people are asked again. An old yes never counts for new times. Answers to other shifts are not touched. *Example: a shift due to start at 18:00 is postponed at 18:30 to next week. The new start is in the future, so everyone is asked again.*
 - Declined stays declined; the manager can ask again. Pending stays pending.
-- If the event is already running and stays running (for example it ends later than planned), time changes notify people but do not reset answers. *Example: an event due to start at 18:00 is postponed at 18:30 to next week. The new start is in the future, so everyone is asked again.*
-- A location change notifies people but keeps acceptances.
+- If the shift is already running and stays running (for example it ends later than planned), people are told but answers are kept.
+- Correcting a shift that is over, before and after the change, keeps answers and tells nobody.
+- Someone who was never asked, because the shift was over when the event was confirmed, is asked for the first time if it is moved into the future.
+- Moving the whole event changes all its shifts that have not started, so everyone who had accepted one is asked again, with one message each.
+- Changing only the event's or gear's times, or the location, keeps all answers.
 
-**BR-14 Incomplete crew.** The app shows how many are accepted, pending and declined. v1 has no "crew needed" number, so it cannot say that too few people were assigned.
+**BR-14 Incomplete crew.** The app shows per shift how many are accepted, pending and declined. v1 has no "crew needed" number, so it cannot say that too few people were assigned.
 
 ### Past events
 
-**BR-15 Closing.** Once gear-back time passes, times, gear and crew become read-only; notes stay editable. Until then, a manager can move gear back earlier to free gear (not before now, and not before the event end, which can be moved earlier too), or later if no other booking is in the way.
+**BR-15 Closing.** An event closes when its last gear-back time (the event's or a line's own) and its last shift end have passed. Then times, shifts, gear and crew become read-only; notes stay editable. Until then, a manager can move a gear-back time earlier to free gear (not before now; the event's own not before the event end, which can be moved earlier too), or later if no other booking is in the way.
 
-**BR-16 No return tracking.** v1 assumes gear is back at gear-back time. If it is late, the manager extends the time or sets the unit out of service.
+**BR-16 No return tracking.** v1 assumes gear is back at gear-back time. If it is late, the manager extends that line's time or sets the unit out of service.
+
+### Messages
+
+**BR-17 What is urgent [D].** SMS is sent, besides email and push, only for:
+1. a cancelled event or shift (nothing is sent about shifts already over)
+2. changed shift times
+3. being asked for a shift that starts **within 48 hours** [A]. The owner can change this number in Settings; 0 switches this case off
+
+- The time is counted to the start of the person's shift, not of the event, because set-up can be a day earlier [A]. If one message covers several shifts, the earliest one counts.
+- Cases 1 and 2 are urgent however far ahead the shift is [A].
+- Confirming an event shortly before it starts therefore sends SMS to all its crew.
+- Messages leave at once, also at night [A].
 
 ## 5. Non-functional requirements [A]
 
 | ID | Area | Requirement |
 |---|---|---|
-| NFR-1 | Size | Tested at launch with one company of 50 people, 2,000 items, 5,000 units and 1,000 events a year, with 20 people using it at once. Load tests with many companies belong to phase 5 |
+| NFR-1 | Size | Tested at launch with one company of 50 people, 2,000 items, 5,000 units and 1,000 events a year, with 20 people using it at once. About 3 shifts per event and 4 people per shift. Load tests with many companies belong to phase 5 |
 | NFR-2 | Speed | In a load test at that size on the NFR-3 server, 95% of server responses take under 500 ms, including the availability check. The employee home shows its events within 3 s in a mid-range phone test limited to 10 Mbit/s and 100 ms delay |
 | NFR-3 | Hosting [D] | Self-hosted with Docker on one server with 2 CPU cores and 4 GB memory. One documented command to start, one to update |
 | NFR-4 | Uptime | Target 99.5% a month (about 3.6 hours down). An update may cause up to 5 minutes of downtime |
 | NFR-5 | Backup | Automatic daily database backup, a copy kept off the server, 14 days retained. At most 24 hours of data lost; restored within 4 hours. A test restore passes before launch |
 | NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords at least 12 characters and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
-| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. A documented server command removes a former employee's personal details but keeps event history |
-| NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later. Android: latest two versions of Chrome |
+| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
+| NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
 | NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale |
-| NFR-11 | Traceability | Events, bookings and assignments store who created and last changed them, and when |
-| NFR-12 | Monitoring | A health check address, and an error log the operator can read. Emails leave within 2 minutes under normal conditions |
+| NFR-11 | Traceability | For events, shifts, bookings and answers, the system stores who changed what, and when |
+| NFR-12 | Monitoring | Health check addresses for the app and for waiting messages, so that a stopped message worker is noticed within minutes, and an error log the operator can read. Messages on all three channels leave within 2 minutes under normal conditions |
 
 ## 6. Offline behaviour of the PWA [A]
 
 | Situation | Behaviour |
 |---|---|
-| Employee opens the app with no signal | All their upcoming events open, including ones never opened before, with times, location, notes, equipment list and crew names. The app saves all of these each time it opens with a connection |
+| Employee opens the app with no signal | All their upcoming shifts open, including ones never opened before, with their answer, and the event's times, location, notes, all shifts with crew names, and the equipment list. The app saves all of these each time it opens with a connection |
+| Opening a push message with no signal | The saved copy opens. The banner matters here: the copy can be older than the message |
 | Showing saved data | A clear banner: "Offline. Last updated 14:05", with the date if it was not today |
-| Accept or decline offline | Button disabled with "Connect to answer". Answers are **not** queued, since the event may have changed |
+| Accept or decline offline | Button disabled with "Connect to answer". Answers are **not** queued, since the shift may have changed |
 | Past events, inventory, manager screens | Need a connection |
 | Signal returns | Data refreshes by itself and the banner disappears |
 | Sign out, or access removed | Saved data is deleted at sign-out, or at the next contact with the server if access was removed. It is never shown when older than 14 days |
 
 The phone's system can clear saved data to free space, so offline reading is a convenience, not a guarantee.
 
-*Test: with two assigned events, open the app online and stay on the home screen until it has loaded. Switch on airplane mode and reopen the app. Both events and their gear lists are readable and answering is disabled.*
+*Test: with shifts on two confirmed events and one tentative event, open the app online and stay on the home screen until it has loaded. Switch on airplane mode and reopen the app. Both confirmed events, all shifts and gear lists are readable, answering is disabled, and the tentative event is nowhere to be found.*
 
 ## 7. Main screens
 
 **Owner and manager (desktop first)**
 
 1. **Home**: "Needs attention", then the next events
-2. **Events**: upcoming and past lists, month view
-3. **Event page**: details and times; equipment with a picker showing what is free; crew with answers. Everything about one event is on this page
-4. **Inventory**: searchable list with group, category and quantity
-5. **Item page**: details, units or count, upcoming bookings
-6. **People**: list, role, login status; person page with assignments
-7. **Settings** (owner only)
+2. **Events**: upcoming and past lists, month view, tentative events marked
+3. **Event page**: status with **Confirm** and the list of what stands in the way; details and times, with **Move event**; shifts with their crew and answers; equipment with own times marked and a picker showing what is free; messages not delivered. Everything about one event is on this page
+4. **Move event**: every old and new time of the event, its gear and its shifts, with conflicts, before saving
+5. **Inventory**: searchable list with group, category and quantity
+6. **Item page**: details, units or count, upcoming bookings
+7. **People**: list, role, login status; person page with shifts
+8. **Settings** (owner only)
 
 **Employee (phone first)**
 
-1. **My events**: "Needs your answer", then upcoming events by date
-2. **Event**: times, location with map link, notes, equipment list, crew names, and Accept / Decline always in reach
-3. **Profile**: own details, password, install steps, sign out
+1. **My shifts**: "Needs your answer", then upcoming shifts by date
+2. **Event**: own shifts first, each with Accept / Decline; then location with map link, event times, notes, all shifts with crew names, equipment list
+3. **Profile**: own details, password, notifications on this device, install steps, sign out
 
 Shared: sign in, accept invitation, reset password.
 
@@ -323,25 +403,33 @@ Phases show likely order, not a promise.
 
 | Phase | Feature |
 |---|---|
-| **2: daily use** | Push notifications and reminders; changing one's own sign-in email with a confirmation link; reason when declining; gear check-out and check-in, with barcode or QR labels; equipment photos; import from a spreadsheet; copy an event; saved locations; calendar feed; printable packing list |
-| **3: deeper planning** | Kits (one entry adds a set of gear); separate times per person or per item; employee availability and time off; "crew needed" numbers; repair log; hired-in gear from other suppliers; a screen to browse the change log (changes are already recorded in v1); draft or tentative events |
+| **2: daily use** | Reminders; changing one's own sign-in email with a confirmation link; reason when declining; gear check-out and check-in, with barcode or QR labels; equipment photos; import from a spreadsheet; copy an event; saved locations; calendar feed; printable packing list |
+| **3: deeper planning** | Kits (one entry adds a set of gear); employee availability and time off; "crew needed" numbers per shift; warning when travel time between two shifts is short; repair log; hired-in gear from other suppliers; a screen to browse the change log (changes are already recorded in v1) |
 | **4: business** | Customers, quotes, invoices and prices; hours and pay; reports |
 | **5: SaaS** | Public signup, plans and billing; one login in several companies; company branding; support tools |
 
 Not planned: a separate app in the app stores, chat, route planning.
 
-## 9. Assumptions to confirm
+## 9. Defaults we chose
 
 Used throughout this document unless the owner says otherwise.
 
 1. Three roles: owner, manager, employee. Managers do everything except settings and managing owners or managers.
-2. Every planned event is firm enough to block gear, and assigning someone emails them right away.
-3. Everyone and everything on an event shares the same times. If a festival needs some gear or people on one day only, plan that day as a separate event; otherwise they count as busy for the whole festival.
-4. A changed time cancels earlier acceptances, even for a small change.
-5. Crew are considered busy during preparation and return, not only during the event.
-6. Crew may see each other's names on a shared event, but not contact details.
-7. Default preparation and return time is 0 until the owner sets it.
-8. Hired-in gear is rare. Until phase 3, add it as temporary inventory and retire it afterwards.
-9. Employees who log in have an email address, and the company has a domain name and an email-sending account.
-10. English only at launch.
-11. The size figures in section 5 are estimates, not figures given by the owner.
+2. New events start as tentative. A confirmed event cannot go back to tentative; it can be cancelled and restored.
+3. "Close to the event" means: the person's shift starts within 48 hours. The owner can change the number.
+4. A cancellation or a changed shift time sends an SMS however far ahead it is. A changed location, or being taken off a shift, never does.
+5. Messages are sent at any hour, day or night.
+6. When a whole event moves, its shifts and own gear times move by the same amount unless the manager changes them in the form. Gear already out, and shifts already started, stay.
+7. A changed shift time cancels earlier acceptances of that shift, even for a small change. Changing only the event's own times tells and asks nobody.
+8. Own gear times may lie outside the event's gear times, and a shift may too.
+9. Crew are considered busy only during their shifts. Travel time is not included.
+10. Employees do not see tentative events at all.
+11. Crew may see each other's names and shifts on a shared event, but not contact details.
+12. Default preparation and return time is 0 until the owner sets it.
+13. Hired-in gear is rare. Until phase 3, add it as temporary inventory and retire it afterwards.
+14. Employees who log in have an email address. The company has a phone number that crew can call, a domain name, an email-sending account and a paid SMS account.
+15. English only at launch. Macedonian can be added later as one translation file. SMS texts use the Latin alphabet, because one Cyrillic letter cuts an SMS from 160 to 70 characters; a Cyrillic event name is still sent as typed.
+16. The size figures in section 5 are estimates, not figures given by the owner.
+17. If an event is called off while its gear is out, it stays on the calendar as "Called off" and holds that gear until it is back.
+18. An urgent message that has reached a person on no channel after 10 minutes is shown to managers, so that someone can call.
+19. No single line or stock count is above 100,000 pieces.

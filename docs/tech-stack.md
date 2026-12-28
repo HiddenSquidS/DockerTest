@@ -5,13 +5,17 @@ Checked 2026-12-28. Fixed by the owner: TypeScript, Next.js + PostgreSQL, self-h
 **How to read the evidence**
 - **[ran]** Installed at these exact versions and run in a throwaway project. First on Node 22 + PostgreSQL 16, then again in review on Node 26.15 + PostgreSQL 18.7. There was no Docker daemon, so **everything about containers is untested**.
 - **[docs]** Read in the official docs or package itself. The Next.js docs were read from the copy bundled in `next@16.5.3`.
-- **[search]** Seen only in web search extracts. The docs sites were not reachable from this session, so confirm before relying on it.
+- **[search]** Seen only in web search extracts. The docs sites were not reachable from this session, so confirm before relying on it. All SMS prices and country rules are of this kind.
 
 ## 1. Summary
 
-One Next.js app, one small worker process from the same image that sends emails, one PostgreSQL database, Caddy in front. No Redis, no job-queue library, no file storage, no separate API. PostgreSQL does the hard parts: gear overlap, tenant isolation and the list of emails to send.
+One Next.js app, one small worker process from the same image that sends email, push and SMS, one PostgreSQL database, Caddy in front. No Redis, no job-queue library, no file storage, no separate API. PostgreSQL does the hard parts: gear overlap, tenant isolation and the queue of messages to send.
 
-Push notifications, reminders and equipment photos are phase 2 in the requirements, so nothing is installed for them in v1 (section 10).
+**Outside accounts needed:** an email-sending service and an SMS provider. Push needs none: it goes straight to the browser makers' free push services, signed with our own key. SMS is the only channel that costs money per message.
+
+**Start the SMS account first.** In many countries the sender name must be registered before messages arrive, which can take weeks (section 6).
+
+Reminders and equipment photos are phase 2 in the requirements, so nothing is installed for them in v1 (section 11).
 
 Three findings changed the obvious picks:
 1. **Do not use TypeScript 7 yet.** Next.js builds with it, but `eslint-config-next` and `typescript-eslint` accept only `<6.1`, and `npm install` fails. Pin 6.0.3.
@@ -33,9 +37,11 @@ Three findings changed the obvious picks:
 | Database | PostgreSQL **18.7** | Mature major. 19 is only at 19.0 | PostgreSQL 17 |
 | ORM, migrations | Drizzle 0.45.4 + drizzle-kit 0.31.11, driver `pg` 8.23 | Typed queries that stay close to SQL; hand-written migrations are first-class (section 3) | Kysely + plain SQL migrations |
 | Auth | Better Auth 1.7.32: email + password, public sign-up off | Sessions live in our PostgreSQL; works with Drizzle and Next 16 (section 4) | Own sessions (Lucia-style guide). Not Auth.js: now maintained by the Better Auth team, who point new projects to Better Auth [search] |
-| Background emails | The `notifications` table is the queue; a small `worker` container polls it every few seconds | The schema already has its status, attempts and next-try columns, so a queue library would be a second queue. Two workers at once with random failures: 100 emails, none lost or sent twice [ran] | pg-boss 12, when there are many job types |
-| Email | Nodemailer 11.4 over SMTP to a transactional provider; plain template functions | Provider is swappable by env vars. v1 needs 9 emails: 7 about events, plus invitation and password reset | Provider HTTP API; `react-email` 6 for templates |
-| Web push | **Not in v1** (phase 2 in the requirements) | Email covers v1. `web-push` 4.0.0 with our own VAPID keys is the plan | OneSignal |
+| Sending messages | The `notification_deliveries` table is the queue: one row per message and channel. A small `worker` container polls it every few seconds, one loop per channel | The schema already has status, attempts and next try, so a queue library would be a second queue. Two workers, two companies, 25% random failures: 600 deliveries, none lost or sent twice [ran] | pg-boss 12, when there are many job types |
+| Email | Nodemailer 11.4 over SMTP to a transactional provider; plain template functions | Provider is swappable by env vars. v1 needs 9 emails: 7 about events (one per `kind` in the schema), plus invitation and password reset | Provider HTTP API; `react-email` 6 for templates |
+| Push | `web-push` 4.0.0 with our own VAPID keys, sent by the worker; handler in the Serwist service worker | No outside account, no cost, and the message is encrypted up to the phone. 7 texts, one per `kind` | OneSignal: easier statistics, but one more company that gets staff data |
+| SMS | A two-function interface and plain HTTPS to **one** provider. First choice: **Infobip**; see section 6 for what could change that | About 25 lines per provider, so a later change is cheap. The SDKs add nothing here: Twilio's is 17 MB, Infobip's last release is from 2023 (`npm view`). 4 texts: cancelled, times changed, assigned, asked again | Twilio |
+| SMS length | `sms-segments-calculator` 1.3.1 | Counts what will be charged. Tested with accents, Cyrillic and long names [ran] | Own table of characters |
 | PWA | Serwist 9.6.0 via `@serwist/turbopack` | Builds with Next 16 + Turbopack [ran] | Hand-written `sw.js` (viable: our needs are small) |
 | Photos | **Not in v1** (phase 2) | Then: a Docker volume, `sharp`, and a route that checks login and company | S3-compatible bucket |
 | Translation | next-intl 4.17, one `en.json`, no locale in URLs | Text stays translatable at low cost | Own small dictionary |
@@ -44,7 +50,7 @@ Three findings changed the obvious picks:
 | Reverse proxy, TLS | Caddy 2 | Gets and renews certificates by itself; a config of a few lines | Traefik; nginx + certbot |
 | Backups | Nightly `pg_dump -Fc`, encrypted offsite with restic | Simple to restore. Up to 24 h of data loss in the worst case | pgBackRest for point-in-time recovery |
 | CI | GitHub Actions: lint, types, tests, build image, push to GHCR | Server never builds, so it can stay small | Build on the server |
-| Logging | pino 10 JSON to stdout, Docker log rotation; `/health` checked by an uptime monitor | Enough for one server. Never log a database error as it is, because it can contain names and emails: log only its code and constraint name, and run PostgreSQL with `log_error_verbosity=terse` | Sentry or GlitchTip, later |
+| Logging | pino 10 JSON to stdout, Docker log rotation; two health addresses checked by an uptime monitor (section 8) | Enough for one server. A database error contains the names and emails that were being saved, so it must never reach a log. Our own logging is not enough: Next.js and Better Auth print errors themselves [ran]. See the two rules in sections 3 and 4. Run PostgreSQL with `log_error_verbosity=terse` | Sentry or GlitchTip, later |
 
 **Use npm 11 everywhere** (developer machines, CI, image build). With this package set, npm 10 writes a lock file that its own `npm ci` then rejects, because of an optional peer of `@hookform/resolvers`. npm 11.21 installs it cleanly, with only the ESLint peer warnings [ran].
 
@@ -53,7 +59,7 @@ Three findings changed the obvious picks:
 Tested end to end [ran]:
 - `drizzle-kit generate` made the tables and the `pgPolicy` row-level security (RLS) policy.
 - `drizzle-kit generate --custom` made an empty migration, filled with an exclusion constraint and grants. A later `generate` reported no changes, so it does not fight the custom SQL.
-- 20 simultaneous bookings of one unit: exactly 1 succeeded, 19 failed with error `23P01`. The app turns that code into "already booked for ...". Drizzle wraps the error, so read `error.cause.code` and `error.cause.constraint`; the bulk, retire and archive rules fail with `23514` and a named constraint. Repeated 4 times.
+- 20 simultaneous bookings of one unit: exactly 1 succeeded, 19 failed with error `23P01`. The app turns that code into "already booked for ...". Drizzle wraps the error, so `withCompany` reads `error.cause.code` and `error.cause.constraint`; the bulk, retire and archive rules fail with `23514` and a named constraint. Repeated 4 times.
 - With the company set per transaction, company B saw none of A's rows and could not write one for A. A query with no company set returned nothing, even on reused pool connections.
 
 ```ts
@@ -68,9 +74,10 @@ export const withCompany = (companyId, userId, fn) =>
 Rules:
 - **Two database roles.** `migrator` owns the tables. `app` is a plain login with no `BYPASSRLS`, a member of the schema's `eventapp_web` role; web and worker use it. If the app connects as the owner, RLS is skipped.
 - **One entry point.** Business tables are read and written only through `withCompany`. RLS is the safety net, not the only check.
+- **`withCompany` never lets a database error out as it is.** It catches it and throws a new error with only `code` and `constraint`, without the original as `cause`. Otherwise Drizzle puts all query values into the message and Next.js prints it: a test insert put a name, an email and a phone number in the server log. With the wrapper only `Error: db 23514` was printed [ran]. Queries outside `withCompany` need the same wrapper. A test forces a failing insert and searches the output for the test name.
 - **SQL first.** The schema document's SQL is the first migration, and later changes are also hand-written (`drizzle-kit generate --custom`). That SQL ran unchanged this way on PostgreSQL 18.7, apart from removing its own `BEGIN`/`COMMIT` [ran]. Drizzle table files only give typed queries.
 - Do not let Drizzle write the tables of that schema. In the test, `drizzle-kit pull` could not read the `tstzrange` columns and mixed up the column order of a composite foreign key [ran]. Use its output as a starting point and correct it by hand. Never use `drizzle-kit push`.
-- A transaction that changes gear or event times together with anything else starts with `select app.lock_gear()`, and is retried once on error `40P01`. Bulk limits and simultaneous booking are covered by the schema's own test script.
+- Every save on an event starts with `app.start_change` and, if crew are affected, ends with `app.tell_crew`, which writes the messages. Put the pair in one helper, `saveEvent(eventId, fn)`. `withCompany` retries any transaction once on error `40P01` (deadlock). Bulk limits, simultaneous booking and who is told what are covered by the schema's own test script.
 - Drizzle has no down-migrations. Undo with a new forward migration, and back up before each release.
 - **Known upcoming cost:** Drizzle 1.0 is at rc.6 and drops the old relational query API for PostgreSQL [search]. Use the SQL-like `select().from().join()` style, not `db.query.*`, to keep that upgrade small.
 
@@ -83,27 +90,28 @@ Why not Prisma: besides the version conflict above, exclusion constraints and tr
 - **Flow:** manager invites an employee record; the email holds a single-use token (only its hash is stored); the employee sets a password; the server creates the login and links it. The first owner is created by a command-line script.
 - **Creating the login:** a second Better Auth instance with sign-up allowed, used only inside the accept step and never attached to a web address. Tested [ran]: public sign-up is refused, the second instance creates the login, short passwords and duplicate emails are refused, sign-in works.
 - Not using the admin plugin for this: it needs five extra columns that our schema does not have, and its `createUser` accepted a 3-character password with the minimum set to 12 [ran].
-- **Settings the requirements need:** `minPasswordLength: 12` (default 8), 30-day sessions (default 7), `revokeSessionsOnPasswordReset: true` (default off), and a background handler for the reset email, so that an existing account does not answer more slowly than an unknown one. Each needs a test.
+- **Settings the requirements need:** `minPasswordLength: 12` (default 8), 30-day sessions (default 7), `revokeSessionsOnPasswordReset: true` (default off), and a background handler for the reset email, so that an existing account does not answer more slowly than an unknown one. Each needs a test. After a reset, also delete the person's rows in `push_subscriptions`: a lost phone must not keep receiving messages. A device comes back by itself at the next sign-in there.
 - **Sign-in limit needs our own code.** Better Auth limits by IP address, not by account: guesses at one account from several addresses were not slowed [ran]. Calling `auth.api.signInEmail` from a Server Action skips the limit completely [ran]. So the login form must use the `/api/auth` address, and we add a per-account counter (10 failures in 15 minutes) in our own table, `auth.login_attempts`.
 - Creating the login and linking it are two separate transactions, so the accept step must be safe to retry. `app.find_invitation` tells the cases apart: if the email's login is already linked to a person, refuse; if it exists but is not linked, it is left over from a failed attempt, so delete it and create it again.
+- **Set Better Auth's `logger.log` option** to a function that writes the level and an error code only, never the arguments. By default it printed a failed query with the person's email [ran]. The setting itself is not tested yet.
 - Login tables sit outside RLS, because the company is unknown until after login. They hold no business data.
-- Role and membership are checked on the server for every request, with `app.companies_of_user(user id)`. No row means deactivated: refuse. In v1 there is at most one row. Deactivating an employee also deletes their sessions.
+- Role and membership are checked on the server for every request, with `app.companies_of_user(user id)`. No row means deactivated: refuse. In v1 there is at most one row. Deactivating an employee also deletes their sessions; the database deletes their push devices.
 - **Passwords rather than emailed login links:** on iPhone a link opens outside the installed app, which keeps its own cookies [search]. A link login would not log in the app.
 
 ## 5. PWA on phones
 
-The two push rows matter in phase 2 only.
-
 | Fact | Source | What we do |
 |---|---|---|
-| iPhone push works only from iOS 16.4 and only when added to the Home Screen | [1] [2] | Show an "Add to Home Screen" guide. Email carries every important message |
-| Permission must follow a tap. After "Don't Allow", iOS will not ask again | [2] [3] | Our own explanation and button first |
+| iPhone push works only from iOS 16.4 and only when added to the Home Screen | [1] [2] | In Safari, show the "Add to Home Screen" steps instead of the push button. Email carries every message too |
+| Permission must follow a tap. After "Don't Allow", iOS will not ask again | [2] [3] | Our own explanation and button first; never ask on page load |
+| iPhone ends the subscription if a push arrives and no notification is shown | [11] | The handler always shows something, also for a message it cannot read |
+| Chrome withdraws the permission from sites people rarely visit, but not from installed apps | [12] | Recommend installing on Android too |
 | There is no automatic install prompt on iOS | [1] | Written steps with pictures |
 | No Background Sync on iOS | [4] | Accept/decline needs a connection. Show a clear error; do not queue it |
 | Home Screen app has separate storage; iOS 17.2+ copies cookies once at install | [5] [search] | Expect some employees to log in again after installing |
 | Quota is up to 60% of disk, but the system can evict data; the 7-day cleanup rule effectively spares Home Screen apps | [6] [7] | Treat offline data as a cache only |
 
-**v1 offline scope:** the employee's upcoming events, read-only, plus an offline page. One endpoint, `/api/me/events`, returns times, location, notes, gear list, crew names and a timestamp for "Last updated", never phone numbers, emails or manager-only notes. It is cached network-first, erased at sign-out and on any 401 or 403 answer, and ignored after 14 days. It is fetched again when the signal returns, without reloading the page. The offline page reads that saved copy and shows the events. Tested in Chrome with the server stopped: any address opened the offline page with both events [ran].
+**v1 offline scope:** the employee's upcoming events, read-only, plus an offline page. One endpoint, `/api/me/events`, returns each confirmed event the person has a shift on: event times, location, notes, all shifts with name, times and crew names, the person's own answer per shift, and the gear list with gear times. Plus a timestamp for "Last updated". Never phone numbers, emails, manager-only notes or tentative events. It is cached network-first, erased at sign-out and on any 401 or 403 answer, and ignored after 14 days. It is fetched again when the signal returns, without reloading the page. The offline page reads that saved copy and shows the events. Tested in Chrome with the server stopped: any address opened the offline page with both events [ran, with an earlier content of the saved copy: no shifts or answers yet].
 
 Serwist settings that matter:
 - Do not use its ready-made `defaultCache`, and set `cacheOnNavigation={false}` (it is on by default). Otherwise company pages are stored on the phone.
@@ -113,9 +121,100 @@ Serwist settings that matter:
 - Set `useNativeEsbuild: true` so that only `esbuild` is needed.
 - `npm audit` shows moderate warnings with no fix yet through Serwist (`semver`) and drizzle-kit (old `esbuild`). Both are build tools here and do not process user input. Recheck at build start.
 
-Nothing was tested on a real iPhone; do that in the first build week. In phase 2, back up the VAPID keys: if they are lost, every phone must subscribe again.
+Nothing was tested on a real iPhone; do that in the first build week, including push.
 
-## 6. Architecture
+## 6. Messages: push, SMS, email
+
+### Worker
+
+One transaction per delivery. Each channel has its own loop, so a hanging mail server does not hold up an SMS [ran].
+
+1. For each company (`app.company_ids()`, then `withCompany`), take **one** due row of this channel with `FOR UPDATE SKIP LOCKED`. This is query 5.14 of the schema document. One row, not ten, so that a crash repeats at most one send per loop. If something fails, log its code and go on with the next company.
+2. Build the text from `changes`, the part of the message that is still true. `app.live_changes` works it out inside the query, just before each send. Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
+3. Send with a 10-second limit while the row stays locked, store the outcome, commit.
+
+| What happened | Row becomes |
+|---|---|
+| Accepted by the provider, or by at least one device | `sent` |
+| `changes` is empty: nothing in the message is true any more | `skipped`, `outdated` |
+| Person deactivated | `skipped`, `inactive` |
+| The message is older than 24 hours, for example because the worker was stopped | `failed`, `expired`, without sending |
+| No email, phone or device | `skipped`, `no_address` or `no_device` |
+| Never reached the provider (refused, address not found, connect timeout), HTTP 429 or 5xx, SMTP 4xx, or a wrong key of ours (401, 403) | `pending`, next try after 1, 2, 5, 15, 30 minutes, then hourly, or later if the provider says so. `failed` after 24 hours |
+| **Sent, but no answer came** (timeout, connection cut): it may have been accepted | One more try. The second time in a row: `failed`, `<channel>_unknown` |
+| Any other HTTP 4xx or SMTP 5xx, for example an impossible number or address | `failed` at once |
+| An error in our own code while building or sending | `pending`, `<channel>_internal`, same retry times. The attempt must be counted, or this row blocks the channel for every company, for ever |
+
+- **A message can go out twice, but is not forgotten.** Killed between sending and saving, the worker sent that SMS again after the restart [ran]. A lost answer can repeat it once more. For urgent messages that is the better side to err on. Without the "no answer" row above, a test sent 29 copies of one SMS in 24 hours; with it, 2 [ran]. If the chosen provider drops duplicates by our own message id, use that.
+- On Android and computers a repeated push replaces the first one, because it reuses the message id as `topic` and `tag`. On iPhone it may appear twice (open WebKit reports [23]); check this in the first build week. Email reuses the same `Message-ID`.
+- On a normal stop the worker finishes the send in progress [ran]. The `app` role has `idle_in_transaction_session_timeout = '60s'` (section 8), so a frozen worker cannot hold a row for ever.
+- `last_error` holds short codes such as `sms_429`, never the provider's text, which can contain a number or address.
+- Removing the row lock or the lock in the report handler made the tests fail, as it should [ran].
+- Tested with the current schema [ran]: a time change delayed past a cancellation, a request to someone taken off, a cancellation delayed past a restore and past a new confirmation, a worker stopped for days, and a message that cannot be built. In each case only what was still true went out, and nothing blocked other companies.
+
+### Push
+
+- **Keys.** Create one VAPID pair per installation and back it up: if it is lost, every device must subscribe again. `web` needs only the public key and must read it at run time (`force-dynamic`), because images are built in CI [ran]. The contact address must be a plain `mailto:` or `https:` address, or Apple refuses with 403 [13].
+- **Turning it on.** Button "Turn on notifications", then the browser's question, then `pushManager.subscribe`, then an upsert on `(company_id, endpoint)`. If the person said no, show where to change it in the phone's settings. On each later start the app sends its subscription again. That repairs expired ones and ones made with an old key; the browser event for this (`pushsubscriptionchange`) is not dependable on iPhone [search].
+- **Accept only the four push services' addresses** (Google, Apple, Mozilla, Microsoft), when saving and when sending. The address comes from the browser; without this check a user could make our server call addresses inside the Docker network. 12 cases tested [ran].
+- **Ended subscriptions.** On 404 or 410 delete that device; the others still count. On 403 keep them, because the fault is our key [ran], and alert the operator.
+- **Sending.** Kept 24 hours for a phone that is off; `urgency: high` when `is_urgent`. At most 3,993 bytes of text [ran]; long shift lists are cut. The text can appear on a locked screen, so it holds event name and times, never notes or phone numbers.
+- **Message format:** `{ "web_push": 8030, "notification": { "title", "body", "tag", "navigate" } }`. Our handler reads it everywhere, and iOS 18.4 and later can show it even without our handler [search]. `navigate` must be a full address.
+- **Tapping** opens the event, or "My shifts" if the person no longer has a shift on it. The listener that switches an open window belongs in the root layout: placed on one page only, taps did nothing elsewhere [ran]. Addresses outside our own site are ignored [ran]. Without a signal, the offline page should open that event from the saved copy; not tested yet.
+- **Signing out** deletes the row and calls `unsubscribe()`.
+- `web-push` 4 is new (November 2026), has named exports only (`import * as webpush`), and its type package is still for 3.6; our calls type-check with it [ran].
+
+*Tested without contacting any push service [ran]:* the worked example in RFC 8291 and 300 random key sets decrypt correctly with separate code, the VAPID signature verifies, and the handler built by Serwist shows, replaces and opens messages in Chrome 159. Not tested: a real `subscribe()`, real phones, and a tap while the app is closed. The iPhone hint was only checked with an iPhone's browser name.
+
+### SMS
+
+```ts
+interface SmsProvider {
+  send(m: { to: string; text: string; reference: string }): Promise<Outcome>       // sent, retry, rejected, or unknown (no answer)
+  readReport(url: string, headers: Headers, body: string): { reference: string; delivered: boolean }[] | null   // null: not genuine. Empty: nothing final yet
+}
+```
+
+`SMS_PROVIDER` picks the implementation: `live`, `log` (development, writes to the console) or `off` (rows become `skipped`). We build one real provider, whichever account is approved first; a second one would never run.
+
+| Provider [search] | Price per part, outgoing | Sender name | Delivery report | Note |
+|---|---|---|---|---|
+| **Infobip** | About EUR 0.004 to 0.35 by country. Germany 0.076, North Macedonia 0.089 (averages, November 2026; confirm in a quote) [14] | Free in most countries; often to be registered | Signed (HMAC), returns our reference | Pay as you go. No monthly fee found for SMS; confirm |
+| Twilio | USD: Germany 0.112 [15], North Macedonia 0.201 [16] | Up to 11 characters; country list [17] | Signed, returns our reference | Best documented. EU data storage at no extra cost, by its own account |
+| GatewayAPI | Public list per country [18]; figures not seen | Registration advised or required in some countries | Yes; signature not confirmed | European owner, EU hosting, no monthly fee |
+| seven.io | About EUR 0.075 plus VAT for most of Europe; Serbia 0.347 (old copy of the list) [19] | Up to 11 characters | Yes, returns our reference; signature not confirmed | German |
+
+**Why Infobip first:** the lowest price with a recent date in this comparison, signed reports, and it carries our own reference. **Not proven yet:** its request format is known from search extracts only. Check in the first test whether it answers HTTP 200 with a `REJECTED` status inside, for example when out of credit: that must become `failed`, not `sent`. The Twilio version sends exactly what Twilio's own SDK sends, and checks signatures the same way [ran], so it is the safe fallback; that code stays in the test project as a reference. Changing provider means one file and new settings.
+
+**What it costs.** Example: 1,000 events a year with 12 shift assignments each, and one urgent SMS for every tenth assignment, is 1,200 SMS: about EUR 107 at 0.089 (price to be confirmed), or USD 241 at 0.201. Moving one event with 12 crew costs about EUR 1. The one-in-ten share is our guess.
+
+**What depends on the country**
+
+| Point | What to check |
+|---|---|
+| Registering the sender name | Rules are tightening: Austria (October 2026) blocks unregistered names, Spain (September 2026) replaces or blocks them, and Ireland is introducing similar rules [20]. Belgium does not allow names at all [17] |
+| Price | Differs about 80 times between the cheapest and dearest country |
+| Law | Usually consent and opt-out rules for advertising. Shift messages to one's own crew are not advertising, but whether an opt-out line is still needed is national law. We found no clear source: ask the provider or a lawyer |
+| Alphabet | See "Length" below |
+
+The company is in **North Macedonia** (decided by the owner). For it, sources disagree about registration: LINK Mobility (April 2026) calls it mandatory on all networks, BulkGate asks for company papers and 14 to 21 working days, while Twilio and Telnyx say none is needed [21]. Plan for registration. General names like "INFO" are blocked.
+
+**Rules for v1**
+- **One-way.** A sender name cannot receive replies, so "reply STOP" does not work. The person can remove their phone number in their profile, which stops SMS; say so beside the field and in the invitation. Twilio requires telling people how to stop before the first message [17].
+- **Phone numbers** are E.164 (`+`, country code, digits), already enforced by the database. Infobip wants them without the `+` [search]. In forms, `libphonenumber-js` 1.13 turns local numbers into this form, using `companies.country`.
+- **Length and cost.** A provider charges per part: 160 characters in the basic GSM-7 alphabet (153 each if longer). **One** other character, such as Cyrillic, "š" or a long dash, switches the whole message to 70 (67 each) [22]. So: replace dashes, curly quotes and Latin accents, and cut the event name until the message fits one part, or two for other alphabets. Even the time range made by JavaScript's own formatter contains such a dash [ran].
+- **What fits.** The first shift with its new time, then "+ 2 more". Old times and full lists are in the email only. If even the fixed text does not fit, send a shorter fixed text with the link or phone number; never stop with an error.
+- Example, 113 characters, one part: *Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00. Please answer again: https://crew.example.com/me*
+- Without a login there is no link but the company's contact phone, 110 characters: *Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00, + 2 more. Please call Company A: +38970123456*
+- **Delivery reports.** `POST /api/sms/report` checks the signature on the unchanged body, reads company and message id from our reference, and turns `sent` into `failed` when the operator could not deliver. **One request can hold many reports** (up to 100 at Infobip [search]); handle each in its own short transaction. Lock the row first in its own statement: a report that overtook our own commit was lost without that [ran]. Final states only; no new attempt, because the operator has already retried. At Infobip, signing must be switched on for this address in the account settings [search]. Set the provider's time limit to 4 hours (assumption), so an old alert does not arrive the next day.
+- **What counts as reached.** Query 5.13 counts an email accepted by the mail provider as reached. A manager sees a failed SMS on the event page, not in "Needs attention", unless email and push failed too. If nothing got through, an urgent message appears after 10 minutes, while retries go on.
+- **Limits against surprise bills.** At the provider: allow only the countries where crew have numbers, prepay or set a cap, and alert on a low balance. The database already refuses SMS for messages that are not urgent.
+
+### Email
+
+SMTP, one provider. Replies go to the company's contact email, if set. Set up SPF, DKIM and DMARC for the sending domain, or messages land in spam. Invitation and password-reset emails are sent directly by `web` and never stored in the queue, because it would then hold a usable link.
+
+## 7. Architecture
 
 ```mermaid
 flowchart LR
@@ -124,57 +223,66 @@ flowchart LR
   subgraph S["One server, Docker Compose"]
     C["caddy: HTTPS"] --> W["web: Next.js"]
     W --> D[("db: PostgreSQL 18")]
-    K["worker: sends emails"] --> D
+    K["worker: email, push, SMS"] --> D
     M["migrate: runs once per release"] --> D
     R["backup: nightly"] --> D
   end
   K --> E["Email provider"]
+  K --> U["Push services: Apple, Google, Mozilla, Microsoft"]
+  U --> P
+  K --> T["SMS provider"]
+  T -->|"delivery report"| C
   W -->|"invitation, password reset"| E
   R --> O["Offsite storage"]
 ```
 
-**Email flow:** the change and its `notifications` row are saved in one transaction. The worker visits each company in turn (`app.company_ids()`, then `withCompany`), locks a due row with `FOR UPDATE SKIP LOCKED`, sends the email and marks it sent. On failure it sets the next try, and gives up after 24 hours. If the worker crashes just after sending, that one email can go out twice. Invitation and password-reset emails are sent directly by `web` and never stored in the queue, because it would then hold a usable link.
+**Message flow:** the change and one `notifications` row per person are saved in one transaction (`app.tell_crew`). Database triggers decide whether it is urgent and add the delivery rows: email and push always, SMS only if urgent. The app cannot add an SMS itself. The worker sends each row on its own (section 6). Nothing is written about a tentative event; confirming it writes the messages.
 
-## 7. Compose services
+## 8. Compose services
 
 | Service | Image | Notes |
 |---|---|---|
 | `caddy` | `caddy:2` | Only service with public ports (80, 443). Volume `caddy_data` keeps certificates |
-| `web` | our image, `node server.js` | Role `app`. Has SMTP settings, like `worker`. Health check `/health`. Stop grace 30 s |
-| `worker` | same image, `node worker.mjs` | Role `app`. Restarts by itself |
+| `web` | our image, `node server.js` | Role `app`. Settings: SMTP (invitations, resets), public VAPID key, key for checking SMS reports. Docker health check `/health`. Stop grace 30 s |
+| `worker` | same image, `node worker.mjs` | Role `app`. Settings: SMTP. The only one with the private VAPID key and the key for sending SMS (with Twilio, `web` needs that key too, to check reports). Needs outgoing HTTPS and SMTP. Restarts by itself; stop grace 30 s |
 | `migrate` | same image, `node migrate.mjs` | Role `migrator`. `web` and `worker` wait for it to succeed |
 | `db` | `postgres:18` (pin the minor) | No public port. Mount the volume at **`/var/lib/postgresql`**; this path changed in version 18 |
 | `backup` | `postgres:18` + restic | Role `migrator`, the table owner; the `app` role cannot dump everything. Started by host cron: `docker compose run --rm backup` |
 
-- Secrets go in an `.env` file on the server, readable by root only, never in git: database passwords, `BETTER_AUTH_SECRET`, SMTP, restic.
-- **Database roles come first.** `db/init/01-roles.sh` creates `eventapp_web` (no login), `migrator` (owns the database) and `app` (member of `eventapp_web`) when the database is first created. A restore on a new server also needs them first: dumps do not contain roles, and without them the RLS policies are not restored.
-- Server commands (create a company with its first owner, erase a person, change a sign-in email) run as `migrator`: `docker compose run --rm migrate node create-company.mjs`.
+- **Two health addresses, both watched by the uptime monitor.** `/health`: the app answers and reaches the database; Docker uses it too. `/health/messages`: 503 when a message has been due for more than 5 minutes (`app.message_delay()`). The second catches a worker that is stopped, crashing or has a wrong password, which nobody would notice otherwise. It is separate so that a worker problem does not mark `web` as broken. Neither shows any data.
+- Secrets go in an `.env` file on the server, readable by root only, never in git: database passwords, `BETTER_AUTH_SECRET`, SMTP, `VAPID_PRIVATE_KEY`, `SMS_API_KEY`, `SMS_REPORT_SECRET`, restic. Twilio signs reports with the sending key, so there both are the same. Not secret: `APP_URL` (the public address, for links, push, the SMS report address and as Better Auth's base URL; used by `web` and `worker`), `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `SMS_PROVIDER`, `SMS_SENDER`, and `SMS_BASE_URL` (Infobip) or `SMS_ACCOUNT_ID` (Twilio). Keep a copy of the file outside the server; the VAPID pair must survive a restore.
+- **Database roles come first.** `db/init/01-roles.sh` creates `eventapp_web` (no login), `migrator` (owns the database) and `app` (member of `eventapp_web`, with `ALTER ROLE app SET idle_in_transaction_session_timeout = '60s'`) when the database is first created. A restore on a new server also needs them first: dumps do not contain roles, and without them the RLS policies are not restored.
+- Server commands (create a company with its first owner, country and contact phone, erase a person, change a sign-in email) run as `migrator`: `docker compose run --rm migrate node create-company.mjs`.
 - Set a fixed `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` as a CI build secret from the first release. It makes it less likely that a form left open during an update fails to save. If one still does, keep what was typed and ask the person to reload.
 - Every service gets log rotation (`max-size: 10m`, `max-file: 5`) and a memory limit.
-- Local development runs only `db` in Docker, plus Mailpit to catch emails.
+- Local development runs only `db` in Docker, plus Mailpit to catch emails. SMS uses the `log` provider. Push works on `localhost` in a desktop browser; a phone needs an HTTPS address.
 - **Backups:** keep 14 daily (as the requirements say). Alert if one is missed. Do a real restore before launch and every 3 months.
 
-## 8. Repo layout
+## 9. Repo layout
 
 One package, not a monorepo.
+
+Bundle the worker as an ES module with a `createRequire` banner. Without it, it stops at start with "Dynamic require of 'tty' is not supported" [ran].
 
 ```
 compose.yaml  compose.dev.yaml  Dockerfile  Caddyfile  .env.example
 db/init/01-roles.sh   creates the database roles
 drizzle/              SQL migrations
 messages/en.json
-scripts/              migrate.ts, create-company.ts, erase-person.ts, change-login-email.ts, backup.sh, restore.sh
+scripts/              migrate.ts, create-vapid-keys.ts, create-company.ts, erase-person.ts, change-login-email.ts, backup.sh, restore.sh
 src/
-  app/                (auth)/  (manage)/  (me)/  api/  manifest.ts  sw.ts  serwist/[path]/route.ts
+  app/                (auth)/  (manage)/  (me)/  api/ (auth, me/events, push, sms/report)  health/
+                      manifest.ts  sw.ts (offline, push, tap)  serwist/[path]/route.ts
   features/           inventory/  events/  staff/  notifications/   (each: queries, actions, zod schemas, UI)
   components/ui/      shadcn components
-  db/                 schema/, client.ts, with-company.ts
-  lib/                auth.ts, permissions.ts, mail.ts, time.ts, errors.ts
-  worker/             index.ts (bundled with esbuild)
+  db/                 schema/, client.ts, with-company.ts, save-event.ts
+  lib/                auth.ts, permissions.ts, time.ts, errors.ts
+  messages/           texts.ts, mail.ts, push.ts, sms.ts, sms/provider.ts, sms/log.ts
+  worker/             index.ts, deliver.ts (bundled with esbuild)
 tests/                integration/ (real PostgreSQL), e2e/ (Playwright)
 ```
 
-## 9. Server size
+## 10. Server size
 
 | | CPU | RAM | Disk |
 |---|---|---|---|
@@ -183,14 +291,17 @@ tests/                integration/ (real PostgreSQL), e2e/ (Playwright)
 
 - These are estimates. A near-empty app used 88 to 108 MB at rest and 147 to 222 MB after a few hundred to 1,500 requests. Its build peaked near 690 MB, which is why images are built in CI.
 - A 2 vCPU / 4 GB server costs roughly EUR 6 a month at a budget host, before VAT (third-party price lists, October 2026 [8]). Check the live price.
-- Also needed: a domain name, an email-sending account, offsite backup space.
+- Also needed: a domain name, an email-sending account, a prepaid SMS account, offsite backup space.
 - Some hosts block outgoing email ports; DigitalOcean blocks 25, 465 and 587 by default [9]. Check this before choosing.
 
-## 10. Deliberately not used
+## 11. Deliberately not used
 
 | Not used | Reason |
 |---|---|
-| Redis, BullMQ, pg-boss | The `notifications` table and a small worker cover v1's only background job, emails |
+| Redis, BullMQ, pg-boss | The `notification_deliveries` table and a small worker cover v1's only background job, sending messages |
+| OneSignal, Firebase SDK | `web-push` reaches all browsers directly, without another account |
+| SMS as a reply channel, WhatsApp, Viber | Answers are given in the app, or recorded by a manager |
+| Automatic switch to a second SMS provider | Email and push already carry every message |
 | MinIO | Community edition was archived in 2026 [10]. No files are stored in v1 |
 | Kubernetes, Swarm, microservices | One server, one team |
 | Separate API, tRPC, GraphQL | Only one client |
@@ -199,19 +310,25 @@ tests/                integration/ (real PostgreSQL), e2e/ (Playwright)
 | FullCalendar premium resource timeline | Needs a paid or copyleft licence. A plain availability list does the job in v1 |
 | WebSockets, live updates | Refresh on focus is enough |
 | Offline editing | iOS has no Background Sync, and conflicts are hard |
-| Social login, SSO, SMS, billing, public sign-up | Outside v1 |
+| Social login, SSO, billing, public sign-up | Outside v1 |
 
-**Phase 2:** push (`web-push`, VAPID keys), reminders, photos (`sharp`, a volume, added to the backup).
+**Phase 2:** reminders, photos (`sharp`, a volume, added to the backup).
 
 **Later, only when needed:** S3 bucket, point-in-time recovery, error tracking, second web instance, TypeScript 7, Drizzle 1.0.
 
-## 11. Assumptions to confirm
+## 12. Assumptions
 
-- Push, reminders and equipment photos can wait for phase 2.
+- Reminders and equipment photos can wait for phase 2.
+- All crew have phone numbers of North Macedonia (+389). For other countries, check price and sender registration again (section 6).
+- Shift messages to crew are work messages, not advertising. This is not legal advice.
+- An SMS not delivered within 4 hours is dropped by the provider; email and push remain.
+- One SMS sender name for the installation. A name per company comes with SaaS.
+- If the provider may have accepted a message but did not answer, one repeat is acceptable and more are not.
+- A message still waiting after 24 hours is worthless and is not sent.
 - Losing up to one day of data in a disaster is acceptable.
 - Short downtime (under a minute) during updates is acceptable.
 
-## 12. Sources
+## 13. Sources
 
 Package versions, peer ranges and dates: `npm view`, 2026-12-28. Node dates: https://github.com/nodejs/Release
 
@@ -225,6 +342,19 @@ Package versions, peer ranges and dates: `npm view`, 2026-12-28. Node dates: htt
 8. https://hostingsift.com/blog/is-hetzner-still-cheapest-vps-2026 [search]
 9. https://docs.digitalocean.com/support/why-is-smtp-blocked/ [search]
 10. https://pinggy.io/blog/minio_archived_self_hosted_s3_alternatives/ [search]
+11. https://webkit.org/?p=16535 (Declarative Web Push) [search]
+12. https://blog.google/chromium/automatic-notification-permission/ and press reports for the installed-app exception [search]
+13. https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers [search]
+14. https://www.infobip.com/pricing/sms , https://www.infobip.com/sms/pricing [search]
+15. https://www.twilio.com/en-us/sms/pricing/de (November 2026; another copy says 0.094) [search]
+16. https://www.twilio.com/en-us/sms/pricing/mk (undated; 0.140 reported for October 2025) [search]
+17. https://help.twilio.com/articles/223133767 (countries), https://help.twilio.com/articles/223181348 (rules for sender names) [search]
+18. https://gatewayapi.com/pricing/ , https://gatewayapi.com/eu-setup/ [search]
+19. https://www.seven.io/en/full-sms-pricelist/ (copy about 4 years old), https://www.seven.io/en/prices/ [search]
+20. https://www.linkmobility.com/news/austria-introduces-sms-sender-id-registration-from-1-october-2026 , https://support.app.sinch.com/hc/en-us/articles/15859424533647 (Spain), https://www.comreg.ie/sms-sender-id-registry/ [search]
+21. https://docs.linkmobility.com/regulatory-guidelines/sender-id/north-macedonia , https://help.bulkgate.com/docs/en/text-sender-registration-north-macedonia.html , https://www.twilio.com/en-us/guidelines/mk/sms , https://support.telnyx.com/en/articles/6675034-macedonia-north-macedonia-sms-guidelines [search]
+22. https://www.twilio.com/docs/glossary/what-sms-character-limit [search]
+23. https://bugs.webkit.org/show_bug.cgi?id=258922 , https://bugs.webkit.org/show_bug.cgi?id=319860 [search]
 
 - Next.js [docs]: https://nextjs.org/docs/app/guides/self-hosting , https://nextjs.org/docs/app/api-reference/config/typescript , https://nextjs.org/docs/app/api-reference/config/eslint (TypeScript 7 lint conflict)
 - Drizzle [search]: https://orm.drizzle.team/docs/kit-custom-migrations , https://orm.drizzle.team/docs/rls , https://orm.drizzle.team/docs/latest-releases
