@@ -29,6 +29,7 @@ const isOnPageOf = (page: Page, name: string) => expect(page.getByRole('heading'
 test('one answer is cut off: the browser asks again by itself, and one press makes one event', async ({ page, line }) => {
   const name = uniqueName('One loss')
   await fillEvent(page, name)
+  await page.evaluate(() => fetch('/health').then((r) => r.text())) // it repeats only on a connection it has used before
   line.fail('dropped', ACTIONS, 1)
   await create(page).click()
   await isOnPageOf(page, name)

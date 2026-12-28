@@ -29,7 +29,10 @@ test('the app is down behind the proxy: the page stays, the message stays, and r
   await expect(accept(page)).toBeEnabled()
 
   line.fail('502')
-  await cameBack(page) // the open page asks for news and gets an error
+  await expect(async () => { // the open page asks for news and gets an error; while it is still starting it does not hear this
+    await cameBack(page)
+    await expect(page.getByText(/Offline\. Last updated/)).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
   await readable(page, world.one.name)
 })
 
