@@ -6,6 +6,7 @@
   "invalid": "Check the marked fields.",
   "reload": "Someone else changed this in the meantime. Reload the page to see the latest version.",
   "unexpected": "Something went wrong and nothing was saved. Try again.",
+  "app_updated": "The app was updated while this page was open, so this was not saved. Copy what you typed, then reload the page.",
   "unit_double_booked": "This unit is already booked for another confirmed event at that time.",
   "bulk_not_enough": "There are not enough pieces at the busiest moment.",
   "unit_not_bookable": "This unit is not in service, or its item is archived.",
@@ -41,5 +42,6 @@
   "phone_invalid": "This is not a valid phone number. Example: 070 123 456 or +389 70 123 456.",
   "mail_not_sent": "The email could not be sent. Copy the link and send it another way.",
   "wrong_password": "The current password is not right.",
-  "password_short": "Use at least 12 characters."
+  "password_short": "Use at least 12 characters.",
+  "too_many_attempts": "Too many wrong tries. Wait 15 minutes, then try again."
 }
