@@ -69,6 +69,7 @@ bash setup.sh ghcr.io/YOUR-ACCOUNT/YOUR-REPOSITORY
 2. Wait until the provider shows the domain as verified. Without these records, messages land in spam.
 3. Switch off "click tracking" and "open tracking" if the provider has them. They rewrite the links in emails, and invitation and password links are secret.
 4. Note the SMTP server name, port, user name and password.
+5. **Emails that come back.** The app sees only that the provider took an email. If the address turns out wrong later, the app still shows it as delivered. So switch on the provider's alert for bounced emails, or make `MAIL_FROM` a mailbox that someone reads. Try it once with an address that does not exist, and look at the provider's list of bounces every week. Correct a wrong address on the person's page.
 
 ## 6 Backup storage
 
