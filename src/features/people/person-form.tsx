@@ -14,8 +14,8 @@ import { personFormSchema, type PersonInput, type PersonValues } from './schemas
 
 type Problem = Parameters<ReturnType<typeof useTranslations<'people.problems'>>>[0]
 
-/** For a new person and for changing one. `emailHint` says what a new address does to their invitation or login. `another` saves and starts the next. */
-export function PersonForm({ values, teams, limited, country, canSetRole, emailHint, submitLabel, action, another, autoFocus, cancel }: {
+/** For a new person and for changing one. `emailHint` says what a new address does to their invitation or login, or with `emailLocked` why it cannot change. `another` saves and starts the next. */
+export function PersonForm({ values, teams, limited, country, canSetRole, emailHint, emailLocked, submitLabel, action, another, autoFocus, cancel }: {
   values: PersonValues
   /** The teams to choose from */
   teams: Team[]
@@ -25,6 +25,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
   country: string
   canSetRole: boolean
   emailHint?: string
+  emailLocked?: boolean
   submitLabel: string
   action: Pick<ReturnType<typeof useAction<PersonInput, unknown>>, 'submit' | 'busy' | 'message'>
   another?: { label: string; submit: (input: PersonInput) => void }
@@ -97,7 +98,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
         {(p) => <Input {...p} {...register('phone')} type="tel" autoComplete="off" />}
       </Field>
       <Field label={t('email')} optional={common('optional')} hint={emailHint ?? t('emailHint')} error={problem('email')}>
-        {(p) => <Input {...p} {...register('email')} type="email" autoComplete="off" />}
+        {(p) => <Input {...p} {...register('email')} type="email" autoComplete="off" readOnly={emailLocked} className={emailLocked ? 'bg-floor' : undefined} />}
       </Field>
       <Field label={t('notes')} optional={common('optional')} hint={t('notesHint')} error={problem('notes')}>{(p) => <Textarea {...p} {...register('notes')} />}</Field>
       <Actions className="mt-1">

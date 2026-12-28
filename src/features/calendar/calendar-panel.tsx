@@ -44,7 +44,7 @@ function Sharing({ on }: { on: boolean }) {
       <p className="mt-1 text-soft">{t(on ? 'busyOn' : 'busyOff')}</p>
       {stop.message && <Notice tone="error" className="mt-3">{stop.message}</Notice>}
       <div className="mt-3">
-        {on ? <Button variant="secondary" busy={stop.busy} onClick={() => stop.submit({})}>{t('busyTurnOff')}</Button> : <GoogleButton purpose="busy" className="max-w-full whitespace-normal">{t('busyTurnOn')}</GoogleButton>}
+        {on ? <Button variant="secondary" busy={stop.busy} onClick={() => stop.submit({})}>{t('busyTurnOff')}</Button> : <GoogleButton purpose="busy" className="max-w-full py-2 whitespace-normal">{t('busyTurnOn')}</GoogleButton>}
       </div>
     </div>
   )

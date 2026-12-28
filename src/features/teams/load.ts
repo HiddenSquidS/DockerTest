@@ -30,6 +30,8 @@ export type TeamPerson = Contact & {
   role: Role
   inactive: boolean
   leader: boolean
+  /** Whether they can sign in. Without that, being a leader is of no use yet. */
+  login: boolean
   /** Whether the member may change their teams: for someone limited to teams, only an owner */
   changeable: boolean
   /** They see only their teams, and this is the only one: without it they see nothing. */
@@ -50,7 +52,7 @@ export async function getTeam(member: Member, id: string): Promise<TeamDetails> 
     if (!team) throw new AppError('not_found')
     const isOwner = member.role === 'owner'
     const members = await rows<TeamPerson>(tx, sql`
-      select p.id, p.full_name as name, p.email, p.phone, p.role, p.deactivated_at is not null as inactive, m.is_leader as leader,
+      select p.id, p.full_name as name, p.email, p.phone, p.role, p.deactivated_at is not null as inactive, m.is_leader as leader, p.user_id is not null as login,
              ${isOwner} or not p.sees_only_teams as changeable,
              p.sees_only_teams and p.deactivated_at is null and not exists (select from team_members o where o.employee_id = p.id and o.team_id <> m.team_id) as last_view
         from team_members m join employees p on p.id = m.employee_id where m.team_id = ${id}

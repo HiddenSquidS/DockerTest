@@ -1,27 +1,24 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { accounts, sessions, users } from '@/db/schema/auth'
 import { publicQuery, type Tx } from '@/db/with-company'
 import { accept, linkInvited } from '@/features/people/invitations'
 import type { GooglePerson } from '@/google/id-token'
-import { auth } from '@/lib/auth'
+import { auth, stopPush } from '@/lib/auth'
 import { addGoogle, createGoogleLogin } from '@/lib/create-login'
-import { appUrl } from '@/lib/env'
 import { AppError } from '@/lib/errors'
-import { log } from '@/lib/log'
-import { mailErrorCode, sendMail } from '@/lib/mail'
 import type { Member } from '@/lib/permissions'
-import { translator } from '@/messages/translator'
+import { tellConnected } from './tell'
 
 const isGoogle = eq(accounts.providerId, 'google')
 const ownerOf = async (tx: Tx, sub: string) => (await tx.select({ userId: accounts.userId }).from(accounts).where(and(isGoogle, eq(accounts.accountId, sub))))[0]?.userId
 /** Whoever else changes how this person signs in waits. Only a new statement sees what they did. */
-const lockLogin = (tx: Tx, where: ReturnType<typeof eq>) => tx.select({ id: users.id }).from(users).where(where).for('update')
+const lockLogin = (tx: Tx, where: ReturnType<typeof eq>) => tx.select({ id: users.id, googleKnownAt: users.googleKnownAt }).from(users).where(where).for('update')
 
 /**
  * Whose login a Google account opens (FR-ACC-7): the one it is connected to. Failing that, the one with the same
- * address, if Google vouches for it, and if no other Google account opens that login: an address can be given to
- * someone new. It is connected then. Everyone else gets the same answer, also when a login with that address exists:
- * so nobody can find out by it who has one.
+ * address, if Google vouches for it, and if that login never had a Google account: an address can be given to someone
+ * new, and who has disconnected Google meant it. It is connected then. Everyone else gets the same answer, also when a
+ * login with that address exists: so nobody can find out by it who has one.
  */
 export async function recognise(person: GooglePerson): Promise<string> {
   const { userId, tell } = await publicQuery(async (tx) => {
@@ -33,52 +30,58 @@ export async function recognise(person: GooglePerson): Promise<string> {
     if (!rowCount) throw new AppError('employee_inactive')
     return { userId, tell: known ? undefined : await connect(tx, userId, person.sub) }
   })
-  if (tell) void sayConnected(tell)
+  if (tell) void tellConnected(tell.email, 'googleConnected')
   return userId
 }
 
 async function loginToConnect(tx: Tx, { email, sub }: GooglePerson) {
   const [login] = await lockLogin(tx, eq(sql`lower(${users.email})`, email))
   if (!login) return undefined
-  const [other] = await tx.select({ sub: accounts.accountId }).from(accounts).where(and(isGoogle, eq(accounts.userId, login.id)))
-  return !other || other.sub === sub ? login.id : undefined
+  // Known since a moment ago, if the same person pressed twice.
+  return !login.googleKnownAt || (await ownerOf(tx, sub)) === login.id ? login.id : undefined
 }
 
-/** One login has one Google account: another one takes the place of the first. Gives the address to tell; none if it was connected already. */
-async function connect(tx: Tx, userId: string, sub: string): Promise<string | undefined> {
+/** One login has one Google account: another one takes the place of the first. Gives the address to tell; nothing if it was connected already. */
+async function connect(tx: Tx, userId: string, sub: string): Promise<{ email: string; replaced: boolean } | undefined> {
   const owner = await ownerOf(tx, sub)
   if (owner === userId) return undefined
   if (owner) throw new AppError('google_taken')
-  await tx.delete(accounts).where(and(isGoogle, eq(accounts.userId, userId)))
+  const { rowCount } = await tx.delete(accounts).where(and(isGoogle, eq(accounts.userId, userId)))
   await addGoogle(tx, userId, sub)
-  return (await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)))[0]!.email
+  const [login] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId))
+  return { email: login!.email, replaced: rowCount! > 0 }
 }
 
 /**
- * It may have been someone else, on a phone left unlocked. The way out that this names, a new password, disconnects Google
- * (endGoogle in src/lib/auth.ts). Nobody waits for it, and it can fail: the account is connected by then.
+ * Changes how someone signs in, from their profile. `headers` carry the login cookie. Between that and now, a new
+ * password can have ended this session: then nothing is changed any more.
  */
-async function sayConnected(email: string) {
-  const t = translator('send')
-  try {
-    await sendMail({ to: email, subject: t('googleConnected.subject'), text: t('googleConnected.text', { link: `${appUrl()}/forgot-password` }) })
-  } catch (error) {
-    log.error({ code: mailErrorCode(error) }, 'email about a connected Google account not sent')
-  }
-}
-
-/**
- * From the profile: the person is signed in, so any Google account will do. `headers` carry the login cookie. Getting the
- * answer from Google takes a moment, in which a new password can end this session: then nothing is connected any more.
- */
-export async function linkGoogle({ userId }: Member, { sub }: GooglePerson, headers: Headers): Promise<void> {
+async function changeWays<T>({ userId }: Member, headers: Headers, change: (tx: Tx, session: string) => Promise<T>): Promise<T> {
   const now = await auth.api.getSession({ headers, query: { disableRefresh: true } })
-  const tell = await publicQuery(async (tx) => {
+  return publicQuery(async (tx) => {
     await lockLogin(tx, eq(users.id, userId))
     if (!now || !(await tx.$count(sessions, and(eq(sessions.id, now.session.id), eq(sessions.userId, userId))))) throw new AppError('not_signed_in')
-    return connect(tx, userId, sub)
+    return change(tx, now.session.id)
   })
-  if (tell) void sayConnected(tell)
+}
+
+/** An account that is taken away may have been a stranger's, and may have opened a session elsewhere. */
+const endOtherSessions = (tx: Tx, userId: string, session: string) => tx.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, session)))
+
+/**
+ * From the profile: the person is signed in, so any Google account will do. Says whether it took the place of another
+ * one; then all other devices are signed out, as after disconnecting.
+ */
+export async function linkGoogle(member: Member, { sub }: GooglePerson, headers: Headers): Promise<'link' | 'replaced'> {
+  const tell = await changeWays(member, headers, async (tx, session) => {
+    const made = await connect(tx, member.userId, sub)
+    if (made?.replaced) await endOtherSessions(tx, member.userId, session)
+    return made
+  })
+  if (tell) void tellConnected(tell.email, 'googleConnected')
+  if (!tell?.replaced) return 'link'
+  await stopPush(member.userId)
+  return 'replaced'
 }
 
 const waysOf = async (tx: Tx, userId: string) => {
@@ -89,12 +92,14 @@ const waysOf = async (tx: Tx, userId: string) => {
 export type Ways = Awaited<ReturnType<typeof waysOf>>
 export const waysToSignIn = ({ userId }: Member): Promise<Ways> => publicQuery((tx) => waysOf(tx, userId))
 
-export async function disconnectGoogle({ userId }: Member): Promise<void> {
-  await publicQuery(async (tx) => {
-    await lockLogin(tx, eq(users.id, userId))
-    if (!(await waysOf(tx, userId)).password) throw new AppError('last_way_to_sign_in')
-    await tx.delete(accounts).where(and(isGoogle, eq(accounts.userId, userId)))
+/** All other devices are signed out. From then on only connecting in the profile makes Google work again (FR-ACC-7). */
+export async function disconnectGoogle(member: Member, headers: Headers): Promise<void> {
+  await changeWays(member, headers, async (tx, session) => {
+    if (!(await waysOf(tx, member.userId)).password) throw new AppError('last_way_to_sign_in')
+    await tx.delete(accounts).where(and(isGoogle, eq(accounts.userId, member.userId)))
+    await endOtherSessions(tx, member.userId, session)
   })
+  await stopPush(member.userId)
 }
 
 /** An invitation accepted with Google instead of a password. The link says who it is, so the address at Google does not matter. */

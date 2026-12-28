@@ -30,6 +30,8 @@ test('make a team, add people and a leader, use it as a filter, and delete it', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('checkbox', { name: `Leader: ${name}` }).click()
   await expect(page.getByText(`${name} now leads this team`)).toBeVisible()
+  await expect(page.getByText('Cannot sign in yet, so cannot plan.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Invite them first.' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('checkbox', { name: `Leader: ${name}` })).toBeChecked()
 
@@ -49,6 +51,24 @@ test('make a team, add people and a leader, use it as a filter, and delete it', 
   await dialog.getByRole('button', { name: 'Delete team' }).click()
   await expect(page).toHaveURL(/\/people\/teams$/)
   await expect(page.getByRole('link', { name: team })).toHaveCount(0)
+})
+
+test('a team chosen the moment the page starts counts', async ({ page }) => {
+  await signInAs(page, 'manager')
+  // Sooner than anyone can click: as soon as the field listens, which is before Next.js follows the address.
+  await page.addInitScript(`(function choose() {
+    const field = document.querySelector('main select')
+    if (!field || !Object.keys(field).some((key) => key.startsWith('__reactProps'))) return setTimeout(choose)
+    field.value = [...field.options].find((one) => one.text === 'Drivers').value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  for (let i = 0; i < 10; i++) {
+    await page.goto('/people')
+    await expect(page).toHaveURL(/\?team=/)
+    await expect(page.getByRole('main').getByRole('link', { name: 'Ana Ilievska' })).toHaveCount(0)
+    await expect(page.getByLabel('Team', { exact: true }).locator('option:checked')).toHaveText('Drivers')
+    await expect(page.getByRole('link', { name: 'Goran Trajkov' })).toBeVisible()
+  }
 })
 
 test('a manager limited to a team sees only its people, and adds new ones to it', async ({ page }) => {

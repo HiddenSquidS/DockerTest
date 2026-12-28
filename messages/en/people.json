@@ -57,6 +57,7 @@
     "email": "Email",
     "emailHint": "For messages about shifts, and to invite them.",
     "emailInvited": "An invitation is open. A new address cancels it.",
+    "emailByOthers": "Someone with wider rights looks after this person’s sign-in. Ask an owner to change this.",
     "emailActive": "Only for messages. They keep signing in with {email}.",
     "notes": "Notes",
     "notesHint": "Only owners and managers see this.",
@@ -92,6 +93,7 @@
   "invite": {
     "title": "Login",
     "none": "{name} cannot sign in yet. Invite them to see and answer their shifts on their phone.",
+    "byOthers": "{name} cannot sign in yet. Someone with wider rights looks after their sign-in, so ask an owner to invite them.",
     "needsEmail": "{name} cannot sign in yet. Add an email address to invite them.",
     "invited": "Invited {when}. The link works until {until}.",
     "expired": "The invitation ended {until} without an answer. Send a new one.",
@@ -157,7 +159,7 @@
     "returnHint": "How long after the end the equipment is back.",
     "sms": "SMS",
     "smsOff": "SMS is not set up yet, so nothing goes out by SMS. Once it is, this decides when one is sent.",
-    "smsText": "Every message goes by email and to the person's phone app. SMS costs money, so it is only added when it is urgent. Cancelled shifts and changed times always go by SMS too.",
+    "smsText": "Every message goes by email and to the person’s phone app. SMS costs money, so it is only added when it is urgent. Cancelled shifts and changed times always go by SMS too.",
     "urgent": "Also send an SMS when someone is asked for a shift that starts within this many hours",
     "urgentHint": "From 0 to 720. With 48, being asked on Thursday for a shift on Friday sends an SMS; being asked for one next week does not. 0 means never."
   },

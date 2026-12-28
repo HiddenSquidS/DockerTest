@@ -56,7 +56,7 @@
     "shifts": "Shifts",
     "search": "Search people",
     "busy": "Busy at this time",
-    "allFree": "Free at this time",
+    "noOtherShift": "No other shift at this time",
     "clash": "On another shift: {other}",
     "on": "Already on this shift",
     "noMatch": "Nobody with this name.",

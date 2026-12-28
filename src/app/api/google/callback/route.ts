@@ -1,7 +1,7 @@
 import { connectCalendar } from '@/features/calendar/service'
 import { acceptWithGoogle, linkGoogle, openSession, recognise } from '@/features/google/service'
 import { exchangeCode, GoogleError, googleIsOn } from '@/google/client'
-import { calendarScopes, endFlow, isForCalendar, isSameState, pageOf, readFlow, type Flow } from '@/google/flow'
+import { calendarScopes, endFlow, isForCalendar, pageOf, readFlow, type Flow } from '@/google/flow'
 import { readIdToken } from '@/google/id-token'
 import { tooOften } from '@/google/limit'
 import { appUrl } from '@/lib/env'
@@ -14,14 +14,15 @@ type Outcome = { path: string; cookies?: string[] }
 
 /**
  * Google sends the browser back here, whatever it was asked for. The request comes from a page of Google, so it cannot
- * be checked with forOwnPages(). Instead it must bring the cookie that this browser got at the start, and its state.
+ * be checked with forOwnPages(). Instead it must bring the state of a cookie that this browser got at the start.
  */
 export async function GET(request: Request) {
   if (!googleIsOn()) return new Response(null, { status: 404 })
-  const flow = readFlow(request)
+  const state = new URL(request.url).searchParams.get('state') ?? ''
+  const flow = readFlow(request, state)
   const { path, cookies = [] } = flow ? await finish(flow, request) : { path: pageOf({ for: (await currentMember()) ? 'link' : 'signin' }, 'google_failed') }
   const headers = new Headers({ location: appUrl() + path, 'cache-control': 'no-store' })
-  for (const cookie of [endFlow(), ...cookies]) headers.append('set-cookie', cookie)
+  for (const cookie of [...endFlow(request, state), ...cookies]) headers.append('set-cookie', cookie)
   return new Response(null, { status: 302, headers })
 }
 
@@ -30,7 +31,7 @@ async function finish(flow: Flow, request: Request): Promise<Outcome> {
     return await answer(flow, request)
   } catch (error) {
     const code = error instanceof GoogleError ? 'google_failed' : toAppError(error).code
-    if (error instanceof GoogleError) log.warn({ code: error.code, for: flow.for }, 'Google refused or did not answer')
+    if (error instanceof GoogleError) log.warn({ code: `google_${error.code}`, for: flow.for }, 'Google refused or did not answer')
     if (code === 'unexpected') log.error(errorFields(error), 'coming back from Google failed')
     if (code === 'not_signed_in') return { path: pageOf({ for: 'signin', next: pageOf(flow) }, code) }
     return { path: pageOf(flow, code === 'unexpected' ? 'google_failed' : code) }
@@ -39,7 +40,6 @@ async function finish(flow: Flow, request: Request): Promise<Outcome> {
 
 async function answer(flow: Flow, request: Request): Promise<Outcome> {
   const said = new URL(request.url).searchParams
-  if (!isSameState(flow, said.get('state'))) throw new AppError('google_failed')
   if (said.get('error') === 'access_denied') throw new AppError('google_cancelled')
   const code = said.get('code')
   if (!code || tooOften(request)) throw new AppError('google_failed')
@@ -60,8 +60,7 @@ async function answer(flow: Flow, request: Request): Promise<Outcome> {
     return { path: pageOf(flow, flow.for) }
   }
   if (flow.for === 'link') {
-    await linkGoogle(member!, person, request.headers)
-    return { path: pageOf(flow, 'link') }
+    return { path: pageOf(flow, await linkGoogle(member!, person, request.headers)) }
   }
   const userId = flow.for === 'invite' ? await acceptWithGoogle(flow.token!, person) : await recognise(person)
   return { path: flow.next ?? '/', cookies: await openSession(userId, idToken, flow.nonce) }

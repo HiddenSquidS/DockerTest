@@ -23,7 +23,9 @@ export function PeopleList({ people, teams, me, limited }: { people: PersonRow[]
   const common = useTranslations('common')
   // In the address, so that the search is still there when coming back from a person.
   const params = useSearchParams()
-  const { shown: filter, choose } = useFilter({ q: params.get('q') ?? '', inactive: params.get('inactive') ?? '', team: params.get('team') ?? '' }, (next) => {
+  const { shown: filter, choose } = useFilter({ q: params.get('q') ?? '', inactive: params.get('inactive') ?? '', team: params.get('team') ?? '' }, async (next) => {
+    // A moment later, when Next.js listens: it would not learn of an address that changes while the page is just starting.
+    await new Promise((resolve) => setTimeout(resolve))
     const query = new URLSearchParams(Object.entries(next).filter(([, value]) => value))
     window.history.replaceState(null, '', query.size ? `?${query}` : window.location.pathname)
   })

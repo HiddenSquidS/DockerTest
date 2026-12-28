@@ -210,6 +210,7 @@ export const calendarConnections = pgTable('calendar_connections', {
   refreshToken: text('refresh_token').notNull(),
   sharesBusy: boolean('shares_busy').notNull().default(false),
   calendarId: text('calendar_id'),
+  calendarLabel: text('calendar_label'),
   endedAt: at('ended_at'),
   refusedAt: at('refused_at'),
   attempts: integer('attempts').notNull().default(0),

@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { getCountries } from 'libphonenumber-js'
 import type { z } from 'zod'
 import { companies } from '@/db/schema'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany } from '@/db/with-company'
 import { timeZones } from '@/features/events/service'
 import { AppError } from '@/lib/errors'
@@ -22,6 +23,7 @@ export async function saveSettings(member: Member, input: z.output<typeof settin
   requireOwner(member)
   if (!getCountries().some((c) => c === input.country)) throw new AppError('invalid')
   await withCompany(member.companyId, member.userId, async (tx) => {
+    await takeTurn(tx, member)
     const [zone] = await rows<{ ok: boolean }>(tx, sql`select app.is_time_zone(${input.timeZone}) as ok`)
     if (!zone!.ok) throw new AppError('invalid')
     await tx.update(companies).set({

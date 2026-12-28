@@ -25,18 +25,27 @@ export type Entry = {
 /** The calendar is not there any more: the person has deleted it at Google. */
 export class CalendarGone extends Error {}
 
+export type CalendarText = { summary: string; description: string; timeZone: string }
+
 /**
  * Makes a calendar and gives its id. Google makes another one each time it is asked, and does not let us look for one we
  * made before. So this waits longer for the answer than others do.
  */
-export async function makeCalendar(token: string, calendar: { summary: string; description: string; timeZone: string }): Promise<string> {
+export async function makeCalendar(token: string, calendar: CalendarText): Promise<string> {
   const made = (await ask(token, 'POST', 'calendars', calendar, 25_000)) as { id?: unknown } | null
   if (typeof made?.id !== 'string' || !made.id) throw new GoogleError('no_id')
   return made.id
 }
 
 const has = (error: unknown, ...status: number[]) => error instanceof GoogleError && status.includes(error.status!)
-const entries = (calendarId: string) => `calendars/${encodeURIComponent(calendarId)}/events`
+const calendarPath = (calendarId: string) => `calendars/${encodeURIComponent(calendarId)}`
+const entries = (calendarId: string) => `${calendarPath(calendarId)}/events`
+/** Gives a calendar of ours another name or time zone. */
+export const renameCalendar = (token: string, calendarId: string, calendar: CalendarText): Promise<unknown> =>
+  ask(token, 'PATCH', calendarPath(calendarId), calendar).catch((error: unknown) => {
+    throw has(error, 404) ? new CalendarGone() : error
+  })
+
 /** Google allows the digits and a to v in an id that we give. A uuid without its dashes has only those. */
 const entryId = (subjectId: string) => subjectId.replaceAll('-', '')
 
@@ -94,3 +103,10 @@ export const isRefusal = (error: unknown): boolean =>
 /** The settings are wrong, or the calendar API is not turned on for them (operations.md, section 17). */
 export const isOurFault = (error: unknown): boolean =>
   error instanceof GoogleError && ['invalid_client', 'deleted_client', 'disabled_client', 'accessNotConfigured'].includes(error.code)
+
+/**
+ * Google does not take this one entry, as far as we can tell, so the others may still work. Not so if the answer is about
+ * the permission, the app or a limit on questions, or if there was none.
+ */
+export const isAboutOne = (error: unknown): error is GoogleError =>
+  error instanceof GoogleError && error.status !== undefined && error.status !== 429 && !/Exceeded$/.test(error.code) && !isRefusal(error) && !isOurFault(error)

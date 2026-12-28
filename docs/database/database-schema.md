@@ -158,6 +158,7 @@ erDiagram
     text refresh_token "encrypted"
     boolean shares_busy
     text calendar_id "null until made"
+    text calendar_label "name and time zone it has"
     timestamptz ended_at
     timestamptz refused_at }
   calendar_entries { uuid connection_id PK
@@ -193,7 +194,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `teams`, `team_members` | Named groups of people. A person can be in several, and a team can have several leaders (`is_leader`). `employees.sees_only_teams` limits a manager to the teams they are in. It is a switch of its own, so that leaving the last team shows such a manager nothing, not everything |
 | `event_teams` | The teams that work on an event. Decides which team leaders and limited managers see it |
 | `calendar_connections` | Permission to write into one Google account: a person's own shifts, or the company calendar. The app ends one by setting `ended_at`; the worker then empties the calendar, gives the permission back and deletes the row |
-| `calendar_entries` | What stands in a Google calendar, as last sent. `app.calendar_changes($connection)` compares it with what should stand there, so no code has to remember to report a change |
+| `calendar_entries` | What stands in a Google calendar, as last sent. `app.calendar_changes($connection)` compares it with what should stand there, so no code has to remember to report a change. The worker marks a row before it asks Google and again after the answer, so an answer that is lost leaves a difference, never a wrong record |
 | `audit_log` | Who changed what on events, shifts, crew, gear and people. Written by triggers; the app can only read it. This is how "who changed it, and when" (NFR-11) is kept; v1 has no screen for it |
 | `saved_requests` | The key of each press of a button that saved something, in the same transaction as the change. When the same press arrives again, its key is refused and the whole transaction with it. The worker deletes keys after two days |
 | `auth.users`, `sessions`, `accounts`, `verifications` | **Owned by the login library** (a stand-in shaped like Better Auth's tables). Generate the real ones with the library. Our tables only refer to `auth.users(id)` |

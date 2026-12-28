@@ -9,6 +9,7 @@ import { acceptInvitation, findInvitation, invitePerson, revokeInvitation } from
 import { getPerson, listPeople } from '@/features/people/queries'
 import { newPersonSchema, personFormSchema } from '@/features/people/schemas'
 import { createPerson, deactivatePerson, editPerson, reactivatePerson } from '@/features/people/service'
+import { setLeader } from '@/features/teams/service'
 import { createLogin } from '@/lib/create-login'
 import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
@@ -142,14 +143,14 @@ describe('a manager limited to teams (BR-18)', () => {
 
   test('edits and invites employees of their teams; everyone else does not exist, and nobody is deactivated', async () => {
     const { a, limited, dino, sara, igor, drivers } = await withTeams()
-    const colleague = await a.person({ role: 'manager' })
-    await a.run((tx) => tx.insert(teamMembers).values({ companyId: a.companyId, teamId: drivers.id, employeeId: colleague.id }))
+    const [colleague, vera] = [await a.person({ role: 'manager' }), await a.person()]
+    await a.run((tx) => tx.insert(teamMembers).values([colleague, vera].map((p) => ({ companyId: a.companyId, teamId: drivers.id, employeeId: p.id }))))
     const actions = (p: Awaited<ReturnType<Company['person']>>) =>
       Promise.all([
         codeOf(editPerson(limited, editInput(p))), codeOf(invitePerson(limited, { id: p.id, by: 'link' })), codeOf(revokeInvitation(limited, { id: p.id })),
         codeOf(deactivatePerson(limited, { id: p.id, shiftIds: [] })), codeOf(reactivatePerson(limited, { id: p.id })),
       ])
-    expect(await actions(dino)).toEqual(['ok', 'ok', 'ok', 'forbidden', 'forbidden'])
+    expect(await actions(vera)).toEqual(['ok', 'ok', 'ok', 'forbidden', 'forbidden'])
     expect(await actions(sara)).toEqual(['not_found', 'not_found', 'not_found', 'forbidden', 'forbidden'])
     expect(await actions(colleague)).toEqual(Array(5).fill('forbidden'))
     expect(await actions(igor)).toEqual(Array(5).fill('forbidden')) // their own limit least of all
@@ -210,6 +211,51 @@ describe('a manager limited to teams (BR-18)', () => {
     expect(await teamsOf(a, dino.id)).toEqual({ [drivers.id]: false, [sound.id]: true })
     expect(await move(pick([drivers, vans], [vans]))).toBe('ok')
     expect(await teamsOf(a, dino.id)).toEqual({ [vans.id]: false, [sound.id]: true })
+  })
+})
+
+describe('the sign-in of someone who leads a team outside those of a limited manager (FR-ACC-3)', () => {
+  test('whoever becomes a leader needs a new invitation: the link a manager made before is dead', async () => {
+    const { a, limited, dino, sara, manager, drivers, sound } = await withTeams()
+    await a.run((tx) => tx.update(teamMembers).set({ isLeader: false }).where(eq(teamMembers.employeeId, dino.id)))
+    const [made, other] = [await invitePerson(limited, { id: dino.id, by: 'link' }), await invitePerson(manager, { id: sara.id, by: 'link' })]
+    await setLeader(a.owner, { id: drivers.id, employeeId: dino.id, leader: false }) // changes nothing
+    expect(await findInvitation(tokenIn(made.link))).toBeDefined()
+    await setLeader(a.owner, { id: sound.id, employeeId: dino.id, leader: true })
+    expect(await codeOf(acceptInvitation({ token: tokenIn(made.link), password }))).toBe('invitation_invalid')
+    expect(await loginsOf(dino.email!)).toEqual([])
+    expect(await getPerson(a.owner, dino.id)).toMatchObject({ login: 'none' })
+    expect(await findInvitation(tokenIn(other.link))).toBeDefined() // only theirs
+    await acceptInvitation({ token: tokenIn((await invitePerson(a.owner, { id: dino.id, by: 'link' })).link), password })
+  })
+
+  test('the limited manager can neither invite them nor change their email, and learns no name of a team', async () => {
+    const { a, limited, dino, sound } = await withTeams()
+    const byOwner = await invitePerson(a.owner, { id: dino.id, by: 'link' })
+    mail.mockClear()
+    const tries = [
+      invitePerson(limited, { id: dino.id, by: 'link' }), invitePerson(limited, { id: dino.id, by: 'email' }),
+      editPerson(limited, editInput(dino, { email: `mine-${dino.id}@example.com` })), editPerson(limited, editInput(dino, { email: '' })),
+    ]
+    const refusals = await Promise.all(tries.map((t) => t.then(() => 'ok', (e: unknown) => toAppError(e))))
+    expect(refusals).toEqual(Array(4).fill(expect.objectContaining({ code: 'sign_in_by_others', details: undefined })))
+    expect(mail).not.toHaveBeenCalled()
+    expect(await findInvitation(tokenIn(byOwner.link))).toMatchObject({ email: dino.email }) // nor have they ended the owner's
+
+    const seen = await getPerson(limited, dino.id)
+    expect(seen).toMatchObject({ sign_in_by_others: true, email: dino.email })
+    expect(JSON.stringify(seen)).not.toMatch(new RegExp(`Sound|${sound.id}`))
+    expect(await codeOf(editPerson(limited, editInput(dino, { phone: '070 999 111', email: dino.email!.toUpperCase() })))).toBe('ok') // the rest is theirs
+  })
+
+  test('it is theirs again without the hidden team, and always for a leader of their own team, or an unlimited manager', async () => {
+    const { a, limited, manager, dino, drivers, sound } = await withTeams()
+    const both = async (who: typeof limited) => [await codeOf(invitePerson(who, { id: dino.id, by: 'link' })), await codeOf(editPerson(who, editInput(dino, { email: `${crypto.randomUUID()}@example.com` }))), (await getPerson(who, dino.id)).sign_in_by_others]
+    expect([await both(manager), await both(a.owner)]).toEqual([['ok', 'ok', false], ['ok', 'ok', false]])
+    await setLeader(a.owner, { id: drivers.id, employeeId: dino.id, leader: true })
+    expect(await both(limited)).toEqual(['sign_in_by_others', 'sign_in_by_others', true])
+    await setLeader(a.owner, { id: sound.id, employeeId: dino.id, leader: false })
+    expect(await both(limited)).toEqual(['ok', 'ok', false])
   })
 })
 
@@ -490,7 +536,7 @@ describe('deactivating (BR-12)', () => {
       codeOf(deactivatePerson(a.owner, { id: b.id, shiftIds: [] })),
       codeOf(editPerson(b.member, { id: a.owner.employeeId, ...input({ fullName: 'Olga Owner', role: 'manager', email: a.email }) })),
     ])
-    expect(results.sort()).toEqual(['last_owner', 'ok'])
+    expect(results.sort()).toEqual(['ok', 'reload']) // whoever comes second is no owner any more
   })
 
   test('assigned to a shift at the same moment: never active on a shift nobody saw', async () => {

@@ -17,7 +17,7 @@ export async function makeCompany(name = 'Test company') {
   return {
     companyId, owner, email, password, run,
 
-    /** A person without a login. `member` is them as if signed in, for calling services directly. */
+    /** A person without a login. `member` is them as if signed in, for calling services directly, as long as they are in no team: after that, memberNow(). */
     async person(over: Partial<typeof employees.$inferInsert> & { role?: Role } = {}) {
       const [row] = await run((tx) => tx.insert(employees).values({ companyId, fullName: 'Petar Person', email: `p-${randomUUID()}@example.com`, phone: '+38970555111', ...over }).returning())
       const member: Member = { ...owner, employeeId: row!.id, role: row!.role, onlyTeams: row!.seesOnlyTeams ? [] : null, leads: [] }

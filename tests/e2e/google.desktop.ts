@@ -21,6 +21,7 @@ test('connect Google in the profile, sign in with it, disconnect it', async ({ p
   await gina.reload()
   await expect(gina.getByRole('button', { name: 'Disconnect' })).toBeVisible()
   await expect(gina.getByText('Google is connected. From now on')).toHaveCount(0)
+  await expect(gina.getByText('A new password also disconnects Google')).toBeVisible()
 
   const other = await (await browser.newContext()).newPage()
   await atGoogle(other, account)
@@ -30,15 +31,55 @@ test('connect Google in the profile, sign in with it, disconnect it', async ({ p
   await expect(other.getByRole('heading', { level: 1, name: 'My shifts' })).toBeVisible()
 
   await gina.getByRole('button', { name: 'Disconnect' }).click()
-  await expect(gina.getByText('You now sign in with your password only')).toBeVisible()
+  await expect(gina.getByText('You now sign in with your password only. All other devices are signed out')).toBeVisible()
   await expect(gina.getByRole('link', { name: 'Connect Google' })).toBeVisible()
-  await other.context().clearCookies()
+  await expect(gina.getByText('A new password also disconnects Google')).toHaveCount(0)
+  await other.goto('/me')
+  await expect(other).toHaveURL(/\/sign-in\?next=%2Fme$/)
   await other.goto('/sign-in')
   await other.getByRole('link', { name: 'Sign in with Google' }).click()
   await expect(other.getByRole('alert').filter({ hasText: 'Nobody here has connected this Google account' })).toBeVisible()
   await expect(other).toHaveURL(/\/sign-in$/)
   await other.context().close()
   await gina.context().close()
+})
+
+test('two tabs at Google at once; another account and a new password say what they end', async ({ page, browser }) => {
+  await signInAs(page, 'owner')
+  const tag = unique()
+  await addPerson(page, { name: `Gordan ${tag}`, email: `gordan-${tag}@example.com` })
+  const first = await accept(browser, await invitationLink(page))
+  const second = await first.context().newPage()
+  await atGoogle(first, googleAccount())
+  // Both have left for Google before either is back.
+  let leave = () => {}
+  const both = new Promise<void>((done) => (leave = done))
+  let gone = 0
+  await first.context().route('https://accounts.google.com/**', async (route) => {
+    if (++gone === 2) leave()
+    await both
+    await route.fallback()
+  })
+  await first.goto('/profile')
+  await second.goto('/profile')
+  // Together: a click can wait until its page has arrived at Google, and there each waits for the other.
+  await Promise.all([first.getByRole('link', { name: 'Connect Google' }).click(), second.getByRole('link', { name: 'Connect calendar' }).click()])
+  await expect(first.getByText('Google is connected. From now on')).toBeVisible()
+  await expect(second.getByText('Your Google Calendar is connected')).toBeVisible()
+  expect((await first.context().cookies()).filter((c) => c.name.includes('google'))).toEqual([])
+  await second.close()
+
+  await atGoogle(first, googleAccount())
+  await first.goto('/profile')
+  await first.getByRole('link', { name: 'Use another account' }).last().click()
+  await expect(first.getByText('instead of the one before. All other devices are signed out')).toBeVisible()
+
+  await first.getByLabel('Current password').fill(password)
+  await first.getByLabel('New password').fill('another four words here')
+  await first.getByRole('button', { name: 'Change password' }).click()
+  await expect(first.getByText('All other devices are signed out, and Google is disconnected')).toBeVisible()
+  await expect(first.getByRole('link', { name: 'Connect Google' })).toBeVisible()
+  await first.context().close()
 })
 
 test('accept an invitation with Google, then set a first password', async ({ page, browser }) => {

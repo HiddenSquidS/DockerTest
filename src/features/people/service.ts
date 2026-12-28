@@ -4,7 +4,9 @@ import { saveEvent } from '@/db/save-event'
 import { requirePerson } from '@/db/scope'
 import { companies, employees } from '@/db/schema'
 import { sessions } from '@/db/schema/auth'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
+import { leadsElsewhere } from '@/features/teams/queries'
 import { isInTeam, saveTeamsOf } from '@/features/teams/service'
 import { AppError } from '@/lib/errors'
 import { requireCanManage, requireManager, requireOwner, requireSeesAll, type Member } from '@/lib/permissions'
@@ -20,13 +22,22 @@ type Person = typeof employees.$inferSelect
 export async function changePerson<T>(member: Member, id: string, fn: (tx: Tx, person: Person) => Promise<T>): Promise<T> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    await tx.execute(sql`select app.lock_gear()`)
+    await takeTurn(tx, member)
     const [person] = await tx.select().from(employees).where(eq(employees.id, id)).for('update')
     if (!person) throw new AppError('not_found')
     await requirePerson(tx, member, person.id)
     requireCanManage(member, person)
     return fn(tx, person)
   })
+}
+
+/**
+ * Whoever holds the email address or the link of someone can sign in as them. So a limited manager leaves both alone for
+ * someone who leads a team outside their own: they would get to see its events and people (FR-ACC-3).
+ */
+export async function requireSignInIsOurs(tx: Tx, member: Member, employeeId: string) {
+  const [found] = await rows<{ elsewhere: boolean }>(tx, sql`select ${leadsElsewhere(member, sql`${employeeId}::uuid`)} as elsewhere`)
+  if (found!.elsewhere) throw new AppError('sign_in_by_others')
 }
 
 async function columns(tx: Tx, input: PersonInput, before?: Person) {
@@ -44,7 +55,7 @@ async function columns(tx: Tx, input: PersonInput, before?: Person) {
 export async function createPerson(member: Member, input: PersonInput): Promise<{ id: string }> {
   requireCanManage(member, input)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    await tx.execute(sql`select app.lock_gear()`)
+    await takeTurn(tx, member)
     const [person] = await tx.insert(employees).values({ companyId: member.companyId, ...(await columns(tx, input)) }).returning()
     await saveTeamsOf(tx, member, person!.id, input.teams ?? { shown: [], chosen: [] })
     if (person!.seesOnlyTeams && !(await isInTeam(tx, person!.id))) throw new AppError('team_needed')
@@ -61,6 +72,7 @@ export async function editPerson(member: Member, input: z.infer<typeof editPerso
     if (input.role !== person.role) requireOwner(member)
     const sawNothing = person.seesOnlyTeams && !(await isInTeam(tx, person.id))
     const now = await columns(tx, input, person)
+    if (now.email !== person.email) await requireSignInIsOurs(tx, member, person.id)
     await tx.update(employees).set(now).where(eq(employees.id, person.id))
     if (input.teams) await saveTeamsOf(tx, member, person.id, input.teams)
     if (now.seesOnlyTeams && !sawNothing && !(await isInTeam(tx, person.id))) throw new AppError('team_needed')

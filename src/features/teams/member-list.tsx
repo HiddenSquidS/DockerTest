@@ -29,6 +29,9 @@ function MemberRow({ teamId, person: p }: { teamId: string; person: TeamPerson }
           {p.leader && !p.changeable && <Tag>{t('leader')}</Tag>}
         </p>
         {p.role !== 'employee' && <p className="text-sm text-soft">{common(`role.${p.role}`)}</p>}
+        {p.leader && !p.login && !p.inactive && (
+          <p className="text-sm text-wait-ink">{t.rich('noLogin', { link: (text) => <Link href={`/people/${p.id}`} className="tap-text font-medium underline">{text}</Link> })}</p>
+        )}
         {!p.changeable && <p className="text-sm text-soft">{t('onlyOwner')}</p>}
       </div>
       {p.changeable && (

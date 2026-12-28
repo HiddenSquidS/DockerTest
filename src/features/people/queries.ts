@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { companies } from '@/db/schema'
 import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany } from '@/db/with-company'
-import { inOwnTeams, type Team } from '@/features/teams/queries'
+import { inOwnTeams, leadsElsewhere, type Team } from '@/features/teams/queries'
 import { AppError } from '@/lib/errors'
 import { requireManager, type Member, type Role } from '@/lib/permissions'
 
@@ -55,6 +55,8 @@ export type PersonShift = {
 export type HiddenShift = Pick<PersonShift, 'starts_at' | 'ends_at' | 'time_zone'> & { id?: undefined }
 export type Person = PersonRow & {
   sees_only_teams: boolean
+  /** This member may neither invite them nor change their email (FR-ACC-3). */
+  sign_in_by_others: boolean
   notes: string | null
   /** The address they sign in with; it stays when `email` changes. */
   login_email: string | null
@@ -73,7 +75,7 @@ export async function getPerson(member: Member, id: string): Promise<Person> {
   return withCompany(member.companyId, member.userId, async (tx) => {
     const [person] = await rows<Omit<Person, 'shifts' | 'elsewhere'>>(
       tx,
-      sql`select p.id, p.full_name as name, p.role, p.email, p.phone, p.notes, p.deactivated_at is not null as inactive, p.sees_only_teams, ${teamsOf(member)} as teams,
+      sql`select p.id, p.full_name as name, p.role, p.email, p.phone, p.notes, p.deactivated_at is not null as inactive, p.sees_only_teams, ${teamsOf(member)} as teams, ${leadsElsewhere(member, sql`p.id`)} as sign_in_by_others,
                  ${loginState} as login, u.email as login_email, i.created_at as invited_at, i.expires_at as invitation_expires_at,
                  c.time_zone as company_time_zone, c.country as company_country,
                  p.role = 'owner' and p.user_id is not null and p.deactivated_at is null and not exists (

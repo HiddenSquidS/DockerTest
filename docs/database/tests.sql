@@ -848,6 +848,9 @@ SELECT t.ok('once sent, there is nothing to do', NOT EXISTS (SELECT FROM app.cal
 UPDATE shift_assignments SET response = 'accepted', responded_at = now() WHERE shift_id = t.a(5,181);
 SELECT t.ok('an answer changes one entry', (SELECT array_agg(subject_id) = ARRAY[t.a(5,181)] AND bool_and(NOT is_new AND content ->> 'answered' = 'true') FROM app.calendar_changes(t.a(7,1))));
 UPDATE shift_assignments SET response = 'declined', responded_at = now() WHERE shift_id = t.a(5,181);
+UPDATE calendar_entries SET content_hash = '?' || content_hash WHERE subject_id = t.a(5,182);
+SELECT t.ok('begun and not known to be done: it counts as a change until it is', (SELECT bool_or(subject_id = t.a(5,182) AND NOT is_new) FROM app.calendar_changes(t.a(7,1))));
+UPDATE calendar_entries SET content_hash = substr(content_hash, 2) WHERE subject_id = t.a(5,182);
 SELECT t.ok('declined: it is taken out', (SELECT content IS NULL FROM app.calendar_changes(t.a(7,1)) WHERE subject_id = t.a(5,181)));
 UPDATE calendar_entries SET ends_at = now() - interval '1 day' WHERE subject_id = t.a(5,181);
 SELECT t.ok('what is over stays as it is', NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,1)) WHERE subject_id = t.a(5,181)));

@@ -8,13 +8,14 @@ import { currentMember } from '@/lib/session'
 
 const askSchema = z.object({
   for: z.enum(purposes),
-  next: z.string().max(1000).optional().catch(undefined), // it has to fit into a cookie
+  next: z.string().transform(nextPath).pipe(z.string().max(1000)).optional().catch(undefined), // it has to fit into a cookie
   // In the address, like in that of the page this comes from. Both answers send the browser on at once, nothing
   // writes our addresses down, and Google never gets to see it (Referrer-Policy).
   token: z.string().regex(/^[\w-]{20,100}$/).optional(),
 })
 
-const goTo = (address: string, cookie?: string) => new Response(null, { status: 302, headers: { location: address, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) } })
+const goTo = (address: string, cookies: string[] = []) =>
+  new Response(null, { status: 302, headers: [['location', address], ['cache-control', 'no-store'], ...cookies.map((cookie): [string, string] => ['set-cookie', cookie])] })
 
 /**
  * Sends the browser to Google: `<a href="/api/google/start?for=...">`, a plain link, because Next's own would load it in
@@ -26,12 +27,12 @@ export const GET = forOwnPages(async (request) => {
   const { for: purpose, token } = ask.data
 
   if (purpose === 'signin' || purpose === 'invite') {
-    const { address, cookie } = startFlow(purpose === 'invite' ? { for: purpose, token } : { for: purpose, next: nextPath(ask.data.next) })
-    return goTo(address, cookie)
+    const { address, cookies } = startFlow(purpose === 'invite' ? { for: purpose, token } : { for: purpose, next: ask.data.next }, request)
+    return goTo(address, cookies)
   }
   const member = await currentMember()
   if (!member) return goTo(appUrl() + pageOf({ for: 'signin', next: pageOf({ for: purpose }) }))
   if (purpose === 'company' && member.role !== 'owner') return goTo(appUrl() + pageOf({ for: 'link' }, 'forbidden'))
-  const { address, cookie } = startFlow({ for: purpose, userId: member.userId })
-  return goTo(address, cookie)
+  const { address, cookies } = startFlow({ for: purpose, userId: member.userId }, request)
+  return goTo(address, cookies)
 })

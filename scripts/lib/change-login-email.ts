@@ -3,7 +3,8 @@ import type { Client } from 'pg'
 /**
  * Changes the address someone signs in with. The password and open sessions stay; reset links to the old address stop working.
  * Google is disconnected: its account often belongs to the old address, which may be lost, or never have been theirs. With
- * the new one they get in by a password or by Google, and connect again what they want. Says how they signed in until now.
+ * the new one they get in by a password, and can then connect Google again in their profile: only a login that never had a
+ * Google account is recognised by its address (FR-ACC-7). Says how they signed in until now.
  */
 export async function changeLoginEmail(db: Client, userId: string, email: string): Promise<{ google: boolean; password: boolean }> {
   const address = email.trim().toLowerCase()

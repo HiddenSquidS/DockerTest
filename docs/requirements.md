@@ -79,7 +79,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - The command also asks for the country and the contact phone (FR-ACC-6).
 
 **FR-ACC-3 Invite a person [A].** A manager sends an email invitation, or copies the invitation link to send another way.
-- The link works once and expires after 7 days. Sending a new one, or changing the person's email or role, cancels the old one. Otherwise a link that a manager made could become an owner's login.
+- The link works once and expires after 7 days. Sending a new one, or changing the person's email or role, cancels the old one. Otherwise a link that a manager made could become an owner's login. Making the person a team leader cancels it for the same reason.
+- A limited manager (BR-18) can neither invite someone who leads a team that is not among the manager's own, nor change their email: with that person's login they would see events and people that are hidden from them. The person page says so before they try, without naming the team, and sends them to an owner.
 - If the invitation email cannot be sent, the manager sees that at once and can copy the link instead.
 - Accepting it connects the login to the existing person record, so past and future shifts are kept.
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
@@ -87,7 +88,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
 - A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
-- A new password set by a link also disconnects Google (FR-ACC-7), because someone else could have connected their account on an unlocked phone; only a first password leaves the account that the invitation was accepted with.
+- Changing the password in the profile signs out all other devices.
+- A new password, set by a link or in the profile, also disconnects Google (FR-ACC-7), because someone else could have connected their account on an unlocked phone; only a first password leaves the account that the invitation was accepted with.
 - Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command, which disconnects Google too.
 
 **FR-ACC-5 Role enforcement [A].** The permission matrix is enforced on the server.
@@ -101,9 +103,10 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Signing in with Google never creates a person or a company. A Google account that belongs to nobody here is refused, with a message that says what to do.
 - **The first time**, the app recognises someone by their email address, but only if Google itself vouches for the address: it ends in gmail.com or belongs to a company that uses Google Workspace. For any other address, the person signs in with the password once and connects Google in their profile. Otherwise whoever registers someone else's address at Google could get in [A].
 - After that the Google account itself counts, not its address. The address may change at Google or in the app.
+- The first time is once: a login that ever had a Google account is no longer recognised by its address. After disconnecting, a new password or a change of the sign-in address, the person signs in with the password and connects Google in their profile. Otherwise whoever has the address at Google by then could get in.
 - An invitation can be accepted with Google instead of choosing a password. The link decides who the person is, so any Google account will do.
-- In the profile, a person connects and disconnects Google. The last way to sign in cannot be removed.
-- When a Google account is connected to an existing login, in the profile or by the address, an email to the login's address says so, and what to do if it was someone else.
+- In the profile, a person connects and disconnects Google. The last way to sign in cannot be removed. Disconnecting it, or connecting another account in its place, signs out all other devices.
+- When a Google account is connected to an existing login, in the profile or by the address, an email to the login's address says so, and what to do if it was someone else. The same goes for a Google Calendar (FR-CAL), except when the same account is only renewed.
 - The app asks Google only for the account's number, name and address, and stores only the number.
 - Deactivating someone ends this way in too.
 
@@ -218,6 +221,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Someone who joins the team later is not added to shifts by themselves.
 
 **FR-TEAM-4 Team leaders [D].** Leaders get "My team": the open events of the teams they lead, with all shifts and crew. Rights in BR-19.
+- Someone without a login can be made leader. The team's page then says that they cannot plan until they can sign in.
 
 **FR-TEAM-5 Managers limited to teams [D].** An owner sets for each manager whether they see everything or only their teams. Rules in BR-18.
 
@@ -280,6 +284,7 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 
 **FR-CAL-1 Own shifts [D].** Anyone with a login can connect a Google account in their profile. It may be another one than they sign in with. Their shifts then appear there in a calendar of their own, "Shifts, <company>", and follow every change.
 - It holds shifts of confirmed events for which they were asked and have not declined. Until they answer, the title says "Not answered yet".
+- If the company's name or time zone changes, this calendar and that of FR-CAL-2 follow.
 - An entry has the event, the shift, their duty, the place and a link to the event in the app. No names of others, and no notes.
 
 **FR-CAL-2 Company calendar [D].** An owner connects one Google account in Settings. All confirmed events appear in a calendar "Events, <company>" there, with name, place, times and a link, without crew. The owner shares it in Google with whoever they like.
@@ -290,7 +295,7 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 - The app reads busy times only: never what an appointment is, where, or with whom. It asks when the form opens and stores nothing.
 - It is a second permission, off until the person turns it on, and it can be turned off alone.
 
-**FR-CAL-4 Disconnect [D].** Disconnecting removes what is still ahead from the calendar and gives the permission back to Google. What is over stays. If Google withdraws the permission, or the person does so there, the app says so where it was connected, with a button to connect again.
+**FR-CAL-4 Disconnect [D].** Disconnecting removes what is still ahead from the calendar and gives the permission back to Google. What is over stays. If Google withdraws the permission, or the person does so there, the app says so where it was connected, with a button to connect again. It finds this out within a day, also if no shift changes.
 
 ### 3.8 PWA
 
@@ -412,6 +417,7 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 - Everything else does not exist for them: not in lists, searches, the month view, "Needs attention" or by its address. The inventory is the exception: gear is shared, so they see all of it.
 - On their events they can do what a manager can: times, gear, shifts, confirming, cancelling. People of other teams on such an event are shown by name, and only someone who sees those people can assign them, take them off or answer for them.
 - Where another event matters to them, because it holds the gear or the person they want, the app says "another event" with the times, without its name or a link.
+- They leave the email and the invitation of someone who leads a team outside their own to others (FR-ACC-3).
 - A new event gets at least one of their teams, a new person too. They can add and remove only their own teams, and an event or person of theirs always keeps one.
 - Without any team they see nothing. Leaving a team never makes someone see more.
 

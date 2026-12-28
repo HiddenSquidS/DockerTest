@@ -73,7 +73,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
   const newOnEvent = teams.filter((team) => people.teams.includes(team.id) && !team.onEvent)
   const clashOf = (c: Candidate) => c.busy.filter((b) => b.shiftId === shift.id).map((b) => b.other)
   const groups = [
-    { title: t('allFree'), people: shown.filter((c) => !clashOf(c).length) },
+    { title: t('noOtherShift'), people: shown.filter((c) => !clashOf(c).length) },
     { title: t('busy'), people: shown.filter((c) => clashOf(c).length) },
   ].filter((g) => g.people.length)
 

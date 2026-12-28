@@ -18,7 +18,7 @@ try {
     if ((await ask(`Type YES to change the sign-in address of ${person.name} from ${person.login_email} to ${email}`)) === 'YES') {
       const { google, password } = await changeLoginEmail(db, person.user_id, email)
       console.log(`Changed. ${password ? 'The password stays the same.' : 'They have no password yet: they choose one with “Forgot your password?” and the new address.'} Messages still go to ${person.email ?? 'no email address'}: change that in the app, under People.`)
-      if (google) console.log('Google is disconnected. They can connect it again in their profile.')
+      if (google) console.log('Google is disconnected. They sign in with the password, and can then connect it again in their profile.')
     } else console.log('Nothing was changed.')
   }
 } catch (error) {

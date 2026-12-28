@@ -9,7 +9,7 @@ export type CalendarState = {
   /** The Google account it is in */
   email: string
   sharesBusy: boolean
-  /** When everything was last put in place, as text in the company's time zone; null: not yet */
+  /** When everything was last in place, looked at once a day at least, as text in the company's time zone; null: not yet */
   sentAt: string | null
   /**
    * refused: Google no longer accepts the permission, and only the person can give it again

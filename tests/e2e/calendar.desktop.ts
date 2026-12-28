@@ -28,7 +28,7 @@ test('own calendar: connect, show when busy, connect again, disconnect', async (
   await expect(panel.getByText('appears there within a few minutes')).toBeVisible()
   await stored(`synced_at = now()`)
   await cora.reload()
-  await expect(panel.getByText('Last update sent')).toBeVisible()
+  await expect(panel.getByText('Last checked')).toBeVisible()
   await stored(`attempts = 2, last_error = 'google_http_503'`)
   await cora.reload()
   await expect(panel.getByText('The app keeps trying')).toBeVisible()
@@ -104,7 +104,7 @@ test('planning: when someone is busy in their own calendar, and whose could not 
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('searchbox').fill(data.tag)
   await expect(dialog.getByText('Busy 20:00–21:30 in their own calendar')).toHaveCount(1)
-  await expect(dialog.getByText(`The own calendar of ${names.lost} could not be checked.`)).toBeVisible()
+  await expect(dialog.getByText(`${names.lost}’s own calendar could not be checked.`)).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/busy-desktop.png` })
   // Only a hint: nothing to confirm
   await dialog.getByRole('checkbox', { name: names.busy }).check()

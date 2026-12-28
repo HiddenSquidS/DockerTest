@@ -82,7 +82,7 @@
     "blocked": "Notifications are blocked for this app, and only you can allow them again:",
     "unblock": {
       "iphone": "Open Settings, then Notifications, choose {app} and turn on Allow Notifications.",
-      "android": "Open the phone's Settings, then Apps, choose {app} or Chrome, then Notifications, and allow them.",
+      "android": "Open the phone’s Settings, then Apps, choose {app} or Chrome, then Notifications, and allow them.",
       "computer": "Click the icon to the left of the web address, find Notifications and choose Allow. Then reload the page."
     },
     "unreadable": "There is news about your shifts. Open the app to read it."
@@ -131,7 +131,9 @@
     "nextHint": "At least 12 characters. A few words in a row are easy to remember.",
     "show": "Show passwords",
     "changePassword": "Change password",
+    "passwordEndsGoogle": "A new password also disconnects Google. You can connect it again afterwards.",
     "passwordChanged": "Password changed. All other devices are signed out.",
+    "passwordChangedGoogle": "Password changed. All other devices are signed out, and Google is disconnected.",
     "signOut": "Sign out",
     "signOutText": "Your shifts are removed from this device and notifications stop here.",
     "signOutFailed": "You are still signed in, because there is no connection. Try again when you are online."

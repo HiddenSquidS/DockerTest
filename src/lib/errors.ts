@@ -13,7 +13,7 @@ export const errorCodes = [
   // inventory
   'label_taken', 'category_taken', 'tracking_locked', 'has_history',
   // people
-  'last_owner', 'email_needed', 'email_in_use', 'invitation_invalid', 'phone_invalid', 'mail_not_sent', 'wrong_password', 'password_short', 'too_many_attempts',
+  'last_owner', 'email_needed', 'email_in_use', 'invitation_invalid', 'sign_in_by_others', 'phone_invalid', 'mail_not_sent', 'wrong_password', 'password_short', 'too_many_attempts',
   // teams
   'team_taken', 'team_needed',
   // Google

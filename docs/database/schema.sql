@@ -1229,6 +1229,7 @@ CREATE TABLE calendar_connections (
   refresh_token   text NOT NULL,             -- encrypted by the app, see src/lib/secret-box.ts
   shares_busy     boolean NOT NULL DEFAULT false,   -- agreed that planners see when they are busy
   calendar_id     text,                      -- the calendar the app made; NULL until then
+  calendar_label  text,                      -- the company's name and time zone as that calendar has them; NULL: not known
   ended_at        timestamptz,
   refused_at      timestamptz,               -- Google no longer accepts the permission: waits until it is given again
   attempts        integer NOT NULL DEFAULT 0,
@@ -1246,6 +1247,8 @@ CREATE UNIQUE INDEX calendar_connections_one_per_company ON calendar_connections
   WHERE kind = 'company' AND ended_at IS NULL;
 
 -- What stands in the calendar, as last sent. subject_id is the shift or, in the company calendar, the event.
+-- content_hash begins with '?' from just before Google is asked until its answer is stored: the entry may stand there or
+-- not, so it counts as different from everything until that is known.
 CREATE TABLE calendar_entries (
   company_id    uuid NOT NULL REFERENCES companies,
   connection_id uuid NOT NULL,

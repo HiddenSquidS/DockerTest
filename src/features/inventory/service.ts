@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { equipmentCategories, equipmentItems, equipmentUnits, eventEquipment, events, eventUnits } from '@/db/schema'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { AppError } from '@/lib/errors'
 import { requireManager, type Member } from '@/lib/permissions'
@@ -17,7 +18,7 @@ async function save<T>(member: Member, fn: (tx: Tx) => Promise<T>): Promise<T> {
 /** For changes to stock: waits its turn first, so that no booking slips in between the check and the change. */
 const saveStock = <T>(member: Member, fn: (tx: Tx) => Promise<T>) =>
   save(member, async (tx) => {
-    await tx.execute(sql`select app.lock_gear()`)
+    await takeTurn(tx, member)
     return fn(tx)
   })
 

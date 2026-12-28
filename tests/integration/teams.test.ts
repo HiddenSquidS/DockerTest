@@ -73,6 +73,8 @@ describe('who may do what with teams', () => {
     expect(await codeOf(addMembers(who.manager, { id: sound.id, employeeIds: [a.owner.employeeId, who.manager.employeeId] }))).toBe('ok')
     expect(await codeOf(setLeader(who.manager, { id: sound.id, employeeId: a.owner.employeeId, leader: true }))).toBe('ok')
 
+    expect((await getTeam(who.manager, sound.id)).members.map((p) => [p.leader, p.login]).sort()).toEqual([[false, false], [true, true]]) // the leader can sign in
+    expect((await getTeam(who.manager, drivers.id)).members.find((p) => p.leader)).toMatchObject({ login: false })
     const seen = await getTeam(who.manager, drivers.id)
     expect(seen.members.find((p) => p.id === limited.id)).toMatchObject({ changeable: false, last_view: true })
     expect((await getTeam(who.manager, sound.id)).others.map((p) => p.id)).not.toContain(limited.id)

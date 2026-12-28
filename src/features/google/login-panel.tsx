@@ -6,14 +6,18 @@ import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'
 import { useAction } from '@/components/use-action'
+import { renewPush } from '@/features/me/push'
 import { disconnectGoogle } from './actions'
 import { GoogleButton } from './google-button'
 import type { Ways } from './service'
 
 /** In the profile: connects and disconnects the Google account to sign in with. The calendar is another permission. */
-export function GoogleLogin({ ways }: { ways: Ways }) {
+export function GoogleLogin({ ways, vapidKey }: { ways: Ways; vapidKey: string }) {
   const t = useTranslations('google.login')
-  const disconnect = useAction(disconnectGoogle, { done: t('disconnected') })
+  const disconnect = useAction(disconnectGoogle, {
+    done: t('disconnected'),
+    onDone: () => void renewPush(vapidKey).catch(() => {}), // it stopped push everywhere; this device is still ours
+  })
   return (
     <Panel>
       <h2>{t('title')}</h2>

@@ -51,6 +51,7 @@
     "added": "{count, plural, one {1 person added} other {# people added}}",
     "leader": "Leader",
     "leaderOf": "Leader: {name}",
+    "noLogin": "Cannot sign in yet, so cannot plan. <link>Invite them first.</link>",
     "madeLeader": "{name} now leads this team",
     "noLeader": "{name} no longer leads this team",
     "onlyOwner": "Only an owner can change the teams of this manager, because they decide what the manager sees.",

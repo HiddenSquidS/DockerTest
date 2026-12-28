@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl'
 import { useEffect } from 'react'
 import { Notice } from '@/components/ui/feedback'
 
-const done = ['link', 'calendar', 'busy', 'company'] as const
+const done = ['link', 'replaced', 'calendar', 'busy', 'company'] as const
 const refused = ['google_failed', 'google_cancelled', 'google_unknown', 'google_taken', 'google_calendar_refused', 'employee_inactive', 'not_signed_in', 'forbidden'] as const
 const oneOf = <T extends string>(list: readonly T[], value: unknown) => list.find((known) => known === value)
 

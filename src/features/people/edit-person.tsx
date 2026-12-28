@@ -34,7 +34,8 @@ export function EditPerson({ person, canSetRole, teams, limited }: { person: Per
         limited={limited}
         country={person.company_country}
         canSetRole={canSetRole}
-        emailHint={person.login === 'invited' ? t('emailInvited') : person.login_email ? t('emailActive', { email: person.login_email }) : undefined}
+        emailHint={person.sign_in_by_others ? t('emailByOthers') : person.login === 'invited' ? t('emailInvited') : person.login_email ? t('emailActive', { email: person.login_email }) : undefined}
+        emailLocked={person.sign_in_by_others}
         submitLabel={common('save')}
         action={edit}
         cancel={<Button variant="quiet" onClick={() => change(false)}>{common('keep')}</Button>}

@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { employees, teamMembers, teams } from '@/db/schema'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { AppError } from '@/lib/errors'
 import { requireOwner, requireSeesAll, type Member } from '@/lib/permissions'
@@ -13,7 +14,7 @@ type Id = z.output<typeof s.teamSchema>
 async function save<T>(member: Member, fn: (tx: Tx) => Promise<T>): Promise<T> {
   requireSeesAll(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    await tx.execute(sql`select app.lock_gear()`)
+    await takeTurn(tx, member)
     return fn(tx)
   })
 }

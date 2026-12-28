@@ -14,7 +14,7 @@ import { formatPhone } from '@/lib/phone'
 import { smsIsOn } from '@/lib/sms'
 import { translator } from '@/messages/translator'
 import type { acceptSchema, inviteSchema, personSchema } from './schemas'
-import { changePerson } from './service'
+import { changePerson, requireSignInIsOurs } from './service'
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
@@ -31,6 +31,7 @@ export async function invitePerson(member: Member, input: z.infer<typeof inviteS
   const { email, fullName, hasPhone, contactPhone, contactEmail } = await changePerson(member, input.id, async (tx, person) => {
     if (person.userId) throw new AppError('reload') // signed up in the meantime
     if (person.deactivatedAt) throw new AppError('employee_inactive')
+    await requireSignInIsOurs(tx, member, person.id)
     if (!person.email) throw new AppError('email_needed')
     await revokeOpen(tx, person.id)
     await tx.insert(invitations).values({ companyId: member.companyId, employeeId: person.id, email: person.email, tokenHash: hashToken(token), invitedBy: member.employeeId })

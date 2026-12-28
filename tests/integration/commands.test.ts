@@ -108,7 +108,7 @@ test('erase: teams and the Google sign-in go too; a calendar is first disconnect
   const { a, p, email, address, leave } = await withGoogle()
   await leave() // ends the calendar, and the worker has not come yet
   const early = command('erase-person', [email, 'ERASE'])
-  expect([early.status, early.text]).toEqual([1, expect.stringMatching(/Nothing was changed: .*still being disconnected.*worker/)])
+  expect([early.status, early.text]).toEqual([1, expect.stringMatching(/Nothing was erased: .*still being disconnected.*worker/)])
   expect(await a.run((tx) => tx.select({ name: employees.fullName }).from(employees).where(eq(employees.id, p.id)))).toEqual([{ name: 'Gina Google' }])
 
   await a.run((tx) => tx.delete(calendarConnections).where(eq(calendarConnections.employeeId, p.id))) // what the worker does at the end

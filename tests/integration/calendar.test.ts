@@ -17,10 +17,13 @@ import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
 import type { Member } from '@/lib/permissions'
 import { open } from '@/lib/secret-box'
+import { saveSettings } from '@/features/settings/service'
 import { runCalendars, visitCalendars } from '@/worker/calendars'
 import { installFakeGoogle, refusal, type FakePerson } from '../fake-google'
 import { crewSteps, plus } from './crew-steps'
 import { hoursFromNow, makeCompany } from './world'
+
+vi.mock('@/lib/mail', async (original) => ({ ...(await original<typeof import('@/lib/mail')>()), sendMail: vi.fn(async () => ({})) })) // connecting sends one: see google.test.ts
 
 const google = installFakeGoogle()
 afterAll(google.restore)
@@ -216,6 +219,76 @@ describe('own shifts', () => {
   })
 })
 
+describe('Google does it, and the app does not hear of it', () => {
+  /** Google carries out the next request for an entry. Then its answer is lost, or the database fails at that moment. */
+  const loseNext = (how: 'answer' | 'database') => {
+    const back = instead(API, async (request) => {
+      const answer = await google.calendarApi(request)
+      if (!request.url.includes('/events')) return answer
+      back()
+      if (how === 'answer') throw new TypeError('fetch failed')
+      vi.spyOn(db, 'transaction').mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'ECONNRESET' }))
+      return answer
+    })
+  }
+  const next = async (a: Company) => (await wait(a), await round(a))
+
+  test.each(['answer', 'database'] as const)('a new entry, and then the person is taken off or disconnects (%s lost)', async (how) => {
+    for (const disconnects of [false, true]) {
+      const { a, p, event, shift } = await world()
+      const g = await connect(p.member)
+      loseNext(how)
+      await round(a)
+      expect([seen(g.sub).length, (await connectionsOf(a))[0]!.attempts]).toEqual([1, 1])
+      if (disconnects) await disconnectCalendar(p.member, { kind: 'personal' })
+      else await crew.takeOff(a.owner, { eventId: event.id, shiftId: shift.id, employeeId: p.id })
+      await next(a)
+      expect([seen(g.sub), await entriesOf(a), google.isRevoked(g.refreshToken)]).toEqual([[], [], disconnects])
+    }
+  })
+
+  test('an entry taken out, and then wanted again just as it was', async () => {
+    const { a, p, event, shift, steps } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    await steps.answer(shift.id, p.id, 'declined')
+    loseNext('answer')
+    await round(a)
+    expect(seen(g.sub)).toEqual([])
+    await crew.askAgain(a.owner, { eventId: event.id, shiftId: shift.id, employeeId: p.id, allowed: [] })
+    await next(a)
+    expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Harbour Night, Set-up'])
+  })
+
+  test('a shift that is moved, and then moved back', async () => {
+    const { a, p, event, shift } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    const move = (startsAt: Date) => a.run((tx) => saveEvent(tx, event.id, () => tx.update(eventShifts).set({ startsAt }).where(eq(eventShifts.id, shift.id))))
+    const startsAt = () => google.calendarsOf(g.sub)[0]!.entries.get(shift.id.replaceAll('-', ''))!.start.dateTime
+    await move(plus(shift.startsAt, 2))
+    loseNext('answer')
+    await round(a)
+    expect(startsAt()).toBe(plus(shift.startsAt, 2).toISOString())
+    await move(shift.startsAt)
+    await next(a)
+    expect(startsAt()).toBe(shift.startsAt.toISOString())
+    expect(await round(a)).toBe(false)
+  })
+
+  test('an entry that was over and is moved ahead, and then the person is taken off', async () => {
+    const { a, p, event, shift } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    await a.run((tx) => tx.execute(sql`update calendar_entries set ends_at = now() - interval '1 hour', content_hash = 'as it was then'`))
+    loseNext('answer')
+    await round(a)
+    await crew.takeOff(a.owner, { eventId: event.id, shiftId: shift.id, employeeId: p.id })
+    await next(a)
+    expect(seen(g.sub)).toEqual([])
+  })
+})
+
 describe('the company calendar', () => {
   test('all confirmed events without the crew, for an owner only; called off and cancelled ones go', async () => {
     const { a, event, change, steps } = await world('Backbeat')
@@ -241,6 +314,49 @@ describe('the company calendar', () => {
     await round(a)
     expect(seen(g.sub)).toEqual([])
     for (const call of [() => calendarState(manager.member, 'company'), () => disconnectCalendar(manager.member, { kind: 'company' })]) expect(await codeOf((async () => call())())).toBe('forbidden')
+  })
+
+  test('the company gets another name and time zone: so do both kinds of calendar, also if an answer is lost', async () => {
+    const { a, p } = await world('Old name')
+    const [own, shared] = [await connect(p.member), await connect(a.owner, account(), 'company')]
+    await round(a)
+    const names = () => [own, shared].flatMap((g) => google.calendarsOf(g.sub).map((c) => [c.summary, c.timeZone, c.entries.size]))
+    const save = (name: string, timeZone: string) => saveSettings(a.owner, { name, timeZone, prepMinutes: 0, returnMinutes: 0, urgentHours: 48, country: 'MK', contactPhone: '070 123 456', contactEmail: '' })
+    expect(await round(a)).toBe(false)
+    await save('New name', 'Europe/Berlin')
+    expect(await round(a)).toBe(true)
+    expect(names()).toEqual([['Shifts, New name', 'Europe/Berlin', 1], ['Events, New name', 'Europe/Berlin', 1]])
+    expect([asked('PATCH'), await round(a)]).toEqual([2, false])
+
+    const back = instead(API, async (request) => {
+      await google.calendarApi(request)
+      throw new TypeError('fetch failed')
+    })
+    await save('Third name', 'Europe/Berlin')
+    await round(a)
+    back()
+    expect(names().map(([name]) => name)).toEqual(['Shifts, Third name', 'Events, Third name'])
+    await save('New name', 'Europe/Berlin') // what the database still knew
+    await wait(a)
+    await round(a)
+    expect(names().map(([name]) => name)).toEqual(['Shifts, New name', 'Events, New name'])
+  })
+
+  test('a name that Google does not take holds up no entry; a deleted calendar is made again', async () => {
+    const { a, p, change } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    await a.run((tx) => tx.execute(sql`update companies set name = 'Other'`))
+    await change({ name: 'Changed' })
+    const back = instead(API, (request) => (request.method === 'PATCH' ? refusal(400, 'invalid') : google.calendarApi(request)))
+    await round(a)
+    back()
+    expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Changed, Set-up'])
+    expect(await connectionsOf(a)).toMatchObject([{ attempts: 1, lastError: 'google_invalid' }])
+    google.deleteCalendar(google.calendarsOf(g.sub)[0]!.id)
+    await wait(a)
+    await round(a)
+    expect(google.calendarsOf(g.sub).map((c) => [c.summary, c.entries.size])).toEqual([['Shifts, Other', 1]])
   })
 
   test('ends when its owner is one no more; another owner can go on, also in the same account', async () => {
@@ -310,6 +426,24 @@ describe('connecting', () => {
     const second = await a.person({ role: 'owner' })
     await Promise.all([connect(a.owner, account(), 'company'), connect(second.member, account(), 'company')])
     expect((await connectionsOf(a)).filter((c) => c.kind === 'company' && !c.endedAt)).toHaveLength(1)
+  })
+
+  test('again after Google has refused the app this one calendar: another one is made, once', async () => {
+    const { a, p, change } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    const [lost] = google.calendarsOf(g.sub)
+    instead(API, (request) => (request.url.includes(encodeURIComponent(lost!.id)) ? refusal(403, 'forbidden') : google.calendarApi(request)))
+    await change({ name: 'Changed' })
+    await round(a)
+    expect(await connectionsOf(a)).toMatchObject([{ refusedAt: expect.any(Date), lastError: 'google_forbidden' }])
+    for (let i = 0; i < 2; i++) {
+      await connect(p.member, g)
+      await round(a)
+      const [, another, more] = google.calendarsOf(g.sub)
+      expect([[...another!.entries.values()].map((e) => e.summary), more]).toEqual([['Not answered yet. Shift: Changed, Set-up'], undefined])
+      expect(await connectionsOf(a)).toMatchObject([{ calendarId: another!.id, refusedAt: null, lastError: null }])
+    }
   })
 
   test('someone deactivated while at Google connects nothing', async () => {
@@ -395,6 +529,24 @@ describe('disconnecting', () => {
       await round(a)
       expect([seen(g.sub), google.isRevoked(company.refreshToken), await connectionsOf(a)]).toEqual([[], true, []])
     }
+  })
+
+  test('connected again in the same account while the worker takes leave: the new permission is not given back', async () => {
+    const a = await makeCompany()
+    const p = await a.person() // without shifts, so that nothing is written on the way
+    const g = await connect(p.member)
+    await round(a)
+    await disconnectCalendar(p.member, { kind: 'personal' })
+    let again = g
+    const back = google.handle(TOKEN, async () => {
+      back()
+      again = await connect(p.member, g)
+      return Response.json({ access_token: 'access.nobody', expires_in: 3599 })
+    })
+    await round(a)
+    expect([again.refreshToken === g.refreshToken, google.isRevoked(again.refreshToken)]).toEqual([false, false])
+    await round(a)
+    expect(await calendarState(p.member, 'personal')).toMatchObject({ trouble: null, sentAt: expect.any(String) })
   })
 
   test('the permission is gone already, or cannot be read: the row goes', async () => {
@@ -498,6 +650,21 @@ describe('when something goes wrong', () => {
     expect(await connectionsOf(a)).toMatchObject([{ attempts: 0, lastError: null }])
   })
 
+  test('taken back at Google while nothing changes: found out within a day', async () => {
+    const { a, p } = await world()
+    const g = await connect(p.member)
+    await round(a)
+    const daysAgo = (days: number) => a.run((tx) => tx.execute(sql`update calendar_connections set synced_at = now() - make_interval(days => ${days})`))
+    await daysAgo(2)
+    google.requests.length = 0
+    expect([await round(a), google.requests, await round(a)]).toEqual([true, [`POST ${TOKEN}`], false]) // one question a day
+    google.withdraw(g.refreshToken)
+    expect(await round(a)).toBe(false)
+    await daysAgo(2)
+    await round(a)
+    expect((await calendarState(p.member, 'personal'))!.trouble).toBe('refused')
+  })
+
   test('an entry that Google does not take holds up no other', async () => {
     const { a, p, event } = await world()
     const show = await a.shift(event, { name: 'Bad one', startsAt: plus(event.startsAt, -6), endsAt: plus(event.startsAt, -5) })
@@ -507,6 +674,61 @@ describe('when something goes wrong', () => {
     await round(a)
     expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Harbour Night, Set-up'])
     expect(await connectionsOf(a)).toMatchObject([{ attempts: 1, lastError: 'google_invalid', refusedAt: null }])
+  })
+
+  test.each([[409, 'duplicate'], [410, 'deleted'], [412, 'conditionNotMet'], [403, 'forbiddenForNonOrganizer'], [500, 'backendError']])('also if it answers %i for that one entry', async (status, reason) => {
+    const { a, p, event } = await world()
+    await crewSteps(a).assign(await a.shift(event, { name: 'Bad one', startsAt: plus(event.startsAt, -6), endsAt: plus(event.startsAt, -5) }), [p])
+    const g = await connect(p.member)
+    instead(API, async (request) => ((await request.clone().text()).includes('Bad one') ? refusal(status, reason) : google.calendarApi(request)))
+    await round(a)
+    expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Harbour Night, Set-up'])
+    expect(await connectionsOf(a)).toMatchObject([{ attempts: 1, lastError: `google_${reason}`, refusedAt: null }])
+  })
+
+  /** `count` early shifts called "Bad", and the one of world() after them */
+  async function many(count: number) {
+    const w = await world()
+    for (let i = 0; i < count; i++) await crewSteps(w.a).assign(await w.a.shift(w.event, { name: `Bad ${i}`, startsAt: plus(w.event.startsAt, i - 20), endsAt: plus(w.event.startsAt, i - 19) }), [w.p])
+    return { ...w, g: await connect(w.p.member) }
+  }
+
+  test('Google out of order is not asked about every entry; the next time others come first', async () => {
+    const { a, g } = await many(5)
+    let isOut = true
+    instead(API, async (request) => (request.url.endsWith('/events') && isOut ? refusal(503, 'backendError') : google.calendarApi(request)))
+    await round(a)
+    expect(google.requests.filter((r) => r.endsWith('/events'))).toHaveLength(3)
+    isOut = false
+    const order: string[] = []
+    instead(API, async (request) => {
+      if (request.url.endsWith('/events')) order.push(((await request.clone().json()) as { summary: string }).summary.split(', ')[1]!)
+      return google.calendarApi(request)
+    })
+    await wait(a)
+    await round(a)
+    expect(order.slice(0, 3)).toEqual(['Bad 3', 'Bad 4', 'Set-up'])
+    expect([seen(g.sub).length, (await connectionsOf(a))[0]!.attempts]).toEqual([6, 0])
+  })
+
+  test('more bad entries than fit into a round: a pause, a line in the log, and the good ones get their turn', async () => {
+    const { a, g } = await many(8)
+    const logged = vi.spyOn(log, 'error').mockImplementation(() => {})
+    const now = Date.now
+    let later = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    instead(API, async (request) => {
+      later += 3_000 // each question takes that long
+      return (await request.clone().text()).includes('Bad') ? refusal(400, 'invalid') : google.calendarApi(request)
+    })
+    await round(a)
+    expect(seen(g.sub)).toEqual([])
+    expect(await connectionsOf(a)).toMatchObject([{ attempts: 1, lastError: 'google_invalid', refusedAt: null }])
+    expect(logged).toHaveBeenCalledTimes(1)
+    expect(await round(a)).toBe(false)
+    await wait(a)
+    await round(a)
+    expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Harbour Night, Set-up'])
   })
 
   test('the worker dies between Google and the database: no entry stands there twice', async () => {
@@ -604,7 +826,8 @@ describe('when something goes wrong', () => {
     const { a, event } = await world()
     await a.run(async (tx) => {
       await tx.execute(sql`with p as (insert into employees (company_id, full_name) select ${a.companyId}, 'Crew ' || i from generate_series(1, 200) i returning id)
-        insert into calendar_connections (company_id, employee_id, kind, google_sub, google_email, refresh_token, calendar_id, synced_at) select ${a.companyId}, id, 'personal', id, 'x', 'x', 'x', now() from p`)
+        insert into calendar_connections (company_id, employee_id, kind, google_sub, google_email, refresh_token, calendar_id, calendar_label, synced_at)
+        select ${a.companyId}, p.id, 'personal', p.id, 'x', 'x', 'x', m.name || ', ' || m.time_zone, now() from p, companies m`)
       for (let i = 0; i < 40; i++) {
         const [e] = await tx.insert(events).values({ companyId: a.companyId, name: `E${i}`, locationName: 'x', timeZone: 'Europe/Skopje', startsAt: plus(event.startsAt, i * 24), endsAt: plus(event.endsAt, i * 24), gearOutAt: plus(event.startsAt, i * 24), gearBackAt: plus(event.endsAt, i * 24) }).returning()
         const [s] = await tx.insert(eventShifts).values({ companyId: a.companyId, eventId: e!.id, name: 'S', startsAt: e!.startsAt, endsAt: e!.endsAt }).returning()

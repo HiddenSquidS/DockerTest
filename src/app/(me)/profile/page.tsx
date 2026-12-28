@@ -32,8 +32,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <PushSettings vapidKey={vapidKey} appName={tc('app')} />
         <InstallSteps address={appUrl()} />
         {(googleIsOn() || calendar) && <MyCalendar state={calendar} company={member.companyName} />}
-        {googleIsOn() && <GoogleLogin ways={ways} />}
-        {ways.password ? <PasswordForm signInEmail={profile.signInEmail} vapidKey={vapidKey} /> : <FirstPassword email={profile.signInEmail} />}
+        {googleIsOn() && <GoogleLogin ways={ways} vapidKey={vapidKey} />}
+        {ways.password ? <PasswordForm signInEmail={profile.signInEmail} vapidKey={vapidKey} google={googleIsOn() && ways.google} /> : <FirstPassword email={profile.signInEmail} />}
         <SignOut />
       </div>
     </div>

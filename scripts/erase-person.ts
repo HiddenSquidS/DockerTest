@@ -23,7 +23,7 @@ try {
     } else console.log('Nothing was changed.')
   }
 } catch (error) {
-  console.error(`\nNothing was changed: ${reason(error)}`)
+  console.error(`\nNothing was erased: ${reason(error)}`)
   process.exitCode = 1
 } finally {
   close()

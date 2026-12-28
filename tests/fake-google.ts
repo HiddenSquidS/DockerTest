@@ -142,6 +142,11 @@ export function installFakeGoogle() {
       calendars.set(calendar.id, calendar)
       return json({ kind: 'calendar#calendar', id: calendar.id, summary: calendar.summary })
     }
+    const renamed = request.method === 'PATCH' && calendars.get(path.match(/^calendars\/([^/]+)$/)?.[1] ?? '')
+    if (renamed && renamed.sub === who.sub) {
+      Object.assign(renamed, body)
+      return json({ kind: 'calendar#calendar', id: renamed.id, summary: renamed.summary })
+    }
     const [, calendarId, entryId] = path.match(/^calendars\/([^/]+)\/events(?:\/([^/]+))?$/) ?? []
     const calendar = calendars.get(calendarId ?? '')
     if (calendar?.sub !== who.sub) return refusal(404, 'notFound')

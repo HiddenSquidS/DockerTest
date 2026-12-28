@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { saveEvent } from '@/db/save-event'
 import { seesEvent, seesPerson } from '@/db/scope'
+import { requireSameRights } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import type { Phone } from '@/features/event-crew/queries'
 import { AppError } from '@/lib/errors'
@@ -39,7 +40,9 @@ export async function eventNow(tx: Tx, member: Member, eventId: string): Promise
 
 const change = <T>(tx: Tx, member: Member, eventId: string, fn: Change<T>, allow: Allow) =>
   saveEvent(tx, eventId, async () => {
-    const event = await eventNow(tx, member, eventId) // read after the lock
+    // Both read after the lock
+    await requireSameRights(tx, member)
+    const event = await eventNow(tx, member, eventId)
     if (event.status === 'cancelled' && !allow.cancelled) throw new AppError('event_cancelled')
     if (event.closes_at <= new Date() && !allow.closed) throw new AppError('event_closed')
     return fn(tx, event)
@@ -47,7 +50,7 @@ const change = <T>(tx: Tx, member: Member, eventId: string, fn: Change<T>, allow
 
 /**
  * Every change to an event by a manager goes through here: details, times, status, gear, shifts and crew. It checks
- * the role, locks the event, refuses cancelled and closed events (BR-7, BR-15), and tells the crew what changed.
+ * the role, locks the event, checks that the rights are still the same, refuses cancelled and closed events (BR-7, BR-15), and tells the crew what changed.
  * `allow` opens it for the few actions that are for exactly those events (restoring; notes of a closed event),
  * and with `leaders` for team leaders: the action must then check the person with requirePerson().
  * `told`: how many people get a message.
