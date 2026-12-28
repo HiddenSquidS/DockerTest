@@ -5,7 +5,7 @@ export const errorCodes = [
   'not_signed_in', 'forbidden', 'not_found', 'invalid', 'reload', 'unexpected',
   // gear
   'unit_double_booked', 'bulk_not_enough', 'unit_not_bookable', 'equipment_still_booked', 'line_repeated', 'own_times_order',
-  'gear_back_in_past', 'not_enough_free', 'gear_conflicts',
+  'gear_back_in_past', 'not_enough_free', 'gear_conflicts', 'gear_is_back', 'quantity_limit',
   // events and crew
   'event_times_order', 'shift_times_order', 'event_closed', 'event_cancelled', 'event_not_confirmed', 'status_step', 'shift_over',
   'shift_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'local_time_missing',
