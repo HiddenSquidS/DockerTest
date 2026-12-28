@@ -1,0 +1,120 @@
+import { sql } from 'drizzle-orm'
+import { rows, withCompany, type Tx } from '@/db/with-company'
+import { eventNow } from '@/features/events/edit-event'
+import { requireManager, type Member } from '@/lib/permissions'
+import { formatPhone } from '@/lib/phone'
+import { findOverlaps, type Overlap } from './overlaps'
+
+export type Channel = 'email' | 'push' | 'sms'
+/** `failed`: given up after a day of trying. `impossible`: nowhere to send it (FR-NOT-2). */
+export type Undelivered = { channel: Channel; state: 'failed' | 'impossible'; noAddress: boolean }
+/** The number to dial, and as people write it */
+export type Phone = { number: string; text: string }
+/** How the app can contact someone (FR-CREW-3) */
+export type Reach = 'normal' | 'sms_only' | 'none'
+
+export type CrewMember = {
+  employeeId: string
+  name: string
+  active: boolean
+  phone: Phone | null
+  email: string | null
+  reach: Reach
+  duty: string | null
+  response: 'pending' | 'accepted' | 'declined'
+  askedAt: Date | null
+  askedBecause: 'assigned' | 'times_changed' | 'restored' | 'asked_again'
+  respondedAt: Date | null
+  /** Set if someone else recorded the answer */
+  recordedBy: string | null
+  undelivered: Undelivered[]
+  overlaps: Overlap[]
+}
+export type CrewShift = { id: string; name: string; startsAt: Date; endsAt: Date; over: boolean; crew: CrewMember[] }
+export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; busy: { shiftId: string; other: BusyWith }[] }
+export type BusyWith = { eventId: string; name: string; startsAt: Date; endsAt: Date; eventName: string; tentative: boolean; timeZone: string }
+
+/** Everything the crew part of the event page shows, and the people who could still be added. */
+export async function getCrew(member: Member, eventId: string) {
+  requireManager(member)
+  return withCompany(member.companyId, member.userId, async (tx) => {
+    const event = await eventNow(tx, eventId)
+    const now = new Date()
+    const readOnly = event.status === 'cancelled' ? ('cancelled' as const) : event.closes_at <= now ? ('closed' as const) : null
+    const crew = await crewOf(tx, eventId)
+    const undelivered = await undeliveredOf(tx, eventId)
+    const overlaps = await findOverlaps(tx, sql`a.event_id = ${eventId}`)
+    const shifts = await rows<{ id: string; name: string; starts_at: Date; ends_at: Date }>(
+      tx, sql`select id, name, starts_at, ends_at from event_shifts where event_id = ${eventId} order by starts_at, ends_at, name`, ['starts_at', 'ends_at'],
+    )
+    return {
+      event: { id: event.id, status: event.status, timeZone: event.time_zone, startsAt: event.starts_at, endsAt: event.ends_at, gearOutAt: event.gear_out_at, gearBackAt: event.gear_back_at },
+      readOnly,
+      shifts: shifts.map((s): CrewShift => ({
+        id: s.id, name: s.name, startsAt: s.starts_at, endsAt: s.ends_at, over: s.ends_at <= now,
+        crew: crew.filter((c) => c.shift_id === s.id).map((c) => ({
+          employeeId: c.employee_id, name: c.full_name, active: c.active, phone: phoneOf(c), email: c.email, reach: reachOf(c), duty: c.duty,
+          response: c.response, askedAt: c.asked_at, askedBecause: c.asked_because, respondedAt: c.responded_at, recordedBy: c.recorded_by,
+          undelivered: undelivered.filter((u) => u.employee_id === c.employee_id).map((u) => ({
+            channel: u.channel, state: u.state, noAddress: { email: !c.email, push: !c.has_push, sms: !c.phone }[u.channel],
+          })),
+          overlaps: overlaps.filter((o) => o.shift.id === s.id && o.employeeId === c.employee_id),
+        })),
+      })),
+      candidates: readOnly ? [] : await candidatesFor(tx, eventId),
+    }
+  })
+}
+
+type Contact = { phone: string | null; email: string | null; has_push: boolean }
+const phoneOf = (p: Contact): Phone | null => (p.phone ? { number: p.phone, text: formatPhone(p.phone) } : null)
+const reachOf = (p: Contact): Reach => (p.email || p.has_push ? 'normal' : p.phone ? 'sms_only' : 'none')
+
+function crewOf(tx: Tx, eventId: string) {
+  type Row = Contact & Pick<CrewMember, 'active' | 'duty' | 'response'> & {
+    shift_id: string; employee_id: string; full_name: string; asked_at: Date | null; asked_because: CrewMember['askedBecause']; responded_at: Date | null; recorded_by: string | null
+  }
+  return rows<Row>(tx, sql`
+    select a.shift_id, a.employee_id, p.full_name, p.deactivated_at is null as active, p.phone, p.email,
+           exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
+           a.duty, a.response, a.asked_at, a.asked_because, a.responded_at, r.full_name as recorded_by
+      from shift_assignments a
+      join employees p on p.id = a.employee_id
+      left join employees r on r.id = a.responded_by and r.id <> a.employee_id
+     where a.event_id = ${eventId} order by p.full_name, p.id`, ['asked_at', 'responded_at'])
+}
+
+/** Per person and channel, the newest message that is still true, if it did not get through that way. */
+function undeliveredOf(tx: Tx, eventId: string) {
+  return rows<{ employee_id: string; channel: Channel; state: Undelivered['state'] }>(tx, sql`
+    with live as materialized (
+      select n.id, n.employee_id, n.created_at from notifications n
+       where n.event_id = ${eventId} and n.kind <> 'declined' and n.handled_at is null and app.live_changes(n.id) is not null)
+    select employee_id, channel, case status when 'failed' then 'failed' else 'impossible' end as state
+      from (select distinct on (l.employee_id, d.channel) l.employee_id, d.channel, d.status, d.last_error
+              from live l join notification_deliveries d on d.notification_id = l.id
+             order by l.employee_id, d.channel, l.created_at desc) newest
+     where status = 'failed' or status = 'skipped' and last_error is distinct from 'outdated'
+     order by channel`)
+}
+
+/** Active people, and with which other shift each is busy during the shifts of this event that are still ahead (query 5.6). */
+async function candidatesFor(tx: Tx, eventId: string): Promise<Candidate[]> {
+  const people = await rows<Contact & { id: string; full_name: string }>(tx, sql`
+    select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push
+      from employees p where p.deactivated_at is null order by p.full_name, p.id`)
+  const busy = await rows<{ shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; event_id: string; event_name: string; status: string; time_zone: string }>(tx, sql`
+    select me.id as shift_id, a.employee_id, o.name, o.starts_at, o.ends_at, e.id as event_id, e.name as event_name, e.status, e.time_zone
+      from event_shifts me
+      join event_shifts o on o.id <> me.id and o.period && me.period and o.ends_at > now()
+      join events e on e.id = o.event_id and e.status <> 'cancelled'
+      join shift_assignments a on a.shift_id = o.id and a.response <> 'declined'
+     where me.event_id = ${eventId} and me.ends_at > now()
+     order by o.starts_at, o.id`, ['starts_at', 'ends_at'])
+  return people.map((p) => ({
+    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p),
+    busy: busy.filter((b) => b.employee_id === p.id).map((b) => ({
+      shiftId: b.shift_id, other: { eventId: b.event_id, name: b.name, startsAt: b.starts_at, endsAt: b.ends_at, eventName: b.event_name, tentative: b.status === 'tentative', timeZone: b.time_zone },
+    })),
+  }))
+}
