@@ -1,0 +1,83 @@
+import { eq, sql } from 'drizzle-orm'
+import type { z } from 'zod'
+import { saveEvent } from '@/db/save-event'
+import { companies, employees } from '@/db/schema'
+import { sessions } from '@/db/schema/auth'
+import { rows, withCompany, type Tx } from '@/db/with-company'
+import { AppError } from '@/lib/errors'
+import { requireCanManage, requireManager, requireOwner, type Member } from '@/lib/permissions'
+import { normalizePhone } from '@/lib/phone'
+import type { deactivateSchema, editPersonSchema, PersonInput, personSchema } from './schemas'
+
+type Person = typeof employees.$inferSelect
+
+/**
+ * Every change to an existing person: checks that this member may change them, and that nobody else does at the same
+ * moment. The company's turn comes first, the same order as every save on an event.
+ */
+export async function changePerson<T>(member: Member, id: string, fn: (tx: Tx, person: Person) => Promise<T>): Promise<T> {
+  requireManager(member)
+  return withCompany(member.companyId, member.userId, async (tx) => {
+    await tx.execute(sql`select app.lock_gear()`)
+    const [person] = await tx.select().from(employees).where(eq(employees.id, id)).for('update')
+    if (!person) throw new AppError('not_found')
+    requireCanManage(member, person)
+    return fn(tx, person)
+  })
+}
+
+async function columns(tx: Tx, input: PersonInput) {
+  const [company] = await tx.select({ country: companies.country }).from(companies)
+  return {
+    fullName: input.fullName,
+    role: input.role,
+    email: input.email.toLowerCase() || null,
+    phone: normalizePhone(input.phone, company!.country),
+    notes: input.notes || null,
+  }
+}
+
+export async function createPerson(member: Member, input: PersonInput): Promise<{ id: string }> {
+  requireCanManage(member, input)
+  return withCompany(member.companyId, member.userId, async (tx) => {
+    const [person] = await tx.insert(employees).values({ companyId: member.companyId, ...(await columns(tx, input)) }).returning({ id: employees.id })
+    return person!
+  })
+}
+
+/** A new email cancels an open invitation (database trigger). It does not change the address someone signs in with. */
+export async function editPerson(member: Member, input: z.infer<typeof editPersonSchema>): Promise<void> {
+  await changePerson(member, input.id, async (tx, person) => {
+    if (input.role !== person.role) requireOwner(member)
+    await tx.update(employees).set(await columns(tx, input)).where(eq(employees.id, person.id))
+  })
+}
+
+/**
+ * BR-12, in one transaction: declines the shifts that have not ended, as this manager, and closes the login. The
+ * database cancels an open invitation and removes the devices.
+ */
+export async function deactivatePerson(member: Member, input: z.infer<typeof deactivateSchema>): Promise<void> {
+  await changePerson(member, input.id, async (tx, person) => {
+    if (person.deactivatedAt) throw new AppError('reload')
+    const open = await rows<{ shift_id: string; event_id: string }>(
+      tx,
+      sql`select a.shift_id, a.event_id from shift_assignments a join event_shifts s on s.id = a.shift_id
+          where a.employee_id = ${person.id} and a.response <> 'declined' and s.ends_at > now()`,
+    )
+    if (open.some((s) => !input.shiftIds.includes(s.shift_id))) throw new AppError('reload')
+    for (const eventId of [...new Set(open.map((s) => s.event_id))].sort())
+      await saveEvent(tx, eventId, () =>
+        tx.execute(sql`
+          update shift_assignments a set response = 'declined', responded_at = now(), responded_by = ${member.employeeId}
+          from event_shifts s
+          where s.id = a.shift_id and s.ends_at > now() and a.event_id = ${eventId} and a.employee_id = ${person.id} and a.response <> 'declined'`),
+      )
+    await tx.update(employees).set({ deactivatedAt: new Date() }).where(eq(employees.id, person.id))
+    if (person.userId) await tx.delete(sessions).where(eq(sessions.userId, person.userId))
+  })
+}
+
+export async function reactivatePerson(member: Member, input: z.infer<typeof personSchema>): Promise<void> {
+  await changePerson(member, input.id, (tx, person) => tx.update(employees).set({ deactivatedAt: null }).where(eq(employees.id, person.id)))
+}
