@@ -47,6 +47,8 @@ const byConstraint: Record<string, ErrorCode> = {
   equipment_categories_name_key: 'category_taken',
   equipment_units_company_id_item_id_tracking_fkey: 'tracking_locked',
   event_bulk_items_company_id_item_id_tracking_fkey: 'tracking_locked',
+  equipment_items_company_id_category_id_fkey: 'not_found',
+  event_units_company_id_unit_id_fkey: 'not_found', // the unit was deleted at the same moment
   employees_phone_international: 'phone_invalid',
   companies_phone_international: 'phone_invalid',
   company_keeps_an_owner: 'last_owner',
