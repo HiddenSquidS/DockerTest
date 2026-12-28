@@ -32,11 +32,10 @@ Certificates for HTTPS are fetched and renewed automatically, but only once this
 
 Do this once, in the repository on github.com.
 
-1. Create the build key on any computer with a terminal: `openssl rand -base64 32`. In the repository open **Settings → Secrets and variables → Actions → New repository secret**, name `SERVER_ACTIONS_KEY`, and paste it. Never change it later: it lets forms that are open during an update still be saved.
-2. Bring the code into the `main` branch, because only that branch becomes a version. If `main` holds little more than a README, the code still waits in another branch: open **Pull requests → New pull request**, with `main` as "base" and the other branch as "compare". Create it, wait until its check is green, and choose **Merge pull request**.
-3. Open **Actions**. Each change to `main` is tested, and then becomes a new version, which usually takes less than half an hour. All parts must be green. If a run ended red because the key was missing, open it and choose **Re-run failed jobs**.
-4. On the account's **Packages** page there are now two packages: one named like the repository and one ending in `-backup`. Leave them **private**.
-5. The server needs a token to download them: **Settings (of your account) → Developer settings → Personal access tokens → Tokens (classic)**, with only `read:packages` ticked. Note when it expires: after that, updates fail until you sign in on the server with a new one.
+1. Bring the code into the `main` branch, because only that branch becomes a version. If `main` holds little more than a README, the code still waits in another branch: open **Pull requests → New pull request**, with `main` as "base" and the other branch as "compare". Create it, wait until its check is green, and choose **Merge pull request**.
+2. Open **Actions**. Each change to `main` is tested, and then becomes a new version, which usually takes less than half an hour. All parts must be green.
+3. On the account's **Packages** page there are now two packages: one named like the repository and one ending in `-backup`. Leave them **private**.
+4. The server needs a token to download them: **Settings (of your account) → Developer settings → Personal access tokens → Tokens (classic)**, with only `read:packages` ticked. Note when it expires: after that, updates fail until you sign in on the server with a new one.
 
 ## 4 Server
 
@@ -57,7 +56,7 @@ docker run --rm --user root --volume "$PWD:/server" ghcr.io/YOUR-ACCOUNT/YOUR-RE
 bash setup.sh ghcr.io/YOUR-ACCOUNT/YOUR-REPOSITORY
 ```
 
-`docker login` asks for a password: paste the token of section 3, step 5. `setup.sh` makes the settings file `.env` with random passwords and the keys for push messages, and plans the nightly backup.
+`docker login` asks for a password: paste the token of section 3, step 4. `setup.sh` makes the settings file `.env` with random passwords and the keys for push messages, and plans the nightly backup.
 
 **Every command from here on is typed in `/opt/backline`.**
 
@@ -284,7 +283,7 @@ Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 
 | `required variable ... is missing a value` | This setting is empty in `.env` |
 | `migrate` stopped with an error during an update | The old data is untouched. Go back to the earlier version (section 12) and send the log to the programmer |
 | `password authentication failed` | The database keeps the passwords from its first start. After changing them in `.env`: `docker compose up -d --wait db`, then `docker compose exec db bash /docker-entrypoint-initdb.d/01-roles.sh`, then `docker compose up -d --wait` |
-| `denied` when downloading | The GitHub token has expired: new token (section 3, step 5), `docker login` again |
+| `denied` when downloading | The GitHub token has expired: new token (section 3, step 4), `docker login` again |
 | The disk is full | `docker system prune --force`. **Never** add `--volumes`: that can delete the database |
 | Everything is odd | `docker compose down`, then `docker compose up -d --wait`. **Never** `down -v`: `-v` deletes the database |
 
