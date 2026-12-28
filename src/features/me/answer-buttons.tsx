@@ -52,11 +52,11 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
       if (refusal || error === 'shift_changed' || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
     },
   })
-  // The button that was pressed is gone. Without this, a keyboard or screen reader starts again at the top of the page.
+  // The button that was pressed is gone. The other one is a better place for the focus than the heading that KeepFocus chose.
   useEffect(() => {
     if (action.busy || !toFocus.current) return
     toFocus.current = false
-    if (document.activeElement === document.body) other.current?.focus({ preventScroll: true })
+    if (document.activeElement?.matches('body, h1, h2, h3')) other.current?.focus({ preventScroll: true })
   }, [action.busy, answer])
 
   const times = formatRange(new Date(shift.startsAt), new Date(shift.endsAt), timeZone)

@@ -166,7 +166,7 @@ describe('equipment', () => {
     await w.a.run((tx) => tx.update(equipmentUnits).set({ status: 'out_of_service' }).where(eq(equipmentUnits.id, amp.units[0]!.id)))
     expect(await w.causes()).toMatchObject([
       { kind: 'clash', clash: { problem: 'not_in_service', itemName: 'Amp' } },
-      { kind: 'clash', clash: { problem: 'too_few', itemName: 'Cable', needed: 13, stock: 10, planned: 6, others: [{ name: 'Rival', quantity: 7 }] } },
+      { kind: 'clash', clash: { problem: 'too_few', itemName: 'Cable', left: 3, stock: 10, planned: 6, others: [{ name: 'Rival', quantity: 7 }] } },
       { kind: 'clash', clash: { problem: 'booked', itemName: 'Mixer', others: [{ name: 'Rival' }] } },
     ])
     await w.a.run((tx) => tx.update(equipmentItems).set({ bulkQuantity: 13 }).where(eq(equipmentItems.id, cable.id)))
