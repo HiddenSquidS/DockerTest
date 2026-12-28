@@ -18,7 +18,7 @@
     "person:erase": "tsx --env-file-if-exists=.env scripts/erase-person.ts",
     "login:change-email": "tsx --env-file-if-exists=.env scripts/change-login-email.ts",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json && tsc --noEmit -p tsconfig.sw.json",
     "test": "vitest run",
     "e2e": "playwright test"
   },

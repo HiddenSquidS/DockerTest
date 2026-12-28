@@ -1,1 +1,135 @@
-{}
+{
+  "title": "My shifts",
+  "needsAnswer": "Needs your answer",
+  "upcoming": "Upcoming",
+  "today": "Today, {day}",
+  "tomorrow": "Tomorrow, {day}",
+  "now": "On now",
+  "empty": {
+    "title": "No shifts yet",
+    "text": "When someone puts you on an event, your shift shows up here and you can accept or decline it."
+  },
+  "gone": "You are not on the crew of that event, or it is over. These are your shifts.",
+  "again": {
+    "times_changed": "Time changed",
+    "asked_again": "Asked again"
+  },
+  "before": "Before: {times}",
+  "duty": "Your role: {duty}",
+  "answer": {
+    "accept": "Accept",
+    "decline": "Decline",
+    "acceptInstead": "Accept instead",
+    "declineInstead": "Decline instead",
+    "label": "{action}: {shift}, {times}",
+    "accepted": "Shift accepted",
+    "declined": "Shift declined",
+    "offline": "Connect to answer"
+  },
+  "refused": {
+    "event_cancelled": "This event was cancelled in the meantime. You do not need to answer.",
+    "shift_over": "This shift is already over, so the answer can no longer change.",
+    "not_found": "You are no longer on this shift.",
+    "unexpected": "Your answer was not saved. Check your connection and try again."
+  },
+  "offline": {
+    "banner": "Offline. Last updated {when}",
+    "none": {
+      "title": "No connection",
+      "text": "There are no saved shifts on this device. Your shifts open here again as soon as you are online."
+    },
+    "noEvent": "This page needs a connection. These are your saved shifts.",
+    "retry": "Try again"
+  },
+  "event": {
+    "back": "My shifts",
+    "mine": "Your shifts",
+    "over": "Finished",
+    "cancelled": "This event is cancelled",
+    "cancelledText": "You do not need to come.",
+    "whereWhen": "Place and times",
+    "map": "Open in maps",
+    "eventTime": "Event",
+    "gearOut": "Gear out",
+    "gearBack": "Gear back",
+    "notes": "Notes",
+    "crew": "Crew",
+    "nobody": "Nobody yet",
+    "you": "{name} (you)",
+    "gear": "Equipment",
+    "noGear": "No equipment is listed for this event.",
+    "ownTimes": "Out {out}, back {back}",
+    "quantity": "{count} ×",
+    "call": "Call {company}"
+  },
+  "push": {
+    "title": "Notifications on this device",
+    "why": "Get a message here when you are asked for a shift, or when a time or place changes.",
+    "turnOn": "Turn on notifications",
+    "turnOff": "Turn off",
+    "notNow": "Not now",
+    "turnedOn": "Notifications are on",
+    "turnedOff": "Notifications are off on this device",
+    "failed": "Notifications could not be turned on. Check your connection and try again.",
+    "on": "On. Messages about your shifts reach this device.",
+    "off": "Off on this device. Emails still reach you.",
+    "unsupported": "This browser cannot show notifications. Emails still reach you.",
+    "installFirst": "On an iPhone, notifications work only after you add the app to your Home Screen.",
+    "installLink": "Show me how",
+    "blocked": "Notifications are blocked for this app, and only you can allow them again:",
+    "unblock": {
+      "iphone": "Open Settings, then Notifications, choose {app} and turn on Allow Notifications.",
+      "android": "Open the phone's Settings, then Apps, choose {app} or Chrome, then Notifications, and allow them.",
+      "computer": "Click the icon to the left of the web address, find Notifications and choose Allow. Then reload the page."
+    },
+    "unreadable": "There is news about your shifts. Open the app to read it."
+  },
+  "leaveForm": {
+    "title": "Leave this page?",
+    "text": "What you typed here is not saved yet.",
+    "leave": "Leave without saving"
+  },
+  "install": {
+    "title": "Put the app on your phone",
+    "why": "It opens full screen like any other app and shows your shifts without a signal.",
+    "button": "Install app",
+    "done": "The app is installed on this device.",
+    "iphone": {
+      "1": "Open this page in Safari.",
+      "2": "Tap the Share button: the square with an arrow pointing up.",
+      "3": "Scroll down and tap Add to Home Screen, then Add.",
+      "4": "Open the app from your Home Screen. It may ask you to sign in once more."
+    },
+    "android": {
+      "1": "Open this page in Chrome.",
+      "2": "Tap the menu with the three dots, at the top right.",
+      "3": "Tap Add to Home screen, then Install.",
+      "4": "Open the app from your home screen."
+    },
+    "computer": {
+      "1": "Open this address on your phone: {address}",
+      "2": "Sign in there and open Profile. It shows the steps for your phone."
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "details": "Your details",
+    "name": "Name",
+    "phone": "Phone",
+    "phoneHint": "For text messages about urgent changes only. To stop text messages, remove the number and save.",
+    "email": "Email",
+    "signInEmail": "You sign in with {email}.",
+    "emailOther": "To change it, ask {company}:",
+    "emailOwner": "You can change where messages go on your page under People. The address you sign in with is changed on the server by whoever looks after it.",
+    "password": "Password",
+    "current": "Current password",
+    "next": "New password",
+    "nextHint": "At least 12 characters. A few words in a row are easy to remember.",
+    "show": "Show passwords",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. All other devices are signed out.",
+    "signOut": "Sign out",
+    "signOutText": "Your shifts are removed from this device and notifications stop here.",
+    "signOutFailed": "You are still signed in, because there is no connection. Try again when you are online."
+  }
+}
