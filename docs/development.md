@@ -30,6 +30,7 @@ The service worker (offline reading, push) runs only in the production build, no
 - `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `actions.ts` (`'use server'`, one line per action), components.
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
 - `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.
+- `src/components/use-filter.ts`: for filters and searches that live in the address. On a slow connection a second choice adds to the first.
 - `src/worker` takes messages from the queue, `src/messages` writes their text, `src/channels` hands them to email, push and the SMS provider.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
 - `drizzle`: the migrations. `db/init`: the database roles. `scripts`: commands for the developer and the server. `deploy`: scripts that run on the server, see `operations.md`.

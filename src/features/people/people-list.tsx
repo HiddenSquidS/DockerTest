@@ -8,6 +8,7 @@ import { Button, ButtonLink } from '@/components/ui/button'
 import { Empty, Tag } from '@/components/ui/feedback'
 import { Checkbox, Input } from '@/components/ui/form'
 import { Panel } from '@/components/ui/page'
+import { useFilter } from '@/components/use-filter'
 import { cn } from '@/lib/cn'
 import { formatPhone } from '@/lib/phone'
 import { LoginTag } from './login-tag'
@@ -19,22 +20,18 @@ export function PeopleList({ people, me }: { people: PersonRow[]; me: string }) 
   const common = useTranslations('common')
   // In the address, so that the search is still there when coming back from a person.
   const params = useSearchParams()
-  const query = params.get('q') ?? ''
-  const showInactive = params.has('inactive')
-  const set = (key: string, value: string) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    window.history.replaceState(null, '', next.size ? `?${next}` : window.location.pathname)
-  }
+  const { shown: filter, choose } = useFilter({ q: params.get('q') ?? '', inactive: params.get('inactive') ?? '' }, (next) => {
+    const query = new URLSearchParams(Object.entries(next).filter(([, value]) => value))
+    window.history.replaceState(null, '', query.size ? `?${query}` : window.location.pathname)
+  })
 
   const inactive = people.filter((p) => p.inactive).length
-  const shown = people.filter((p) => (showInactive || !p.inactive) && matches(p, query))
+  const shown = people.filter((p) => (filter.inactive || !p.inactive) && matches(p, filter.q))
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <Input type="search" aria-label={t('search')} placeholder={t('search')} defaultValue={query} key={query === '' ? 'empty' : 'typed'} autoFocus={query !== ''} onChange={(e) => set('q', e.target.value)} className="sm:max-w-sm" />
-        {inactive > 0 && <Checkbox label={t('showInactive', { count: inactive })} checked={showInactive} onChange={(e) => set('inactive', e.target.checked ? '1' : '')} />}
+        <Input type="search" aria-label={t('search')} placeholder={t('search')} value={filter.q} autoFocus={filter.q !== ''} onChange={(e) => choose({ q: e.target.value })} className="sm:max-w-sm" />
+        {inactive > 0 && <Checkbox label={t('showInactive', { count: inactive })} checked={filter.inactive !== ''} onChange={(e) => choose({ inactive: e.target.checked ? '1' : '' })} />}
         <p className="sr-only" role="status">{t('count', { count: shown.length })}</p>
       </div>
 
@@ -57,7 +54,7 @@ export function PeopleList({ people, me }: { people: PersonRow[]; me: string }) 
           </ul>
         </Panel>
       ) : (
-        <Empty title={t('noMatch.title', { query })} action={<Button variant="secondary" onClick={() => set('q', '')}>{t('noMatch.clear')}</Button>}>{t('noMatch.text')}</Empty>
+        <Empty title={t('noMatch.title', { query: filter.q })} action={<Button variant="secondary" onClick={() => choose({ q: '' })}>{t('noMatch.clear')}</Button>}>{t('noMatch.text')}</Empty>
       )}
       {people.length === 1 && (
         <div className="mt-4"><Empty title={t('nobody.title')} action={<ButtonLink href="/people/new">{t('add')}</ButtonLink>}>{t('nobody.text')}</Empty></div>
