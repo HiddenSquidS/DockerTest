@@ -18,7 +18,7 @@ type T = Awaited<ReturnType<typeof getTranslations<'crew'>>>
 /** The crew part of the event page. Reads its own data. */
 export async function CrewSection({ member, eventId }: { member: Member; eventId: string }) {
   const t = await getTranslations('crew')
-  const { event, readOnly, shifts, candidates } = await getCrew(member, eventId)
+  const { event, calledOff, readOnly, shifts, candidates } = await getCrew(member, eventId)
   const ahead = shifts.filter((s) => !s.over)
   const intro = readOnly ? t(`intro.${readOnly}`) : event.status === 'tentative' && shifts.length ? t('intro.tentative') : null
   return (
@@ -28,14 +28,14 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
         actions={!readOnly && shifts.length > 0 && (
           <>
             {ahead.length > 1 && <AddPersonButton event={event} shifts={ahead} candidates={candidates} />}
-            <AddShiftButton event={event} first={false} />
+            {!calledOff && <AddShiftButton event={event} first={false} />}
           </>
         )}
       >
         {intro}
       </SectionHeader>
       <ZoneNote timeZone={event.timeZone} at={event.startsAt} />
-      {!shifts.length && (readOnly ? <p>{t('empty.readOnly')}</p> : <Empty title={t('empty.title')} action={<AddShiftButton event={event} first />}>{t('empty.text')}</Empty>)}
+      {!shifts.length && (readOnly || calledOff ? <p>{t('empty.readOnly')}</p> : <Empty title={t('empty.title')} action={<AddShiftButton event={event} first />}>{t('empty.text')}</Empty>)}
       <ul>
         {shifts.map((shift) => (
           <li key={shift.id} id={`shift-${shift.id}`} className="grid scroll-mt-4 gap-x-8 gap-y-3 border-t border-line py-5 last:pb-0 lg:grid-cols-[17rem_1fr]">

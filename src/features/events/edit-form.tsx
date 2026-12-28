@@ -16,7 +16,7 @@ import { typedRange } from './format'
 import { gearIsOut, outsideGearTimes, proposeEdit, readTimes, toInput, type EventPlan } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
-export function EditForm({ plan, saved, now: opened }: { plan: EventPlan; saved: Details; now: Date }) {
+export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventPlan; saved: Details; calledOff: boolean; now: Date }) {
   const t = useTranslations('events')
   const common = useTranslations('common')
   const zone = plan.timeZone
@@ -65,7 +65,7 @@ export function EditForm({ plan, saved, now: opened }: { plan: EventPlan; saved:
       </Panel>
       <Panel className="grid gap-5">
         <SectionHeader title={t('edit.times')} className="mb-0">
-          {t.rich('edit.timesText', { link: (chunks) => <Link href={`/events/${plan.eventId}/move`} className="font-medium text-congo underline underline-offset-2">{chunks}</Link> })}
+          {!calledOff && t.rich('edit.timesText', { link: (chunks) => <Link href={`/events/${plan.eventId}/move`} className="font-medium text-congo underline underline-offset-2">{chunks}</Link> })}
         </SectionHeader>
         <div className="grid gap-5 sm:grid-cols-2">
           <DateTimeInput label={t('fields.start')} value={times.start} onChange={(start) => setTyped({ ...typed, start })} timeZone={zone} error={problem('start')} />

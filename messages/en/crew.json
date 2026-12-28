@@ -16,7 +16,7 @@
   "empty": {
     "title": "No shifts yet",
     "text": "A shift is a working time with its own people, for example set-up in the morning and the show at night. Add one, then choose who works on it.",
-    "readOnly": "No shifts were planned for this event."
+    "readOnly": "This event has no shifts."
   },
   "shift": {
     "add": "Add shift",

@@ -15,8 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MoveEventPage({ params }: { params: Promise<{ id: string }> }) {
   const member = await managerPage()
   const { id } = await params
-  const { plan, name, closed } = await orNotFound(eventForm(member, id))
-  if (closed || plan.status === 'cancelled') redirect(`/events/${id}`)
+  const { plan, name, closed, calledOff } = await orNotFound(eventForm(member, id))
+  if (closed || calledOff || plan.status === 'cancelled') redirect(`/events/${id}`)
   const t = await getTranslations('events')
   return (
     <>

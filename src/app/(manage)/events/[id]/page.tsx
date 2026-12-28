@@ -9,7 +9,7 @@ import { PageHeader, Panel, SectionHeader } from '@/components/ui/page'
 import { AttentionList } from '@/features/attention/list'
 import { CrewSection } from '@/features/event-crew/section'
 import { GearSection } from '@/features/event-gear/section'
-import { formatRange } from '@/lib/time'
+import { formatDateTime, formatRange } from '@/lib/time'
 import { orNotFound } from '@/features/events/load'
 import { Planning } from '@/features/events/planning'
 import { eventPage } from '@/features/events/queries'
@@ -33,7 +33,7 @@ export default async function EventPage({ params }: Props) {
   const status = await getTranslations('common.status')
   const zone = event.time_zone
   const open = !event.closed && event.status !== 'cancelled'
-  const ref: EventRef = { id: event.id, version: event.version, name: event.name, status: event.status, timeZone: zone, closesAt: event.closes_at, pieces: event.pieces }
+  const ref: EventRef = { id: event.id, version: event.version, name: event.name, status: event.status, timeZone: zone, closesAt: event.closes_at, calledOff: event.called_off, pieces: event.pieces }
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([event.place, event.address].filter(Boolean).join(', '))}`
   const gear = { from: event.gear_out_at, to: event.gear_back_at }
   const show = { from: event.starts_at, to: event.ends_at }
@@ -52,7 +52,7 @@ export default async function EventPage({ params }: Props) {
         actions={open && (
           <>
             <ButtonLink variant="secondary" href={`/events/${event.id}/edit`}><Pencil aria-hidden />{t('page.edit')}</ButtonLink>
-            <ButtonLink variant="secondary" href={`/events/${event.id}/move`}><CalendarClock aria-hidden />{t('page.move')}</ButtonLink>
+            {!event.called_off && <ButtonLink variant="secondary" href={`/events/${event.id}/move`}><CalendarClock aria-hidden />{t('page.move')}</ButtonLink>}
             <CancelEvent event={ref} />
           </>
         )}
@@ -70,10 +70,11 @@ export default async function EventPage({ params }: Props) {
 
       <div className="grid gap-4 sm:gap-6">
         {event.status === 'cancelled' && (
-          <Notice title={t('page.cancelledTitle')} action={!event.closed && <RestoreEvent event={ref} />}>
-            {t('page.cancelledText')} {event.closed && t('page.cancelledClosed')}
+          <Notice title={t('page.cancelledTitle')} action={!event.closed && !event.called_off && <RestoreEvent event={ref} />}>
+            {t('page.cancelledText')} {event.called_off ? t('page.cancelledCalledOff') : event.closed && t('page.cancelledClosed')}
           </Notice>
         )}
+        {open && event.called_off && <Notice title={t('page.calledOffTitle')}>{t('page.calledOffText', { closes: formatDateTime(event.closes_at, zone) })}</Notice>}
         {event.closed && event.status === 'confirmed' && <Notice title={t('page.finishedTitle')}>{t('page.finishedText')}</Notice>}
         {event.closed && event.status === 'tentative' && <Notice title={t('page.neverConfirmedTitle')}>{t('page.neverConfirmedText')} {t('page.finishedText')}</Notice>}
         {open && event.status === 'tentative' && <Planning event={event} eventRef={ref} />}

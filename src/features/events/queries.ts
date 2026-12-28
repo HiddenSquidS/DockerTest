@@ -80,6 +80,8 @@ type EventRow = {
   gear_out_at: Date
   gear_back_at: Date
   closes_at: Date
+  /** Called off with gear still out: it only waits for that gear (BR-7) */
+  called_off: boolean
   pieces: number
 }
 export type EventPage = EventRow & {
@@ -97,7 +99,7 @@ export async function eventPage(member: Member, eventId: string): Promise<EventP
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const [event] = await rows<EventRow>(tx, sql`
-      select e.id, e.name, e.location_name as place, e.location_address as address, e.notes, e.status, e.version, e.time_zone, e.starts_at, e.ends_at, e.gear_out_at, e.gear_back_at,
+      select e.id, e.name, e.location_name as place, e.location_address as address, e.notes, e.status, e.version, e.time_zone, e.starts_at, e.ends_at, e.gear_out_at, e.gear_back_at, e.called_off_at is not null as called_off,
              app.event_closes_at(e.id) as closes_at, (select coalesce(sum(quantity), 0)::integer from event_equipment where event_id = e.id) as pieces
         from events e where e.id = ${eventId}`, ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'closes_at'])
     if (!event) throw new AppError('not_found')
@@ -123,8 +125,8 @@ export async function eventForm(member: Member, eventId: string) {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const plan = await readPlan(tx, eventId)
-    const [event] = await rows<{ name: string; place: string; address: string | null; notes: string | null; closed: boolean }>(tx, sql`
-      select name, location_name as place, location_address as address, notes, app.event_closes_at(id) <= now() as closed from events where id = ${eventId}`)
+    const [event] = await rows<{ name: string; place: string; address: string | null; notes: string | null; closed: boolean; calledOff: boolean }>(tx, sql`
+      select name, location_name as place, location_address as address, notes, app.event_closes_at(id) <= now() as closed, called_off_at is not null as "calledOff" from events where id = ${eventId}`)
     return { plan, ...event! }
   })
 }

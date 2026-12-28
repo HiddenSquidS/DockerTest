@@ -18,7 +18,7 @@ import { callOffAction, cancelEventAction, confirmEventAction, restoreEventActio
 import type { CancelPreview, ConfirmPreview } from './service'
 import { TellNames } from './tell-names'
 
-export type EventRef = { id: string; version: number; name: string; status: 'tentative' | 'confirmed' | 'cancelled'; timeZone: string; closesAt: Date; pieces: number }
+export type EventRef = { id: string; version: number; name: string; status: 'tentative' | 'confirmed' | 'cancelled'; timeZone: string; closesAt: Date; calledOff: boolean; pieces: number }
 const refOf = (e: EventRef) => ({ eventId: e.id, version: e.version })
 
 /** Asks the server what an action would do, each time its dialog opens. */
@@ -115,7 +115,7 @@ export function CancelEvent({ event }: { event: EventRef }) {
           <>
             <div className="grid gap-3">
               {told}
-              <p>{t('cancel.gear', { closes: formatDateTime(event.closesAt, event.timeZone) })}</p>
+              <p>{t('cancel.gear')} {!event.calledOff && t('cancel.restorable', { closes: formatDateTime(event.closesAt, event.timeZone) })}</p>
             </div>
             <Actions>
               <Button variant="danger" busy={cancelled.busy} onClick={() => cancel(false)}>{t('cancel.submit')}</Button>

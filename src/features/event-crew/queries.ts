@@ -48,6 +48,7 @@ export async function getCrew(member: Member, eventId: string) {
       tx, sql`select id, name, starts_at, ends_at from event_shifts where event_id = ${eventId} order by starts_at, ends_at, name`, ['starts_at', 'ends_at'],
     )
     return {
+      calledOff: event.called_off_at !== null,
       event: { id: event.id, status: event.status, timeZone: event.time_zone, startsAt: event.starts_at, endsAt: event.ends_at, gearOutAt: event.gear_out_at, gearBackAt: event.gear_back_at },
       readOnly,
       shifts: shifts.map((s): CrewShift => ({

@@ -15,13 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const member = await managerPage()
   const { id } = await params
-  const { plan, name, place, address, notes, closed } = await orNotFound(eventForm(member, id))
+  const { plan, name, place, address, notes, closed, calledOff } = await orNotFound(eventForm(member, id))
   if (closed || plan.status === 'cancelled') redirect(`/events/${id}`)
   const t = await getTranslations('events')
   return (
     <>
       <PageHeader title={t('edit.title')} back={{ href: `/events/${id}`, label: name }}><ZoneNote timeZone={plan.timeZone} at={new Date(plan.start)} /></PageHeader>
-      <EditForm plan={plan} saved={{ name, place, address: address ?? '', notes: notes ?? '' }} now={new Date()} />
+      <EditForm plan={plan} saved={{ name, place, address: address ?? '', notes: notes ?? '' }} calledOff={calledOff} now={new Date()} />
     </>
   )
 }
