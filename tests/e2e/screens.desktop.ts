@@ -64,8 +64,10 @@ test('a tap beside a dialog closes it only while nothing was typed', async ({ pa
   await page.goto(`/events/${event.id}`)
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Add notes' }).click()
-  await page.mouse.click(5, 5)
-  await expect(dialog).toBeHidden()
+  await expect(async () => {
+    await page.mouse.click(5, 5) // a dialog notices this only a moment after it opened
+    await expect(dialog).toBeHidden({ timeout: 1000 })
+  }).toPass()
 
   await page.getByRole('button', { name: 'Add notes' }).click()
   await dialog.getByLabel('Notes').fill('Parking behind the hall')

@@ -2,6 +2,7 @@
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useFormContext } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/form'
@@ -18,8 +19,8 @@ export function CategoryField({ categories }: { categories: { id: string; name: 
   const swap = (toNew: boolean) => {
     setValue('categoryId', '')
     setValue('newCategory', '')
-    setAdding(toNew)
-    setTimeout(() => setFocus(toNew ? 'newCategory' : 'categoryId')) // once it is there
+    flushSync(() => setAdding(toNew)) // at once: moved later, the cursor could be in another field by then
+    setFocus(toNew ? 'newCategory' : 'categoryId')
   }
   const row = 'flex flex-col items-start gap-1 sm:flex-row sm:gap-2'
   return adding ? (
