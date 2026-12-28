@@ -11,8 +11,14 @@ export type Clash = {
   itemName: string
   assetLabel: string | null
   problem: 'booked' | 'too_few' | 'not_in_service' | 'also_tentative'
-  needed: number | null
+  /** The unit or item itself; every state but 'in_service' means that it cannot go */
+  state: 'in_service' | 'out_of_service' | 'retired' | 'archived'
+  /** Pieces on this line, and how many of `stock` the other bookings leave for it at the busiest moment */
+  planned: number | null
+  left: number | null
   stock: number | null
+  /** Pieces on the other event at that time */
+  otherQuantity: number | null
   otherEventId: string | null
   otherEventName: string | null
   otherOutAt: Date | null
@@ -22,9 +28,18 @@ export type Clash = {
 export const gearClashes = (tx: Tx, eventId: string) =>
   rows<Clash>(
     tx,
-    sql`select line_id as "lineId", item_name as "itemName", asset_label as "assetLabel", problem, needed, stock,
-               other_event_id as "otherEventId", other_event_name as "otherEventName", other_out_at as "otherOutAt", other_back_at as "otherBackAt"
-          from app.gear_clashes(${eventId}) order by asset_label, other_out_at`,
+    sql`select c.line_id as "lineId", c.item_name as "itemName", c.asset_label as "assetLabel", c.problem,
+               case when i.archived_at is not null then 'archived' else coalesce(u.status, 'in_service') end as state,
+               p.quantity as planned, case when p.id is not null then greatest(c.stock - (c.needed - p.quantity), 0) end as left, c.stock,
+               (select sum(o.quantity)::int from event_bulk_items o
+                 where o.item_id = p.item_id and o.event_id = c.other_event_id and o.booked_window = tstzrange(c.other_out_at, c.other_back_at)) as "otherQuantity",
+               c.other_event_id as "otherEventId", c.other_event_name as "otherEventName", c.other_out_at as "otherOutAt", c.other_back_at as "otherBackAt"
+          from app.gear_clashes(${eventId}) c
+          left join event_bulk_items p on p.id = c.line_id
+          left join event_units l on l.id = c.line_id
+          left join equipment_units u on u.id = l.unit_id
+          join equipment_items i on i.id = coalesce(p.item_id, u.item_id)
+         order by c.asset_label, c.other_out_at`,
     ['otherOutAt', 'otherBackAt'],
   )
 

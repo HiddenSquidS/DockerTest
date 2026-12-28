@@ -25,7 +25,7 @@ export async function GearSection({ member, eventId }: { member: Member; eventId
   const onEvent = Object.fromEntries(groups.map((group) => [group.itemId, group.lines.reduce((sum, line) => sum + (line.backAt > event.now ? line.quantity : 0), 0)]))
 
   return (
-    <Panel aria-labelledby="equipment">
+    <Panel id="gear" aria-labelledby="equipment" className="scroll-mt-4">
       <SectionHeader title={<span id="equipment">{t('title')}</span>} actions={editable && <Picker event={event} onEvent={onEvent} />}>
         {t(groups.some((group) => group.lines.some((line) => line.ownTimes)) ? 'eventTimesMostly' : 'eventTimes', { out: formatDateTime(event.gearOutAt, event.timeZone), back: formatDateTime(event.gearBackAt, event.timeZone) })}
       </SectionHeader>

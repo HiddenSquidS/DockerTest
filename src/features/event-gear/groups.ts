@@ -16,22 +16,25 @@ export type ClashGroup = {
   problem: Clash['problem']
   itemName: string
   labels: string[]
-  needed: number | null
+  state: Clash['state']
+  planned: number | null
+  left: number | null
   stock: number | null
-  others: { id: string; name: string; outAt: Date; backAt: Date }[]
+  others: { id: string; name: string; quantity: number | null; outAt: Date; backAt: Date }[]
 }
 
 /** Says each thing once: units with the same problem together, and one entry per bulk item with all events that share it. */
 export function groupClashes(clashes: Clash[]): ClashGroup[] {
   const groups = new Map<string, ClashGroup>()
   for (const c of clashes) {
-    const key = [c.problem, c.itemName, ...(c.assetLabel ? [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()] : ['pieces'])].join('|')
+    const key = [c.problem, c.state, c.itemName, ...(c.assetLabel ? [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()] : ['pieces'])].join('|')
     let group = groups.get(key)
-    if (!group) groups.set(key, (group = { key, problem: c.problem, itemName: c.itemName, labels: [], needed: c.needed, stock: c.stock, others: [] }))
+    if (!group) groups.set(key, (group = { key, problem: c.problem, itemName: c.itemName, labels: [], state: c.state, planned: c.planned, left: c.left, stock: c.stock, others: [] }))
     if (c.assetLabel && !group.labels.includes(c.assetLabel)) group.labels.push(c.assetLabel)
-    group.needed = Math.max(group.needed ?? 0, c.needed ?? 0) || null
+    // Of several lines of one item, the one that is short of most
+    if (c.planned! - c.left! > group.planned! - group.left!) Object.assign(group, { planned: c.planned, left: c.left })
     if (c.otherEventId && !group.others.some((o) => o.id === c.otherEventId && +o.outAt === +c.otherOutAt!))
-      group.others.push({ id: c.otherEventId, name: c.otherEventName!, outAt: c.otherOutAt!, backAt: c.otherBackAt! })
+      group.others.push({ id: c.otherEventId, name: c.otherEventName!, quantity: c.otherQuantity, outAt: c.otherOutAt!, backAt: c.otherBackAt! })
   }
   return [...groups.values()]
 }

@@ -20,7 +20,7 @@ export function UnitOptions({ units, event, type, chosen, onChange, label }: {
   const t = useTranslations('gear.unit')
   const state = (unit: UnitChoice) => {
     if (unit.heldBy?.eventId === event.id) return t('here')
-    if (!unit.inService) return t('notInService')
+    if (!unit.inService) return t('outOfService')
     if (unit.heldBy) return t('held', { event: unit.heldBy.eventName, times: formatRange(unit.heldBy.outAt, unit.heldBy.backAt, event.timeZone) })
     return unit.wantedBy.length ? t('wanted', { events: unit.wantedBy.join(', ') }) : t('free')
   }

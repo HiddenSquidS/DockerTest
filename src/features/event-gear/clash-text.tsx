@@ -1,6 +1,6 @@
 'use client'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import { formatRange } from '@/lib/time'
 import type { ClashGroup } from './groups'
 import type { EventInfo } from './section'
@@ -13,20 +13,22 @@ export function ClashText({ clash, event, inRow }: { clash: ClashGroup; event: E
   const count = clash.labels.length
   const [other] = clash.others
   const about = (o: ClashGroup['others'][number]) => ({
+    quantity: o.quantity ?? 0,
     times: formatRange(o.outAt, o.backAt, event.timeZone),
     event: () => <Link href={`/events/${o.id}`} className="font-semibold underline underline-offset-2">{o.name}</Link>,
   })
 
-  if (clash.problem === 'not_in_service') return event.confirmed ? t('notInService', { who, count }) : t('notInServicePlan', { who, count })
+  if (clash.state === 'archived' && (clash.problem === 'not_in_service' || !labels)) return t('archived', { who: inRow ? 'none' : who })
+  if (clash.problem === 'not_in_service') return t(event.confirmed ? 'notInService' : 'notInServicePlan', { who })
   if (labels && other) {
     if (other.id === event.id) return t('twice', { who, count })
     return t.rich(clash.problem === 'booked' ? 'booked' : 'wanted', { who, count, ...about(other) })
   }
-  const amounts = { who, needed: clash.needed ?? 0, stock: clash.stock ?? 0 }
+  const amounts = { who: inRow ? 'none' : who, planned: clash.planned ?? 0, left: clash.left ?? 0, stock: clash.stock ?? 0, others: clash.others.length }
   const short = clash.problem === 'too_few'
   return (
     <>
-      {short ? t(inRow ? 'tooFewHere' : 'tooFew', amounts) : t(inRow ? 'wantedPiecesHere' : 'wantedPieces', amounts)}
+      {t(short ? 'tooFew' : 'wantedPieces', amounts)}
       {clash.others.map((o) => <span key={o.id + o.outAt.getTime()} className="block">{t.rich(short ? 'alsoBooked' : 'alsoPlanned', about(o))}</span>)}
     </>
   )

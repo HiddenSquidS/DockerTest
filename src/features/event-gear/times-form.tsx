@@ -38,23 +38,34 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
 }) {
   const t = useTranslations('gear.times')
   const errors = useTranslations('errors')
+  const common = useTranslations('common')
   const [out, setOut] = useState(() => writeLocalTime(start.out, event.timeZone))
   const [back, setBack] = useState(() => writeLocalTime(start.back, event.timeZone))
   const [tried, setTried] = useState(false)
+  const [warned, setWarned] = useState(false)
   const [typedOut, typedBack] = [read(out, event.timeZone), read(back, event.timeZone)]
   const [outAt, backAt] = [typedOut.at, typedBack.at]
 
-  const explain = (code?: ErrorCode) => (tried && code ? (code === 'invalid' ? t('incomplete') : errors(code)) : undefined)
+  const explain = (code?: ErrorCode) => (tried && code ? (code === 'invalid' ? common('time.incomplete') : errors(code)) : undefined)
   const backChanged = backAt && writeLocalTime(start.back, event.timeZone).local !== back.local
   const problem = {
     out: explain(typedOut.error),
     back: explain(typedBack.error) ?? (outAt && backAt && outAt >= backAt ? t('order') : backChanged && +backAt < +event.now - 60_000 ? t('past') : undefined),
   }
   const left = leftAt && leftAt < event.now
+  // From when the gear would be out again, if that is still ahead: as typed, or the event's time once that was asked for
+  const outAgain = left && [warned && event.gearOutAt, outAt].find((at) => at && at > event.now)
   const outside = outAt && backAt && !problem.back && (outAt < event.gearOutAt || backAt > event.gearBackAt)
+
+  /** Asks once if that would make gear free that is out. */
+  const useEventTimes = () => {
+    if (left && event.gearOutAt > event.now && !warned) setWarned(true)
+    else onSubmit(null)
+  }
 
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
@@ -69,13 +80,13 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
         </div>
       </div>
       <div className="mt-4 grid gap-2 empty:hidden">
-        {left && outAt && outAt > event.now && <Notice tone="warn">{t('maybeOut', { time: formatDateTime(outAt, event.timeZone) })}</Notice>}
+        {outAgain && <Notice tone="warn">{t('maybeOut', { time: formatDateTime(outAgain, event.timeZone) })}</Notice>}
         {outside && <Notice>{t('outside', { times: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</Notice>}
         {children}
       </div>
       <Actions>
         <Button type="submit" busy={busy}>{submit}</Button>
-        {hasOwn && <Button variant="secondary" busy={busy} onClick={() => onSubmit(null)}>{t('useEvent')}</Button>}
+        {hasOwn && <Button variant="secondary" busy={busy} onClick={useEventTimes}>{t('useEvent')}</Button>}
       </Actions>
     </form>
   )

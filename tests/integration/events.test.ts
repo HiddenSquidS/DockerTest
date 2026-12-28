@@ -569,7 +569,7 @@ describe('moving', () => {
     const [running, ahead] = [await a.shift(e, { startsAt: hoursFromNow(-1), endsAt: hoursFromNow(2) }), await a.shift(e, { startsAt: hoursFromNow(3), endsAt: hoursFromNow(4) })]
     await book(a, e.id, units[0]!.id)
     const line = await book(a, e.id, units[1]!.id, [hoursFromNow(-2), e.gearBackAt])
-    await a.run((tx) => tx.execute(sql`update event_units set own_gear_out_at = now() - interval '61 minutes 7.123456 seconds' where id = ${line.id}`)) // "Replace from now"
+    await a.run((tx) => tx.execute(sql`update event_units set own_gear_out_at = now() - interval '61 minutes 7.123456 seconds' where id = ${line.id}`)) // "Swap from now"
     const [now, later] = [await a.person(), await a.person()]
     await assign(a, e.id, running.id, now.id)
     await assign(a, e.id, ahead.id, later.id)

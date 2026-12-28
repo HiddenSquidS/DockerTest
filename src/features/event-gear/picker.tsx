@@ -4,13 +4,13 @@ import { useTranslations } from 'next-intl'
 import { useMemo, useRef, useState } from 'react'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Notice } from '@/components/ui/feedback'
 import { Input, Select } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
 import { cn } from '@/lib/cn'
 import { writeLocalTime } from '@/lib/local-time'
 import { formatRange } from '@/lib/time'
 import { addGear, addUnits, loadStock, loadUnits } from './actions'
+import { LoadError } from './load-error'
 import type { StockItem } from './queries'
 import { Refusal } from './refusal'
 import type { GearTimes } from './schemas'
@@ -28,7 +28,6 @@ const hasMouse = () => matchMedia('(pointer: fine)').matches
 export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<string, number> }) {
   const t = useTranslations('gear.picker')
   const timesText = useTranslations('gear.times')
-  const errors = useTranslations('errors')
   const stock = useLoad(loadStock)
   const [open, setOpen] = useState(false)
   const [times, setTimes] = useState<GearTimes>(null)
@@ -82,7 +81,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
       onOpenChange={(next) => { if (next) start(); setOpen(next) }}
       trigger={<Button><Plus aria-hidden />{t('title')}</Button>}
       title={t('title')}
-      className={cn('flex max-h-none flex-col overflow-hidden pb-0 sm:w-[min(52rem,calc(100vw-2rem))] sm:pb-0 [&>div:first-child]:mb-1', !choosingTimes && 'h-[92dvh] sm:h-[min(52rem,90dvh)]')}
+      className={cn('flex max-h-none flex-col overflow-hidden pb-0 sm:w-[min(52rem,calc(100vw-2rem))] sm:pb-0 short:block short:overflow-y-auto [&>div:first-child]:mb-1', !choosingTimes && 'h-[92dvh] sm:h-[min(52rem,90dvh)]')}
     >
       {choosingTimes && window ? (
         <div className="-mx-5 overflow-y-auto px-5 pb-6 sm:-mx-6 sm:px-6">
@@ -100,7 +99,8 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
             )}
             <Button variant="quiet" size="small" className="-mr-3" disabled={!window} onClick={() => setChoosingTimes(true)}>{t('changeTimes')}</Button>
           </div>
-          <div className="mb-3 grid grid-cols-[2fr_3fr] gap-2 sm:grid-cols-[1fr_10rem_11rem]">
+          {/* Above a phone's keyboard there is little room: only the search stays in place, and the whole sheet scrolls. */}
+          <div role="search" className="mb-3 grid grid-cols-[2fr_3fr] gap-2 sm:grid-cols-[1fr_10rem_11rem] short:sticky short:top-0 short:z-10 short:-mx-5 short:mb-0 short:block short:bg-paper short:px-5 short:py-2">
             <div className="relative col-span-2 sm:col-span-1">
               <Search aria-hidden className="pointer-events-none absolute top-3 left-3 size-5 text-soft" />
               <Input
@@ -113,20 +113,20 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
                 }}
               />
             </div>
-            <Select aria-label={t('group')} className="pr-2" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('group')} className="pr-2 short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allGroups')}</option>
               <option value="musical">{t('musical')}</option>
               <option value="miscellaneous">{t('miscellaneous')}</option>
             </Select>
-            <Select aria-label={t('category')} className="pr-2" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('category')} className="pr-2 short:hidden" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allCategories')}</option>
               {categories.map((name) => <option key={name}>{name}</option>)}
             </Select>
           </div>
 
-          <div className={cn('-mx-5 min-h-0 flex-1 overflow-y-auto border-t border-line px-5 sm:-mx-6 sm:px-6', stock.busy && items && 'opacity-50')}>
+          <div className={cn('-mx-5 min-h-0 flex-1 overflow-y-auto border-t border-line px-5 sm:-mx-6 sm:px-6 short:overflow-visible', stock.busy && items && 'opacity-50')}>
             {stock.error ? (
-              <Notice tone="error" className="mt-4" action={<Button size="small" variant="secondary" onClick={() => look(times)}>{t('retry')}</Button>}>{errors(stock.error)}</Notice>
+              <LoadError error={stock.error} retry={() => look(times)} className="mt-4" />
             ) : !matches ? (
               <p role="status" className="py-8 text-soft">{t('loading')}</p>
             ) : !items!.length ? (
@@ -135,7 +135,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
               <Nothing title={t('none')} text={t('noneText')} />
             ) : (
               <>
-                <ul ref={list} className="divide-y divide-line">
+                <ul ref={list} data-rows className="divide-y divide-line">
                   {matches.slice(0, shown).map((item) => (
                     <PickerRow key={item.id} item={item} times={times} event={event} onEvent={onEvent[item.id] ?? 0} onAdded={(result) => added(item, result)} />
                   ))}
@@ -144,7 +144,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
               </>
             )}
           </div>
-          <div className="-mx-5 flex min-h-16 items-center justify-between gap-4 border-t border-line px-5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
+          <div className={cn('-mx-5 flex min-h-16 items-center justify-between gap-4 border-t border-line bg-paper px-5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6', last && 'short:sticky short:bottom-0')}>
             <p role="status" className="min-w-0 text-base leading-5">
               {last ? <LastAdded {...last} /> : matches && <span className="text-soft">{t('count', { count: matches.length })}</span>}
             </p>
@@ -181,7 +181,6 @@ function LastAdded({ item, result }: { item: StockItem; result: Added }) {
 
 function PickerRow({ item, times, event, onEvent, onAdded }: { item: StockItem; times: GearTimes; event: EventInfo; onEvent: number; onAdded: (result: Added) => void }) {
   const t = useTranslations('gear.picker')
-  const errors = useTranslations('errors')
   const [quantity, setQuantity] = useState('1')
   const [chosen, setChosen] = useState<string[]>([])
   const [choosing, setChoosing] = useState(false)
@@ -242,7 +241,7 @@ function PickerRow({ item, times, event, onEvent, onAdded }: { item: StockItem; 
       <Refusal of={add} event={event} className="mt-2" />
       {choosing && (
         <div className="mt-1 mb-2">
-          {units.error && <Notice tone="error">{errors(units.error)}</Notice>}
+          {units.error && <LoadError error={units.error} />}
           {!units.error && (units.busy || !units.data) && <p role="status" className="text-soft">{t('loading')}</p>}
           {!units.busy && units.data && (
             <>

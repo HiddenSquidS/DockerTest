@@ -275,7 +275,7 @@ WHERE i.id = $item;
 -- 5.3 Everything wrong with an event's gear, judged as if it were confirmed: warnings, and what blocks confirming
 SELECT * FROM app.gear_clashes($event);
 --   booked, too_few      block confirming, and moving a confirmed event
---   not_in_service       blocks confirming; on a confirmed event it only means "needs replacement"
+--   not_in_service       blocks confirming; on a confirmed event the unit only counts as out of service
 --   also_tentative       never blocks: a tentative event wants the same gear
 
 -- 5.4 "Add any 2" with the event's times: lock first, as its own statement, so the pick sees the latest bookings

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useTransition } from 'react'
+import { failureOf } from '@/components/use-action'
 import type { ActionResult } from '@/lib/action'
 import type { ErrorCode } from '@/lib/errors'
 
@@ -11,7 +12,7 @@ export function useLoad<I, T>(run: (input: I) => Promise<ActionResult<T>>) {
   const load = (input: I) =>
     start(async () => {
       setError(null)
-      const result = await run(input).catch(() => ({ ok: false, error: 'unexpected' }) as const)
+      const result = await run(input).catch(failureOf)
       if (result.ok) setData(result.data)
       else setError(result.error)
     })
