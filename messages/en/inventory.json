@@ -172,7 +172,6 @@
     "retire": "Retire",
     "retireTitle": "Retire {label}?",
     "retireText": "For units that were sold, lost or scrapped. It can no longer be booked; its history stays.",
-    "retireTentative": "Tentative events that have it will show a warning:",
     "retireConfirm": "Retire unit",
     "retired": "{label} retired",
     "retireBlocked": "{label} cannot be retired yet",
@@ -210,6 +209,7 @@
     "pieces": "{count, plural, one {# piece} other {# pieces}}",
     "units": "{count, plural, one {# unit} other {# units}}",
     "moreLabels": "and {count} more",
+    "tentative": "Tentative events that have it will show a warning:",
     "blockedText": "It is booked by {count, plural, one {a confirmed event} other {# confirmed events}}. Swap or remove it there first, then try again:"
   }
 }

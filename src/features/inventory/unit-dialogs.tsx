@@ -103,7 +103,6 @@ export function UnitDialogs({ dialog, unit, bookings, onClose }: Props & { dialo
       title={t('retireTitle', { label })} blockedTitle={t('retireBlocked', { label })} confirm={t('retireConfirm')} done={t('retired', { label })}
     >
       <p>{t('retireText')}</p>
-      {bookings.length > 0 && <><p>{t('retireTentative')}</p><BookingList lines={bookings} /></>}
     </RemovalDialog>
   )
 }
