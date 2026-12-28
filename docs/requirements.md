@@ -373,7 +373,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Opening a push message with no signal | The saved copy opens. The banner matters here: the copy can be older than the message |
 | Showing saved data | A clear banner: "Offline. Last updated 14:05", with the date if it was not today |
 | Accept or decline offline | Button disabled with "Connect to answer". Answers are **not** queued, since the shift may have changed |
-| The signal is too weak, or the server is down | Waiting is visible and ends: a page gives way to the saved copy, an answer to a message that there was no reply. The saved copy is replaced only by a real answer of the app |
+| The signal is too weak or breaks off, or the server or its database is down | Waiting is visible and ends: a page that does not come, or comes only in part, gives way to the saved copy, an answer to a message that there was no reply. The saved copy is replaced only by a real answer of the app |
 | Past events, inventory, manager screens | Need a connection |
 | Signal returns | Data refreshes by itself and the banner disappears |
 | Sign out, or access removed | Saved data is deleted at sign-out, or at the next contact with the server if access was removed. It is never shown when older than 14 days |

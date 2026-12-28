@@ -1,6 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test'
 import { faultyProxy } from './faulty-proxy'
 import { makeWorld } from './me-world'
+import { serverWithoutDatabase } from './other-server'
 import { signInAs } from './sign-in'
 
 // Between "online" and "offline": the app answers with errors, not at all, or somebody else answers.
@@ -14,10 +15,16 @@ const test = base.extend<{ line: Awaited<ReturnType<typeof faultyProxy>> }>({
 })
 
 const copySaved = (page: Page) => expect.poll(() => page.evaluate(async () => (await caches.match('/api/me/events')) !== undefined), { timeout: 15_000 }).toBe(true)
-const cameBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('online')))
+/** The person comes back to the app until the page has noticed: its scripts may not listen yet, above all on a busy machine. */
+const cameBack = (page: Page, noticed: () => Promise<unknown>) =>
+  expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await noticed()
+  }).toPass({ timeout: 40_000 })
 const accept = (page: Page) => page.getByRole('button', { name: /^Accept:/ }).first()
+const offline = (page: Page) => page.getByText(/Offline\. Last updated/)
 const readable = async (page: Page, event: string) => {
-  await expect(page.getByText(/Offline\. Last updated/)).toBeVisible({ timeout: 40_000 })
+  await expect(offline(page)).toBeVisible({ timeout: 40_000 })
   await expect(page.getByText(event).first()).toBeVisible()
 }
 
@@ -32,12 +39,69 @@ test('the app is down behind the proxy: the page stays, the message stays, and r
   await page.goto('/me')
   await readable(page, world.one.name)
   line.repair()
-  await cameBack(page)
-  await expect(accept(page)).toBeEnabled()
+  await cameBack(page, () => expect(accept(page)).toBeEnabled({ timeout: 2000 }))
 
   line.fail('502')
-  await cameBack(page) // the open page asks for news and gets an error
+  await cameBack(page, () => expect(offline(page)).toBeVisible({ timeout: 2000 })) // the open page asks for news and gets an error
   await readable(page, world.one.name)
+})
+
+test('the app runs but not its database: the open page and a reopened one give way to the saved shifts, and come back', async ({ page, line }) => {
+  test.setTimeout(120_000)
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  const broken = await serverWithoutDatabase()
+  try {
+    line.fail(broken.port)
+    await cameBack(page, () => expect(offline(page)).toBeVisible({ timeout: 2000 }))
+    await readable(page, world.one.name)
+    for (const path of ['/me', '/', `/me/events/${world.one.id}`]) {
+      await page.goto(path)
+      await readable(page, world.one.name)
+    }
+    await page.goto('/profile') // nothing of it is saved
+    await expect(page.getByRole('heading', { name: 'This page could not be loaded' })).toBeVisible()
+    await page.goto('/me')
+    await readable(page, world.one.name)
+    line.repair()
+    await cameBack(page, () => expect(accept(page)).toBeEnabled({ timeout: 2000 }))
+  } finally {
+    broken.stop()
+  }
+})
+
+for (const kind of ['half', 'cut', 'drip'] as const)
+  test(`the signal dies in the middle of a page (${kind}): the saved shifts appear, and stay while it is bad`, async ({ page, line }) => {
+    test.setTimeout(120_000)
+    const world = makeWorld()
+    await signInAs(page, world.kim)
+    await copySaved(page)
+    line.fail(kind, /^\/(me|profile)?([/?]|$)/)
+    await page.getByRole('link', { name: new RegExp(world.one.name) }).first().click()
+    await readable(page, world.one.name)
+    await expect(page.getByText('Door code of Harbour')).toBeVisible()
+    await page.goto('/me')
+    await readable(page, world.two.name)
+    let left = 0
+    page.on('framenavigated', () => left++)
+    await page.waitForTimeout(3000)
+    expect(left).toBe(0)
+    line.repair()
+    await cameBack(page, () => expect(accept(page)).toBeEnabled({ timeout: 2000 }))
+  })
+
+test('a slow page that keeps coming is waited for where nothing is saved', async ({ page, line }) => {
+  test.setTimeout(60_000)
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  line.fail('drip', /^\/profile/)
+  const opened = page.goto('/profile').catch(() => {}) // it takes minutes
+  await page.waitForTimeout(13_000)
+  expect(page.url()).toMatch(/\/me$/) // the offline page would stand at /profile
+  line.close()
+  await opened
 })
 
 test('no answer from the server: waiting is visible and ends', async ({ page, line }) => {
@@ -61,9 +125,11 @@ test('a page that is not ours never replaces the saved shifts', async ({ page, l
   const world = makeWorld()
   await signInAs(page, world.kim)
   await copySaved(page)
-  line.fail('foreign', /^\/api\/me\/events/)
-  expect(await page.evaluate(() => fetch('/api/me/events').then((r) => r.text()))).toContain('Hotel')
-  await page.waitForTimeout(300) // storing happens after the answer
+  for (const status of [200, 401, 403]) {
+    line.fail('foreign', /^\/api\/me\/events/, status)
+    expect(await page.evaluate(() => fetch('/api/me/events').then((r) => r.text()))).toContain('Hotel')
+    await page.waitForTimeout(300) // storing happens after the answer
+  }
   await context.setOffline(true)
   await page.goto('/me')
   await readable(page, world.one.name)
