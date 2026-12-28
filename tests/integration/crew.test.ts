@@ -150,6 +150,7 @@ describe('shifts', () => {
     ['running, ends later', true, [-2, 2], [-2, 4]],
     ['running, postponed', true, [-2, 2], [24, 28]],
     ['over, corrected', true, [-5, -3], [-5, -2]],
+    ['over, turns out longer', true, [-5, -3], [-5, 2]],
     ['over, moved ahead', true, [-5, -3], [24, 28]],
     ['tentative', false, [24, 28], [48, 52]],
   ] as const)('the preview of new times is what happens: %s', async (_name, confirmed, old, next) => {
@@ -178,6 +179,20 @@ describe('shifts', () => {
     expect(expected.askedAgain.map((p) => names[p.employeeId])).toEqual(lost.map((p) => names[p.employeeId]))
     expect([...expected.askedAgain, ...expected.told].map((p) => names[p.employeeId]).sort()).toEqual(heard.map((p) => names[p.employeeId]).sort())
     expect(after.find((p) => p.employeeId === w.sara.id)!.response).toBe('declined')
+  })
+
+  test('over when the event was confirmed, then longer: its people are asked after all, and the form says so', async () => {
+    const w = await world()
+    const running = await w.a.event({ inHours: -8, hours: 100 })
+    const shift = await w.a.shift(running, { startsAt: hoursFromNow(-5), endsAt: hoursFromNow(-3) })
+    await w.a.run((tx) => tx.insert(shiftAssignments).values({ companyId: w.a.companyId, eventId: running.id, shiftId: shift.id, employeeId: w.ana.id }))
+    await w.confirm(running.id)
+    expect(await w.crewOf(shift.id)).toMatchObject([{ askedAt: null }])
+    const longer = { startsAt: shift.startsAt, endsAt: hoursFromNow(3) }
+    expect(afterTimeChange(await w.crewOf(shift.id), true, shift, longer).told).toHaveLength(1)
+    const { told } = await crew.changeShift(w.a.owner, { eventId: running.id, shiftId: shift.id, name: shift.name, start: typed(longer.startsAt), end: typed(longer.endsAt), was: was(shift), allowed: [] })
+    expect(told).toBe(1)
+    expect((await w.messagesTo(w.ana.id)).map((m) => m.kind)).toEqual(['assigned'])
   })
 
   test('deleting one tells those who were asked and had not declined', async () => {

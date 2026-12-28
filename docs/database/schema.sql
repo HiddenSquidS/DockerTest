@@ -366,10 +366,23 @@ CREATE TRIGGER ask_again BEFORE UPDATE OF response ON shift_assignments
   FOR EACH ROW WHEN (OLD.response = 'declined' AND NEW.response = 'pending' OR OLD.asked_at IS NULL AND NEW.response = 'accepted')
   EXECUTE FUNCTION app.ask_when_assigned();
 
--- Both only touch shifts that are not over: work already done keeps its answer.
+-- For a restored event: an old yes does not count any more, a no stays, and nobody counts as asked until the
+-- event is confirmed again. Like the next one, it only touches shifts that are not over: work already done keeps
+-- its answer.
+CREATE FUNCTION app.forget_answers(p_company uuid, p_event uuid) RETURNS void LANGUAGE sql
+AS $$
+  UPDATE public.shift_assignments a
+     SET asked_at      = NULL,
+         response      = CASE a.response WHEN 'declined' THEN 'declined' ELSE 'pending' END,
+         responded_at  = CASE a.response WHEN 'declined' THEN a.responded_at END,
+         responded_by  = CASE a.response WHEN 'declined' THEN a.responded_by END,
+         asked_because = CASE a.response WHEN 'declined' THEN a.asked_because ELSE 'restored' END
+    FROM public.event_shifts s
+   WHERE s.id = a.shift_id AND s.ends_at > now()
+     AND a.company_id = p_company AND a.event_id = p_event AND a.asked_at IS NOT NULL
+$$;
+
 -- Event confirmed: everyone still pending is asked now.
--- Event restored:  an old yes does not count any more, a no stays, and nobody counts as asked until the
---                  event is confirmed again.
 CREATE FUNCTION app.ask_when_confirmed() RETURNS trigger LANGUAGE plpgsql
 AS $$ BEGIN
   IF NEW.status = 'confirmed' THEN
@@ -378,15 +391,7 @@ AS $$ BEGIN
      WHERE s.id = a.shift_id AND s.ends_at > now()
        AND a.company_id = NEW.company_id AND a.event_id = NEW.id AND a.response = 'pending';
   ELSIF NEW.status = 'tentative' THEN
-    UPDATE public.shift_assignments a
-       SET asked_at      = NULL,
-           response      = CASE a.response WHEN 'declined' THEN 'declined' ELSE 'pending' END,
-           responded_at  = CASE a.response WHEN 'declined' THEN a.responded_at END,
-           responded_by  = CASE a.response WHEN 'declined' THEN a.responded_by END,
-           asked_because = CASE a.response WHEN 'declined' THEN a.asked_because ELSE 'restored' END
-      FROM public.event_shifts s
-     WHERE s.id = a.shift_id AND s.ends_at > now()
-       AND a.company_id = NEW.company_id AND a.event_id = NEW.id AND a.asked_at IS NOT NULL;
+    PERFORM app.forget_answers(NEW.company_id, NEW.id);
   END IF;
   RETURN NULL;
 END $$;
@@ -395,19 +400,33 @@ CREATE TRIGGER ask AFTER UPDATE OF status ON events
 
 -- Shift moved: an old yes never counts for new times. Only this shift's people are asked again, and
 -- only if the old or the new start is still ahead (a shift already running just ends later or earlier).
--- Someone never asked, because the shift was over when the event was confirmed, is asked for the first time.
+-- A shift that was over and now is not: someone never asked, because it was over when the event was confirmed,
+-- is asked for the first time; on a restored event, the answers are forgotten as they were for the other shifts;
+-- and whoever was deactivated since is declined, as they were for the other shifts, by the one who moves it.
 CREATE FUNCTION app.ask_when_shift_moves() RETURNS trigger LANGUAGE plpgsql
-AS $$ BEGIN
+AS $$ DECLARE v_status text;
+BEGIN
+  SELECT status INTO v_status FROM public.events WHERE company_id = NEW.company_id AND id = NEW.event_id;
   UPDATE public.shift_assignments a
-     SET response = 'pending', responded_at = NULL, responded_by = NULL, asked_at = now(),
-         asked_because = CASE WHEN a.asked_at IS NULL THEN a.asked_because ELSE 'times_changed' END
-    FROM public.events e
-   WHERE e.company_id = NEW.company_id AND e.id = NEW.event_id AND (e.status = 'confirmed' OR a.asked_at IS NOT NULL)
+     SET response = 'declined', responded_at = now(),
+         responded_by = (SELECT id FROM public.employees WHERE company_id = NEW.company_id AND user_id = app.current_user_id())
+    FROM public.employees p
+   WHERE p.company_id = a.company_id AND p.id = a.employee_id AND p.deactivated_at IS NOT NULL AND NEW.ends_at > now()
      AND a.company_id = NEW.company_id AND a.shift_id = NEW.id AND a.response <> 'declined';
   RETURN NULL;
 END $$;
 CREATE TRIGGER ask AFTER UPDATE OF starts_at, ends_at ON event_shifts
-  FOR EACH ROW WHEN (NEW.period <> OLD.period AND greatest(OLD.starts_at, NEW.starts_at) > now())
+  IF v_status = 'confirmed' THEN
+    UPDATE public.shift_assignments a
+       SET response = 'pending', responded_at = NULL, responded_by = NULL, asked_at = now(),
+           asked_because = CASE WHEN a.asked_at IS NULL THEN a.asked_because ELSE 'times_changed' END
+     WHERE a.company_id = NEW.company_id AND a.shift_id = NEW.id AND a.response <> 'declined'
+       AND (a.asked_at IS NULL OR greatest(OLD.starts_at, NEW.starts_at) > now());
+  ELSIF v_status = 'tentative' THEN
+    PERFORM app.forget_answers(NEW.company_id, NEW.event_id);
+  END IF;
+  FOR EACH ROW WHEN (NEW.period <> OLD.period AND
+                     (greatest(OLD.starts_at, NEW.starts_at) > now() OR OLD.ends_at <= now() AND NEW.ends_at > now()))
   EXECUTE FUNCTION app.ask_when_shift_moves();
 
 -- A manager accepted that one person is on two overlapping shifts, of one event or of two. One row per
@@ -766,8 +785,9 @@ CREATE INDEX push_subscriptions_employee_idx ON push_subscriptions (company_id, 
 -- One row per message to one person, written in the same transaction as the change it reports.
 -- One save = at most one message per person, even if several of their shifts changed.
 -- Stores values, never finished text and nothing personal. data holds only what cannot be read later:
---   changes: [{shift_id, change, name, old_starts_at, old_ends_at}]  one entry per shift, soonest first;
---            change is one of the kinds below, name and old times are those before the save
+--   changes: [{shift_id, change, name, old_starts_at, old_ends_at, old_time_zone}]  one entry per shift, soonest
+--            first; change is one of the kinds below, name and old times are those before the save, and
+--            old_time_zone is the event's before the save, only if it changed
 --   old_place: [name, address]                                       only if the place changed
 --   employee_id                                                      only for 'declined': who said no
 -- kind is the most important change in the list and decides about SMS.
@@ -855,7 +875,7 @@ AS $$ BEGIN
   PERFORM app.require_read_committed();      -- the read below must see what others saved while we waited
   PERFORM app.lock_gear();
   PERFORM FROM public.events WHERE id = p_event FOR NO KEY UPDATE;
-  RETURN (SELECT jsonb_build_object('status', e.status, 'place', jsonb_build_array(e.location_name, e.location_address),
+  RETURN (SELECT jsonb_build_object('status', e.status, 'time_zone', e.time_zone, 'place', jsonb_build_array(e.location_name, e.location_address),
             'crew', (SELECT coalesce(jsonb_agg(jsonb_build_object('employee_id', a.employee_id, 'shift_id', s.id, 'name', s.name,
                               'starts_at', s.starts_at, 'ends_at', s.ends_at, 'asked_at', a.asked_at, 'response', a.response)), '[]')
                        FROM public.shift_assignments a JOIN public.event_shifts s ON s.id = a.shift_id
@@ -896,7 +916,9 @@ AS $$
     SELECT c.company_id, p_event, c.employee_id, k.kinds[min(array_position(k.kinds, c.change))], min(c.starts_at),
            jsonb_strip_nulls(jsonb_build_object(
              'changes', jsonb_agg(jsonb_build_object('shift_id', c.shift_id, 'change', c.change, 'name', c.name,
-                                    'old_starts_at', c.old_starts_at, 'old_ends_at', c.old_ends_at) ORDER BY c.starts_at, c.shift_id),
+           CASE WHEN o.shift_id IS NOT NULL AND e.time_zone <> p_before ->> 'time_zone' THEN p_before ->> 'time_zone' END AS old_time_zone,
+                                    'old_starts_at', c.old_starts_at, 'old_ends_at', c.old_ends_at,
+                                    'old_time_zone', c.old_time_zone) ORDER BY c.starts_at, c.shift_id),
              'old_place', CASE WHEN bool_or(c.new_place AND c.change IN ('times_changed', 'location_changed')) THEN p_before -> 'place' END))
       FROM c JOIN public.employees p ON p.id = c.employee_id AND p.deactivated_at IS NULL
      CROSS JOIN (SELECT ARRAY['cancelled','times_changed','assigned','asked_again','removed','location_changed']) k(kinds)
@@ -909,11 +931,12 @@ $$;
 
 -- What a message says that is still true; NULL = outdated. Asked by the worker just before each send, because
 -- a retry can come hours later, and by "Needs attention".
---   cancelled, removed               the person is not (again) expected on that shift, and it is not over
+--   cancelled, removed               the person is not (again) expected on that shift, and it was not over
 --   assigned, asked_again            still waiting for the answer
---   times_changed, location_changed  still expected on that shift
+--   times_changed, location_changed  still expected on that shift; new times also if it is over by them but
+--                                    not by the old ones, or the person would still come
 --   declined (to a manager)          the no still stands
--- "Expected" needs a confirmed event and a shift that is not over.
+-- "Expected" needs a confirmed event and a shift that is ahead, which means not over.
 CREATE FUNCTION app.live_changes(p_notification uuid) RETURNS jsonb LANGUAGE sql STABLE
 AS $$
   WITH c AS MATERIALIZED (     -- unpacked first: under row-level security, a join on a cast from JSON cannot use an index
@@ -923,16 +946,17 @@ AS $$
      WHERE n.id = p_notification
   )
   SELECT jsonb_agg(c.entry ORDER BY c.nr)
-    FROM c LEFT JOIN LATERAL (SELECT a.response
+    FROM c LEFT JOIN LATERAL (SELECT a.response, s.ends_at > now() AS ahead
                                 FROM public.shift_assignments a
-                                JOIN public.event_shifts s ON s.id = a.shift_id AND s.ends_at > now()
+                                JOIN public.event_shifts s ON s.id = a.shift_id
                                 JOIN public.events e ON e.id = s.event_id AND e.status = 'confirmed'
                                WHERE a.company_id = c.company_id AND a.shift_id = c.shift_id AND a.employee_id = c.employee_id
                                LIMIT 1) expected ON true
-   WHERE CASE WHEN c.change IN ('cancelled', 'removed') THEN coalesce(expected.response, 'declined') = 'declined' AND c.old_ends_at > now()
-              WHEN c.change IN ('assigned', 'asked_again') THEN expected.response = 'pending'
-              WHEN c.change = 'declined' THEN expected.response = 'declined'
-              ELSE expected.response <> 'declined' END
+   WHERE CASE WHEN c.change IN ('cancelled', 'removed') THEN (expected.ahead AND expected.response <> 'declined') IS NOT TRUE AND c.old_ends_at > now()
+              WHEN c.change IN ('assigned', 'asked_again') THEN expected.ahead AND expected.response = 'pending'
+              WHEN c.change = 'declined' THEN expected.ahead AND expected.response = 'declined'
+              WHEN c.change = 'times_changed' THEN (expected.ahead OR c.old_ends_at > now()) AND expected.response <> 'declined'
+              ELSE expected.ahead AND expected.response <> 'declined' END
 $$;
 
 -- Append-only: the app role can read it but not write it. Rows come only from the trigger below.

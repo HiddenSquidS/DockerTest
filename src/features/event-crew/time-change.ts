@@ -1,5 +1,5 @@
 type Times = { startsAt: Date; endsAt: Date }
-type Placed = { response: 'pending' | 'accepted' | 'declined'; askedAt: Date | null }
+type Placed = { response: 'pending' | 'accepted' | 'declined' }
 
 /**
  * Who hears about new shift times (BR-13), to show before saving. The rule itself lives in the database
@@ -12,6 +12,6 @@ export function afterTimeChange<P extends Placed>(crew: P[], confirmed: boolean,
   if (!confirmed || !changed || over) return none
   const expected = crew.filter((p) => p.response !== 'declined')
   const startAhead = old.startsAt > now || next.startsAt > now
-  if (!startAhead) return { ...none, told: expected.filter((p) => p.askedAt) }
+  if (!startAhead) return { ...none, told: expected }
   return { askedAgain: expected.filter((p) => p.response === 'accepted'), told: expected.filter((p) => p.response === 'pending') }
 }

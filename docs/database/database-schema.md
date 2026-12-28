@@ -172,7 +172,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `declined` | To the manager: an employee said no. Written by query 5.9 | Never |
 
 - **Several changes in one save:** `kind` is the first that applies, in the order of this table. So an SMS is never lost because something less important changed too.
-- **`data`** holds only what can no longer be read later: per shift its id, what changed, and its name and times before the save, plus the old place. Current times and names are read when sending.
+- **`data`** holds only what can no longer be read later: per shift its id, what changed, and its name and times before the save, with `old_time_zone` if the event's time zone changed too (show the old times in that zone), plus the old place. Current times and names are read when sending.
 - **Nothing is sent** about a tentative event or a shift that is over (both before and after the change), or to inactive people. Only people who had been asked and had not declined hear about a change or cancellation.
 - **Outdated messages.** A retry can come hours later. `app.live_changes` returns the part of a message that is still true, or NULL. The worker calls it just before each send, and "Needs attention" uses it too. Example: the time changes while the SMS provider is down, then the event is cancelled. When the provider is back, only the cancellation goes out. If the event was restored and confirmed again meanwhile, "cancelled" is dropped instead.
 
@@ -227,7 +227,7 @@ Windows include their start but not their end. Gear back at 18:00 can go out aga
 | An event that was called off is never restored, starts no later and gets no shift that is not over; its gear times can still change, and cancelling frees the gear | `events_called_off`: a check, and triggers on `events` and `event_shifts` |
 | One person once per shift | Primary key |
 | Nobody is asked while the event is tentative; everyone not declined is asked when it is confirmed, except for shifts already over | Triggers `ask` maintain `asked_at` |
-| Changing a shift's times sets that shift's yes answers back to pending, unless it was running and still is | Trigger `ask` on `event_shifts` |
+| Changing a shift's times sets that shift's yes answers back to pending, unless it has started before and after. If a shift that was over is not over any more, those never asked are asked, and anyone deactivated since is declined | Trigger `ask` on `event_shifts` |
 | Restoring sets every yes back to pending and nobody counts as asked, except for shifts already over | Trigger `ask` on `events` |
 | No yes while the event is tentative | `shift_assignments_asked_before_yes` |
 | A yes cannot move to another shift or person | The app role may not update those columns |
@@ -239,7 +239,7 @@ Windows include their start but not their end. Gear back at 18:00 can go out aga
 | At least one active owner with a login; one login once per company | Trigger `company_keeps_an_owner`, unique constraint |
 | Time zone is `UTC` or a real `Area/City` name | Check on `events` and `companies`. Offsets like `UTC+3` are refused: PostgreSQL would read that one as 3 hours behind UTC |
 | Two people editing one event | App: `UPDATE … WHERE id = $1 AND version = $2`; 0 rows means "reload". Shifts and own gear times: compare with the old times in the same way (query 5.5) |
-| **App only, on purpose** | Role permissions; crew overlap warning; hiding tentative events from employees; read-only after closing or while cancelled; no assigning deactivated people; gear back not earlier than now; time limits for cancelling and restoring; declining a deactivated person's shifts; which shifts and own times move along with an event; local times skipped or repeated when clocks change; calling `app.start_change` and `app.tell_crew`. Each needs its own test |
+| **App only, on purpose** | Role permissions; crew overlap warning; hiding tentative events from employees; read-only after closing or while cancelled; no assigning deactivated people; gear back not earlier than now; time limits for cancelling and restoring; declining the shifts ahead of a person who is deactivated; which shifts and own times move along with an event; local times skipped or repeated when clocks change; calling `app.start_change` and `app.tell_crew`. Each needs its own test |
 
 **What the app must do**
 

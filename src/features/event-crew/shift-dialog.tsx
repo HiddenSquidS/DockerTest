@@ -90,7 +90,7 @@ function ShiftForm({ event, shift, first = false, onClose, onDelete }: { event: 
 
   const times = readTimes(start, end, zone)
   const outside = times && (times.startsAt < event.gearOutAt || times.endsAt > event.gearBackAt)
-  const heard = opened && times && times.endsAt > times.startsAt ? afterTimeChange(opened.crew, event.status === 'confirmed', opened, times) : null
+  const heard = opened && times && times.endsAt > times.startsAt ? afterTimeChange(opened.crew.filter((p) => p.active), event.status === 'confirmed', opened, times) : null
   const fields = failure?.fields ?? {}
   return (
     <form

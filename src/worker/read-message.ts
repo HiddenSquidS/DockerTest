@@ -88,5 +88,5 @@ const readChange = (change: NotificationChange, shift: ShiftNow | undefined): Ch
   duty: shift?.duty ?? null,
   was: change.old_starts_at && change.old_ends_at ? { startsAt: parseTimestamp(change.old_starts_at), endsAt: parseTimestamp(change.old_ends_at) } : undefined,
   now: shift && { startsAt: shift.starts_at, endsAt: shift.ends_at },
-  needsAnswer: shift?.response === 'pending' && ['times_changed', 'assigned', 'asked_again'].includes(change.change),
+  needsAnswer: shift?.response === 'pending' && shift.ends_at > new Date() && ['times_changed', 'assigned', 'asked_again'].includes(change.change),
 })

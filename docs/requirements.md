@@ -214,7 +214,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Employee declined in the app (not when a manager records it) | The manager who assigned them, or all owners if that person is no longer an active owner or manager | No |
 
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
-- **Nothing is sent about a shift that is already over**, before and after the change. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
+- **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
 - **One save sends at most one message per person.** It lists everything that changed for them. If several rows of the table apply, the first one decides the title and whether SMS is used, so an urgent change is never hidden behind a small one.
 - The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others.
 - Changes to the event's own times without a shift change, to the gear list or to notes, and acceptances, send nothing. They are visible in the app.
@@ -310,7 +310,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **BR-12 Deactivating a person.**
 - The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms.
-- Those shifts become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Shifts that have ended are unchanged.
+- Those shifts become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Shifts that have ended are unchanged; if one is later moved ahead or made longer, it becomes declined then.
 - Their sign-in, push messages and any unused invitation link stop working at once, and all sessions end. The record and history are kept. Reactivating does not bring old answers back.
 - A company always keeps at least one active owner with a login. Deactivating or demoting the last one is refused.
 
@@ -319,7 +319,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Declined stays declined; the manager can ask again. Pending stays pending.
 - If the shift is already running and stays running (for example it ends later than planned), people are told but answers are kept.
 - Correcting a shift that is over, before and after the change, keeps answers and tells nobody.
-- Someone who was never asked, because the shift was over when the event was confirmed, is asked for the first time if it is moved into the future.
+- Someone who was never asked, because the shift was over when the event was confirmed, is asked for the first time if it is moved into the future or made longer, so that it is not over any more. Those who had answered keep their answer if it only became longer. On an event that was restored and is still tentative, an old yes to such a shift stops counting, as in BR-8.
 - Moving the whole event changes all its shifts that have not started, so everyone who had accepted one is asked again, with one message each.
 - Changing only the event's or gear's times, or the location, keeps all answers.
 

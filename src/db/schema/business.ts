@@ -195,6 +195,8 @@ export type NotificationChange = {
   name?: string
   old_starts_at?: string
   old_ends_at?: string
+  /** The event's time zone before the save, only if it changed. Old times are to be shown in it. */
+  old_time_zone?: string
 }
 
 export const notifications = pgTable('notifications', {

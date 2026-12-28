@@ -14,6 +14,7 @@ import { saveEvent } from '@/db/save-event'
 import { employees, events, eventShifts, notificationDeliveries, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, type Tx } from '@/db/with-company'
 import { deliverOne, type Senders } from '@/worker/deliver'
+import { readMessage } from '@/worker/read-message'
 import { fakeHttps, fakeSmtp, toFake, type Received } from './fake-providers'
 import { hoursFromNow, makeCompany } from './world'
 
@@ -312,6 +313,19 @@ describe('only what is still true is sent (FR-NOT-2)', () => {
       { kind: 'cancelled', email: 'sent:1', push: 'skipped:no_device:0', sms: 'sent:1' },
     ])
     expect(smsTexts()).toEqual([expect.stringMatching(/^Cancelled: Summer Stage\./)])
+  })
+
+  test('a shift moved to a time already over: its people hear it, and are not asked to answer', async () => {
+    const w = await world()
+    const person = await w.person()
+    const { event, shift } = await w.confirmed([person])
+    await w.deliverAll()
+    mail.received.length = 0
+    await w.moveShift(event.id, shift.id, hoursFromNow(-6), hoursFromNow(-2))
+    await w.deliverAll()
+    expect(await w.states(person.id)).toMatchObject([{ kind: 'assigned' }, { kind: 'times_changed', email: 'sent:1', sms: 'sent:1' }])
+    const message = await w.run(async (tx) => readMessage(tx, await w.messageOf(person.id)))
+    expect(message.changes).toMatchObject([{ kind: 'times_changed', needsAnswer: false }])
   })
 
   test('a cancellation still goes out when the event was only restored, not when it was confirmed again', async () => {
