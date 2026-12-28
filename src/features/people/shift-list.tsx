@@ -16,8 +16,8 @@ export function ShiftList({ shifts }: { shifts: PersonShift[] }) {
         <li key={s.id} className="relative flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 py-3 hover:bg-floor">
           <div className="min-w-0 flex-1 basis-60">
             <p className="num font-medium">{formatRange(s.starts_at, s.ends_at, s.time_zone)}</p>
-            <Link href={`/events/${s.event_id}`} className="font-medium break-words text-blue hover:underline after:absolute after:inset-0">{s.event_name}</Link>
-            <p className="break-words text-soft">{s.duty ? t('duty', { shift: s.name, duty: s.duty }) : s.name}</p>
+            <Link href={`/events/${s.event_id}`} className="font-medium wrap-anywhere text-blue hover:underline after:absolute after:inset-0">{s.event_name}</Link>
+            <p className="wrap-anywhere text-soft">{s.duty ? t('duty', { shift: s.name, duty: s.duty }) : s.name}</p>
             <ZoneNote timeZone={s.time_zone} at={s.starts_at} />
           </div>
           <div className="flex flex-wrap gap-1.5">

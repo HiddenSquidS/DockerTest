@@ -11,7 +11,7 @@ export function OverlapList({ overlaps, className }: { overlaps: Overlap[]; clas
   return (
     <ul className={cn('divide-y divide-line', className)}>
       {overlaps.map((o) => (
-        <li key={o.key} className="py-3 break-words">
+        <li key={o.key} className="py-3 wrap-anywhere">
           <p className="font-medium">{o.employeeName}</p>
           <ul className="mt-1 list-disc pl-5">
             <li>{t('overlap.shift', { shift: o.shift.name, range: formatRange(o.shift.startsAt, o.shift.endsAt, o.shift.timeZone) })}</li>

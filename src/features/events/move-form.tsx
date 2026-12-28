@@ -162,7 +162,7 @@ function Row({ name, was, wasText, now, note, zoneChanged, problem, extra, child
     <li className="py-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_5.5rem]">
         <div>
-          <p className="font-medium break-words">{name}</p>
+          <p className="font-medium wrap-anywhere">{name}</p>
           {note && <p className="text-soft">{note}</p>}
         </div>
         <div className="tabular-nums max-sm:order-last max-sm:col-span-2">

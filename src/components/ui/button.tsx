@@ -14,7 +14,7 @@ type Look = { variant?: keyof typeof variants; size?: 'normal' | 'small' }
 const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
   cn(
     'inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium whitespace-nowrap transition-all',
-    'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-4 [&_svg]:shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:text-base',
+    'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-4 [&_svg]:shrink-0 pointer-coarse:min-h-11 pointer-coarse:text-base',
     size === 'small' ? 'min-h-8 px-3' : 'min-h-10 px-4',
     variants[variant],
     className,

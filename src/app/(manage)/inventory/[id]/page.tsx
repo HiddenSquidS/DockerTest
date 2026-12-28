@@ -31,7 +31,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     <>
       <PageHeader title={item.name} back={{ href: '/inventory', label: t('title') }} actions={<ItemActions item={item} categories={categories} />}>
         <p>{facts.join(', ')}</p>
-        {item.notes && <p className="mt-2 max-w-prose break-words whitespace-pre-line text-ink">{item.notes}</p>}
+        {item.notes && <p className="mt-2 max-w-prose wrap-anywhere whitespace-pre-line text-ink">{item.notes}</p>}
       </PageHeader>
       {item.archivedAt && (
         <Notice title={t('item.archivedNotice')} action={<RestoreButton id={item.id} />} className="mb-6">

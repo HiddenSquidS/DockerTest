@@ -144,7 +144,7 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
   return (
     <li className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 py-3 last:pb-0 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto]">
       <div className="max-sm:self-center"><Tag look={looks[cause.kind]}>{t(`tag.${cause.kind}`)}</Tag></div>
-      <div className="min-w-0 break-words max-sm:col-span-2">{text}</div>
+      <div className="min-w-0 wrap-anywhere max-sm:col-span-2">{text}</div>
       <div className={cn('flex flex-wrap items-start gap-2 sm:-my-1 sm:justify-end', cause.kind === 'overlap' ? 'max-sm:col-span-2' : 'max-sm:col-start-2 max-sm:row-start-1')}>{action}</div>
     </li>
   )

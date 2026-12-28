@@ -48,7 +48,7 @@ export function ClashList({ clashes, event, className }: { clashes: ClashGroup[]
   return (
     <ul className={cn('divide-y divide-line', className)}>
       {clashes.map((clash) => (
-        <li key={clash.key} className="py-2.5 break-words sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+        <li key={clash.key} className="py-2.5 wrap-anywhere sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
           <p className="font-medium">{clash.itemName}</p>
           <div className="min-w-0"><ClashText clash={clash} event={event} inRow /></div>
         </li>

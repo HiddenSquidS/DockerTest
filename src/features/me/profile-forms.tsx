@@ -45,8 +45,8 @@ export function DetailsForm({ profile, isOwner, smsOn }: { profile: Profile; isO
       </form>
       <div className="mt-5 border-t border-line pt-4">
         <p className="font-medium">{t('email')}</p>
-        <p className="break-words">{profile.email ?? profile.signInEmail}</p>
-        {profile.email !== null && profile.email.toLowerCase() !== profile.signInEmail.toLowerCase() && <p className="break-words text-soft">{t('signInEmail', { email: profile.signInEmail })}</p>}
+        <p className="wrap-anywhere">{profile.email ?? profile.signInEmail}</p>
+        {profile.email !== null && profile.email.toLowerCase() !== profile.signInEmail.toLowerCase() && <p className="wrap-anywhere text-soft">{t('signInEmail', { email: profile.signInEmail })}</p>}
         {isOwner ? <p className="mt-1 text-soft">{t('emailOwner')}</p> : <><p className="mt-1 text-soft">{t('emailOther', { company: profile.company.name })}</p><CallLink company={profile.company} /></>}
       </div>
     </Panel>

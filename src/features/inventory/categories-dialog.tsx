@@ -32,7 +32,7 @@ function CategoryRow({ category }: { category: Category }) {
   if (mode === 'delete')
     return (
       <div className="grid gap-2 py-3" role="group" aria-label={t('deleteLabel', { name: category.name })}>
-        <p className="font-medium break-words">{category.name}</p>
+        <p className="font-medium wrap-anywhere">{category.name}</p>
         <p>{t('deleteText', { count: category.items })}</p>
         {remove.message && <Notice tone="error">{remove.message}</Notice>}
         <div className="flex gap-2">
@@ -44,7 +44,7 @@ function CategoryRow({ category }: { category: Category }) {
   return (
     <div className="flex items-center gap-1 py-1.5">
       <div className="min-w-0 flex-1">
-        <p className="font-medium break-words">{category.name}</p>
+        <p className="font-medium wrap-anywhere">{category.name}</p>
         <p className="text-sm text-soft">{t('items', { count: category.items })}</p>
       </div>
       <button type="button" className="grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink" aria-label={t('renameOne', { name: category.name })} onClick={() => { setName(category.name); setMode('rename') }}>

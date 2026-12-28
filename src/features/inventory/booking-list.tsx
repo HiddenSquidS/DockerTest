@@ -28,7 +28,7 @@ export function BookingList({ lines, now, className }: { lines: BookingLine[]; n
             {b.labels.length === 0 && t('pieces', { count: b.quantity })}
             {b.labels.length > 1 && `${t('units', { count: b.labels.length })}: `}
             {b.labels.slice(0, SHOWN).map((label, i) => (
-              <Fragment key={label}><span className="inline-block max-w-full break-words">{label}{i < b.labels.length - 1 && ','}</span> </Fragment>
+              <Fragment key={label}><span className="inline-block max-w-full wrap-anywhere">{label}{i < b.labels.length - 1 && ','}</span> </Fragment>
             ))}
             {b.labels.length > SHOWN && t('moreLabels', { count: b.labels.length - SHOWN })}
           </p>

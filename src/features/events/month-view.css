@@ -36,6 +36,7 @@
 @media (width < 40rem) {
   .month-view a.confirmed { background: var(--color-blue); }
   .month-view a.still-out { background: var(--color-wait); }
+  .month-view a.off { border: 1px solid var(--color-field); }
 }
 .month-view a:has([data-event]) {
   border-radius: var(--radius-input);

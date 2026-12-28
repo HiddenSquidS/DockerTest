@@ -54,8 +54,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <SectionHeader title={t('person.details')} className="mb-1" />
             <div className="grid justify-items-start">
               {person.phone ? <a href={`tel:${person.phone}`} className={contact}><Phone aria-hidden className="size-4.5 shrink-0" />{formatPhone(person.phone)}</a> : <p className="py-2 text-soft">{t('person.noPhone')}</p>}
-              {person.email ? <a href={`mailto:${person.email}`} className={contact}><Mail aria-hidden className="size-4.5 shrink-0" /><span className="min-w-0 break-words">{person.email}</span></a> : <p className="py-2 text-soft">{t('person.noEmail')}</p>}
-              {person.notes && <p className="mt-2 w-full border-t border-line pt-3 break-words whitespace-pre-line">{person.notes}</p>}
+              {person.email ? <a href={`mailto:${person.email}`} className={contact}><Mail aria-hidden className="size-4.5 shrink-0" /><span className="min-w-0 wrap-anywhere">{person.email}</span></a> : <p className="py-2 text-soft">{t('person.noEmail')}</p>}
+              {person.notes && <p className="mt-2 w-full border-t border-line pt-3 wrap-anywhere whitespace-pre-line">{person.notes}</p>}
             </div>
           </Panel>
           <Panel>

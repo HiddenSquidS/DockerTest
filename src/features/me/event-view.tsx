@@ -36,7 +36,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
                 <li key={s.id} className={cn('grid gap-3 border-l-4 py-4 pr-4 pl-3 sm:pr-6 sm:pl-4 not-first:border-t not-first:border-t-line', tape(s.mine, event.cancelled))}>
                   <div>
                     <p className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-lg font-medium break-words">{s.name}</span>
+                      <span className="min-w-0 text-lg font-medium">{s.name}</span>
                       <AnswerTag mine={s.mine} cancelled={event.cancelled} />
                     </p>
                     <p className="num text-lg font-semibold">{range(s.startsAt, s.endsAt)}</p>
@@ -52,8 +52,8 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
 
         <Panel>
           <h2 className="mb-3">{t('event.whereWhen')}</h2>
-          <p className="font-medium break-words">{event.place}</p>
-          {event.address && <p className="break-words text-soft">{event.address}</p>}
+          <p className="font-medium wrap-anywhere">{event.place}</p>
+          {event.address && <p className="wrap-anywhere text-soft">{event.address}</p>}
           <MapLink address={[event.place, event.address].filter(Boolean).join(', ')}>{t('event.map')}</MapLink>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 [&_dd]:tabular-nums [&_dd]:font-medium [&_dt]:text-soft">
             <dt>{t('event.eventTime')}</dt><dd>{range(event.startsAt, event.endsAt)}</dd>
@@ -63,7 +63,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           {event.notes && (
             <>
               <h3 className="mt-5">{t('event.notes')}</h3>
-              <p className="break-words whitespace-pre-line">{event.notes}</p>
+              <p className="wrap-anywhere whitespace-pre-line">{event.notes}</p>
             </>
           )}
           <p className="mt-3 border-t border-line pt-2"><CallLink company={company} /></p>
@@ -74,14 +74,14 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           <ul className="divide-y divide-line">
             {event.shifts.map((s) => (
               <li key={s.id} className="py-3 last:pb-0">
-                <p className="font-medium break-words">{s.name}</p>
+                <p className="font-medium wrap-anywhere">{s.name}</p>
                 <p className="num text-soft">{range(s.startsAt, s.endsAt)}</p>
                 {s.crew.length ? (
                   <ul className="mt-1">
                     {s.crew.map((p, i) => (
                       <li key={i} className="flex justify-between gap-4">
-                        <span className={cn('min-w-0 break-words', p.me && 'font-medium')}>{p.me ? t('event.you', { name: p.name }) : p.name}</span>
-                        {p.duty && <span className="min-w-0 text-right break-words text-soft">{p.duty}</span>}
+                        <span className={cn('min-w-0 wrap-anywhere', p.me && 'font-medium')}>{p.me ? t('event.you', { name: p.name }) : p.name}</span>
+                        {p.duty && <span className="min-w-0 text-right wrap-anywhere text-soft">{p.duty}</span>}
                       </li>
                     ))}
                   </ul>
@@ -98,7 +98,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
               {event.gear.map((g, i) => (
                 <li key={i} className="grid grid-cols-[3rem_1fr] gap-x-2 py-2.5 last:pb-0">
                   <span className="num font-semibold">{t('event.quantity', { count: g.quantity })}</span>
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 wrap-anywhere">
                     {g.item}
                     {g.labels.length > 0 && <span className="num block text-sm text-soft">{g.labels.join(', ')}</span>}
                     {g.ownTimes && <span className="num mt-1 inline-block rounded-full bg-blue-pale px-2 py-0.5 text-sm">{t('event.ownTimes', { out: at(g.gearOutAt), back: at(g.gearBackAt) })}</span>}

@@ -12,7 +12,7 @@ const tile = { tentative: 'border-dashed border-field bg-paper', confirmed: 'bor
 const monthOf = (e: Row) => toLocal(e.starts_at, e.time_zone).slice(0, 7)
 const monthName = (month: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00Z`))
 
-/** Events by month: the day as a tile that is solid for a promise and hatched for a plan, then what, where, and the crew. */
+/** Events by month: the day as a tile that is filled for a promise and with a dashed edge for a plan, then what, where, and the crew. */
 export function EventList({ events, headings = true }: { events: Row[]; headings?: boolean }) {
   const months = [...new Set(events.map(monthOf))]
   return (
@@ -53,7 +53,7 @@ function EventRow({ event: e }: { event: Row }) {
             {e.status !== 'confirmed' && <Tag look={e.status}>{e.closed && e.status === 'tentative' ? t('neverConfirmed') : status(e.status)}</Tag>}
           </p>
           <p className="tabular-nums"><span className="sr-only">{oneDay ? `${range.split(' ').slice(0, -1).join(' ')} ` : ''}</span>{oneDay ? range.split(' ').at(-1) : range}</p>
-          <p className="leading-snug break-words text-soft">{e.place}</p>
+          <p className="leading-snug wrap-anywhere text-soft">{e.place}</p>
         </div>
         {e.accepted !== undefined && <Crew event={e} />}
       </div>

@@ -28,9 +28,9 @@ function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpe
   ]
   return (
     <li className={`${columns} border-t border-line py-1.5`}>
-      <div className="col-start-1 tabular-nums font-medium break-words">{unit.assetLabel}</div>
+      <div className="col-start-1 tabular-nums font-medium wrap-anywhere">{unit.assetLabel}</div>
       <div className="col-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:contents">
-        <span className="min-w-0 break-words text-soft">{unit.serialNumber ?? <span className="max-sm:hidden">–</span>}</span>
+        <span className="min-w-0 wrap-anywhere text-soft">{unit.serialNumber ?? <span className="max-sm:hidden">–</span>}</span>
         <span className="max-sm:text-soft"><span className="sr-only">{t('units.condition')}: </span>{t(`condition.${unit.condition}`)}</span>
         <span>
           {unit.status === 'in_service' ? <span className="text-soft">{t('status.in_service')}</span> : <Tag look={unit.status === 'out_of_service' ? 'stop' : 'plain'}>{t(`status.${unit.status}`)}</Tag>}
@@ -40,7 +40,7 @@ function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpe
       {(away || unit.notes) && (
         <div className="col-span-full pb-1 sm:col-start-2">
           {away && <p className="text-soft">{t('units.away', { event: away.eventName, time: formatDateTime(away.gearBackAt, away.timeZone) })}</p>}
-          {unit.notes && <p className="break-words whitespace-pre-line text-soft">{unit.notes}</p>}
+          {unit.notes && <p className="wrap-anywhere whitespace-pre-line text-soft">{unit.notes}</p>}
         </div>
       )}
     </li>

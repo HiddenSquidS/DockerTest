@@ -27,13 +27,13 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     return (
       <>
         <h1>{t('inviteInUseTitle')}</h1>
-        <p className="mt-3 mb-6 break-words">{t('inviteInUseText', { email, company })}</p>
+        <p className="mt-3 mb-6 wrap-anywhere">{t('inviteInUseText', { email, company })}</p>
         <ButtonLink href="/sign-in">{t('toSignIn')}</ButtonLink>
       </>
     )
   return (
     <>
-      <h1 className="break-words">{t('inviteTitle', { name })}</h1>
+      <h1 className="wrap-anywhere">{t('inviteTitle', { name })}</h1>
       <p className="mt-2 mb-6 text-soft">{t('inviteText', { company })}</p>
       {(await currentMember()) && <Notice tone="warn" className="mb-5">{t('inviteSignedIn', { name })}</Notice>}
       <AcceptForm token={token} email={email} />

@@ -168,7 +168,7 @@ function OutList({ out }: { out: CancelPreview['out'] }) {
   })
   return (
     <ul className="gap-x-6 sm:columns-2">
-      {items.slice(0, SHOWN).map((item) => <li key={item} className="break-inside-avoid break-words">{item}</li>)}
+      {items.slice(0, SHOWN).map((item) => <li key={item} className="break-inside-avoid wrap-anywhere">{item}</li>)}
       {items.length > SHOWN && <li>{t('moreOut', { count: items.length - SHOWN })}</li>}
     </ul>
   )

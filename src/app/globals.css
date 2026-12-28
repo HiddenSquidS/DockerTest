@@ -58,6 +58,7 @@
   h3 { font-size: 1rem; }
   @media (width >= 64rem) { h1 { font-size: 1.75rem; } }
   strong, b { font-weight: 600; }
+  p, li, h1, h2, h3 { overflow-wrap: anywhere; } /* names and addresses can be one long word */
   :is(h1, h2, h3):focus { outline: none; } /* focused only by the app, see KeepFocus */
   :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: var(--radius-input); }
   button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }

@@ -18,7 +18,7 @@ const STEPS = [0.25, 0.5, 1, 3, 6, 12, 24]
 const stepFor = (ms: number, most: number) => STEPS.find((s) => ms / HOUR / s <= most) ?? 24
 // Share of the width a day label needs: "Fri 11 Jun" beside a column of names, "Fri 11" on a 360 px phone.
 // The last one may reach a little over the edge.
-const NEEDS = { wide: 10, narrow: 16 }
+const NEEDS = { wide: 14, narrow: 16 }
 
 /**
  * The shared time axis of an event's picture. Widths are real time, days and hours are those of the local clock, so the

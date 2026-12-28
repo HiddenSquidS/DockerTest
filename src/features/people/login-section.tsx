@@ -33,7 +33,7 @@ export function LoginSection({ person, canManage }: { person: Person; canManage:
   const again = login === 'invited' || login === 'expired'
   return (
     <div className="grid gap-4">
-      <p className="break-words">{text}</p>
+      <p className="wrap-anywhere">{text}</p>
       {made && login === 'invited' && (
         <Notice tone={made.sent ? 'success' : made.by === 'email' ? 'warn' : 'info'} title={made.sent ? t('sent', { email: email! }) : t(made.by === 'email' ? 'notSent' : 'linkReady')}>
           {!made.sent && (

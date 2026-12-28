@@ -61,7 +61,7 @@ export function EventSearch() {
       {shown.view === 'month' && shown.month && <input type="hidden" name="month" value={shown.month} />}
       {shown.cancelled && <input type="hidden" name="cancelled" value="1" />}
       <Input type="search" name="q" maxLength={100} value={typed ?? shown.search} onChange={(e) => setTyped(e.target.value)} aria-label={t('label')} placeholder={t('label')} className="sm:w-72" />
-      <Button type="submit" variant="secondary" className="px-3" aria-label={t('submit')}><Search aria-hidden /></Button>
+      <Button type="submit" variant="secondary" className="px-3 pointer-coarse:min-w-11" aria-label={t('submit')}><Search aria-hidden /></Button>
     </form>
   )
 }
@@ -85,8 +85,8 @@ export function Months({ thisMonth }: { thisMonth: string }) {
   return (
     <>
       {month !== thisMonth && <ButtonLink variant="secondary" size="small" {...choice({ month: undefined })}>{t('today')}</ButtonLink>}
-      <ButtonLink variant="secondary" size="small" className="px-2.5" {...choice({ month: shiftMonth(month, -1) })} aria-label={t('previous')}><ChevronLeft aria-hidden /></ButtonLink>
-      <ButtonLink variant="secondary" size="small" className="px-2.5" {...choice({ month: shiftMonth(month, 1) })} aria-label={t('next')}><ChevronRight aria-hidden /></ButtonLink>
+      <ButtonLink variant="secondary" size="small" className="px-2.5 pointer-coarse:min-w-11" {...choice({ month: shiftMonth(month, -1) })} aria-label={t('previous')}><ChevronLeft aria-hidden /></ButtonLink>
+      <ButtonLink variant="secondary" size="small" className="px-2.5 pointer-coarse:min-w-11" {...choice({ month: shiftMonth(month, 1) })} aria-label={t('next')}><ChevronRight aria-hidden /></ButtonLink>
     </>
   )
 }

@@ -20,16 +20,16 @@ export function ItemList({ items }: { items: ListedItem[] }) {
       {items.map((item) => (
         <li key={item.id} className="relative flex flex-wrap justify-between gap-x-6 px-4 py-3 hover:bg-floor sm:grid sm:grid-cols-[1fr_11rem_13rem] sm:items-center sm:px-6">
           <div className="w-full min-w-0">
-            <Link href={`/inventory/${item.id}`} className="font-medium break-words after:absolute after:inset-0">{item.name}</Link>
-            {(item.brand || item.model) && <p className="break-words text-soft">{[item.brand, item.model].filter(Boolean).join(' ')}</p>}
+            <Link href={`/inventory/${item.id}`} className="font-medium wrap-anywhere after:absolute after:inset-0">{item.name}</Link>
+            {(item.brand || item.model) && <p className="wrap-anywhere text-soft">{[item.brand, item.model].filter(Boolean).join(' ')}</p>}
             {item.found.length > 0 && (
-              <p className="mt-0.5 break-words">
+              <p className="mt-0.5 wrap-anywhere">
                 {item.found.slice(0, FOUND).map((u) => [u.assetLabel, u.serialNumber, u.status !== 'in_service' && t(`status.${u.status}`)].filter(Boolean).join(', ')).join('; ')}
                 {item.found.length > FOUND && ` ${t('list.foundMore', { count: item.found.length - FOUND })}`}
               </p>
             )}
           </div>
-          <p className="min-w-0 break-words text-soft">{[t(`group.${item.itemGroup}`), item.category].filter(Boolean).join(', ')}</p>
+          <p className="min-w-0 wrap-anywhere text-soft">{[t(`group.${item.itemGroup}`), item.category].filter(Boolean).join(', ')}</p>
           <p className="num font-medium sm:text-right"><Stock item={item} /></p>
         </li>
       ))}

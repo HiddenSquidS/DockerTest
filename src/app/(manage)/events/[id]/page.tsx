@@ -83,7 +83,7 @@ export default async function EventPage({ params }: Props) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <h2>{t('page.notes')} <span className="text-sm font-normal text-soft">{t('page.notesHint')}</span></h2>
-                {event.notes && <p className="mt-1 max-w-prose break-words whitespace-pre-line">{event.notes}</p>}
+                {event.notes && <p className="mt-1 max-w-prose wrap-anywhere whitespace-pre-line">{event.notes}</p>}
               </div>
               {event.status !== 'cancelled' && <EditNotes event={ref} notes={event.notes} />}
             </div>

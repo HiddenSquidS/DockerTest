@@ -43,7 +43,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
   const row = (key: string, name: ReactNode, span: Span, bar: ReactNode, note?: string) => (
     <li key={key} className="border-t border-line py-2.5 lg:grid lg:grid-cols-[17rem_1fr] lg:py-0">
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 lg:mb-0 lg:block lg:py-2 lg:pr-4">
-        <p className="min-w-0 leading-snug font-medium break-words">{name}</p>
+        <p className="min-w-0 leading-snug font-medium wrap-anywhere">{name}</p>
         <p className="text-sm text-soft tabular-nums">{formatRange(span.from, span.to, timeZone)}</p>
         {note && <p className="w-full text-sm leading-snug text-soft">{note}</p>}
       </div>
@@ -61,7 +61,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
         {axis.days.map((d) => (
           <span key={d.at.getTime()} style={{ left: `${d.x}%` }} className={cn('absolute top-0 font-medium whitespace-nowrap', d.x > 0 && 'pl-1.5', !d.narrow && !d.wide && 'hidden', d.narrow !== d.wide && (d.wide ? 'hidden lg:inline' : 'lg:hidden'))}>
             {formatDay(d.at, timeZone).split(' ').slice(0, 2).join(' ')}
-            <span className="hidden lg:inline"> {formatDay(d.at, timeZone).split(' ')[2]}</span>
+            <span className="hidden xl:inline"> {formatDay(d.at, timeZone).split(' ')[2]}</span>
           </span>
         ))}
         {axis.hours.filter((h) => h.named).map((h, i, { length }) => (

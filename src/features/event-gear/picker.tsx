@@ -114,12 +114,12 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
                 }}
               />
             </div>
-            <Select aria-label={t('group')} className="short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('group')} className="max-sm:pr-7 max-sm:pl-2 short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allGroups')}</option>
               <option value="musical">{t('musical')}</option>
               <option value="miscellaneous">{t('miscellaneous')}</option>
             </Select>
-            <Select aria-label={t('category')} className="short:hidden" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
+            <Select aria-label={t('category')} className="max-sm:pr-7 max-sm:pl-2 short:hidden" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allCategories')}</option>
               {categories.map((name) => <option key={name}>{name}</option>)}
             </Select>
@@ -202,7 +202,7 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
     <li className="py-3">
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[1fr_auto_auto]">
         <div className="col-span-2 min-w-0 sm:col-span-1">
-          <p className="font-medium break-words">{item.name}</p>
+          <p className="font-medium wrap-anywhere">{item.name}</p>
           <p className="text-sm leading-5 text-soft">
             {about}
             {onEvent > 0 && <>{about && ', '}<span className="font-medium text-ink">{t('onEvent', { count: onEvent })}</span></>}

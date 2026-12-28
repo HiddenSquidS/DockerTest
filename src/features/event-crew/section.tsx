@@ -41,7 +41,7 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
         {shifts.map((shift) => (
           <li key={shift.id} id={`shift-${shift.id}`} className="grid scroll-mt-4 gap-x-8 gap-y-3 border-t border-line py-5 last:pb-0 lg:grid-cols-[17rem_1fr]">
             <div>
-              <h3 className="break-words">{shift.name}{shift.over && <> <Tag className="align-middle">{t('shift.over')}</Tag></>}</h3>
+              <h3 className="wrap-anywhere">{shift.name}{shift.over && <> <Tag className="align-middle">{t('shift.over')}</Tag></>}</h3>
               <p className="num">{formatRange(shift.startsAt, shift.endsAt, event.timeZone)}</p>
               {(shift.startsAt < event.gearOutAt || shift.endsAt > event.gearBackAt) && (
                 <p className="text-sm text-soft">{t('shift.outside', { range: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</p>
@@ -76,8 +76,8 @@ function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEve
   return (
     <li className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 py-3 first:pt-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] lg:first:pt-1">
       <div className="min-w-0">
-        <p className="font-medium break-words">{person.name}</p>
-        {person.duty && <p className="text-sm break-words text-soft">{person.duty}</p>}
+        <p className="font-medium wrap-anywhere">{person.name}</p>
+        {person.duty && <p className="text-sm wrap-anywhere text-soft">{person.duty}</p>}
         {!person.active && <p className="text-sm text-soft">{t('person.inactive')}</p>}
       </div>
       <Answer person={person} timeZone={event.timeZone} />

@@ -22,7 +22,7 @@ export function InstallSteps({ address }: { address: string }) {
       ) : (
         <ol className="mt-3 list-decimal space-y-2 pl-6 marker:text-soft">
           {device === 'computer'
-            ? (['1', '2'] as const).map((n) => <li key={n} className="break-words">{t(`computer.${n}`, { address })}</li>)
+            ? (['1', '2'] as const).map((n) => <li key={n} className="wrap-anywhere">{t(`computer.${n}`, { address })}</li>)
             : (['1', '2', '3', '4'] as const).map((n) => <li key={n}>{t(`${device}.${n}`)}</li>)}
         </ol>
       )}

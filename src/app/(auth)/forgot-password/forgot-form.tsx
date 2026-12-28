@@ -29,7 +29,7 @@ export function ForgotForm() {
     return (
       <div role="status">
         <h1>{t('sentTitle')}</h1>
-        <p className="mt-3 break-words">{t('sentText', { email: sentTo })}</p>
+        <p className="mt-3 wrap-anywhere">{t('sentText', { email: sentTo })}</p>
         <p className="mt-3 text-soft">{t('sentHelp')}</p>
         <div className="mt-6 flex flex-wrap gap-2">
           <ButtonLink href="/sign-in">{t('toSignIn')}</ButtonLink>

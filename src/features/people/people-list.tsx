@@ -41,7 +41,7 @@ export function PeopleList({ people, me }: { people: PersonRow[]; me: string }) 
             {shown.map((p) => (
               <li key={p.id} className="relative grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 hover:bg-floor sm:px-6 lg:grid-cols-[minmax(0,2fr)_11rem_12rem_minmax(0,2fr)]">
                 <div className="min-w-0">
-                  <Link href={`/people/${p.id}`} className={cn('font-medium break-words after:absolute after:inset-0', p.inactive && 'text-soft')}>{p.name}</Link>
+                  <Link href={`/people/${p.id}`} className={cn('font-medium wrap-anywhere after:absolute after:inset-0', p.inactive && 'text-soft')}>{p.name}</Link>
                   <p className="text-sm text-soft">{common(`role.${p.role}`)}{p.id === me && ` (${t('you')})`}</p>
                 </div>
                 <div className="self-start pt-1 lg:self-center lg:pt-0">{p.inactive ? <Tag>{t('inactive')}</Tag> : <LoginTag login={p.login} />}</div>

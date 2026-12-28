@@ -38,7 +38,7 @@ export function GearRow({ group, clashes, event, editable }: { group: GearGroup;
           <div key={ids[0]} className={cn('col-span-full grid grid-cols-subgrid items-start', i > 0 && 'mt-3')}>
             <p className={cn('num text-right font-medium', over && 'text-soft')}>{lines.reduce((sum, line) => sum + line.quantity, 0).toLocaleString('en-GB')}</p>
             <div className="min-w-0">
-              {i === 0 && <h3 className="break-words"><Link href={`/inventory/${group.itemId}`} className="tap-text hover:underline">{group.itemName}</Link></h3>}
+              {i === 0 && <h3 className="wrap-anywhere"><Link href={`/inventory/${group.itemId}`} className="tap-text hover:underline">{group.itemName}</Link></h3>}
               {labels.length > 0 && <p className={cn('tabular-nums text-soft', i > 0 && 'pt-0.5')}>{labels.join(', ')}</p>}
               {over && !ownTimes && <p className="text-sm text-soft">{t('line.backSince', { time: formatDateTime(backAt, event.timeZone) })}</p>}
               {!under && own}
