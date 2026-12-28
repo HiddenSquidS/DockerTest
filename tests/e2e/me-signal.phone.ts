@@ -163,3 +163,28 @@ test('without its service worker, notifications say that they could not be turne
   await expect(page.getByText('Notifications could not be turned on')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeEnabled()
 })
+
+test('where storing fails, pages still open', async ({ page, context }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  await context.serviceWorkers()[0]!.evaluate(() => void (caches.has = () => Promise.reject(new Error('blocked'))))
+  await page.goto('/me')
+  await expect(accept(page)).toBeEnabled()
+})
+
+test('the health addresses say what is wrong, also in a browser that has the app', async ({ page, line }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  const broken = await serverWithoutDatabase()
+  line.fail(broken.port)
+  try {
+    for (const path of ['/health', '/health/messages']) {
+      await page.goto(path)
+      await expect(page.getByText('database not reachable')).toBeVisible()
+    }
+  } finally {
+    broken.stop()
+  }
+})

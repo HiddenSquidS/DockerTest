@@ -8,7 +8,8 @@ test('every route handler that uses the login cookie refuses pages of other addr
   expect(routes).toEqual(expect.arrayContaining([...withoutLogin, ...ownCheck]))
   for (const route of routes) {
     if ([...withoutLogin, ...ownCheck].includes(route)) continue
-    const handlers = readFileSync(`src/app/${route}/route.ts`, 'utf8').matchAll(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b.*$/gm)
-    for (const [line] of handlers) expect(`${route}: ${line}`).toMatch(/= (forOwnPages|handler)\(/)
+    // Every export, so that one written in another way is noticed too
+    const exported = readFileSync(`src/app/${route}/route.ts`, 'utf8').match(/^export .*$/gm)
+    for (const line of exported!) expect(`${route}: ${line}`).toMatch(/: export const [A-Z]+ = (forOwnPages|handler)\(/) // handler: in api/push, wraps too
   }
 })

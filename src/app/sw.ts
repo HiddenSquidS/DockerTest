@@ -14,7 +14,7 @@ class WholePage extends Strategy {
   async _handle(request: Request, handler: StrategyHandler) {
     const { pathname } = new URL(request.url)
     // The crew's pages; / leads them to /me.
-    const saved = /^\/(me(\/.*)?)?$/.test(pathname) && (await caches.has(COPY_CACHE))
+    const saved = /^\/(me(\/.*)?)?$/.test(pathname) && (await caches.has(COPY_CACHE).catch(() => false)) // storing can be blocked
     let page: Response | undefined
     let reader: ReadableStreamDefaultReader | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -67,7 +67,8 @@ const serwist = new Serwist({
         ],
       }),
     },
-    { matcher: ({ request }) => request.mode === 'navigate', handler: new WholePage() },
+    // Not /health and /health/messages: their 503 says what is wrong, and the operator reads it in a browser.
+    { matcher: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/health'), handler: new WholePage() },
     // The data of a page. If it does not come, Next.js loads the whole page, which ends above.
     { matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.has('rsc'), handler: new WholePage() },
   ],
