@@ -157,7 +157,7 @@
       "times_changed": "<b>{shift}</b> is now {range}. It was {old}.",
       "cancelled": "<b>{shift}</b>, {range}, is cancelled.",
       "removed": "They are no longer on <b>{shift}</b>, {range}.",
-      "location_changed": "<b>{shift}</b>, {range}, is now at {place}."
+      "location_changed": "The new place is <b>{place}</b>. It was {old}."
     },
     "told": "I told them",
     "toldNamed": "I told them: {name}",

@@ -37,7 +37,8 @@ const was = (s: { name: string; startsAt: Date; endsAt: Date }) => ({ name: s.na
 async function writtenMinutesAgo(notificationId: string, minutes: number) {
   const admin = new Client({ connectionString: process.env.TEST_ADMIN_URL })
   await admin.connect()
-  await admin.query(`update notifications set created_at = now() - make_interval(mins => $2) where id = $1`, [notificationId, minutes])
+  await admin.query(`with n as (update notifications set created_at = now() - make_interval(mins => $2) where id = $1 returning id, created_at)
+    update notification_deliveries d set told_until = n.created_at from n where d.notification_id = n.id and d.status = 'sent'`, [notificationId, minutes])
   await admin.end()
 }
 
@@ -194,7 +195,8 @@ describe('messages that reached nobody', () => {
     expect(await undelivered()).toEqual([
       { channel: 'email', state: 'failed', noAddress: false }, { channel: 'push', state: 'impossible', noAddress: true },
     ])
-    await w.a.run((tx) => tx.execute(sql`update notification_deliveries set status = 'sent', sent_at = now() where channel = 'email'`))
+    await w.a.run((tx) => tx.execute(sql`update notification_deliveries set status = 'pending' where channel = 'email'`))
+    await w.delivered(w.ana.id, 'sent', 'email')
     expect(await messages(w)).toEqual([])
     expect(await undelivered()).toMatchObject([{ channel: 'push' }]) // still beside the person
   })
@@ -307,6 +309,80 @@ describe('messages that reached nobody', () => {
     expect(await w.causes()).toMatchObject([{ kind: 'waiting', names: ['Ana', 'Filip'] }, { kind: 'waiting', names: ['Ana'] }])
   })
 
+  const failed = (w: Awaited<ReturnType<typeof world>>) => w.delivered(w.ana.id, 'failed')
+  const moveEventTo = (w: Awaited<ReturnType<typeof world>>, place: string) => w.a.run((tx) => saveEvent(tx, w.event.id, () => tx.update(events).set({ locationName: place }).where(eq(events.id, w.event.id))))
+
+  test('cancelled, restored and cancelled again: nothing to tell someone who never heard of the shift', async () => {
+    const w = await world()
+    await w.assign(w.shift, [w.ana])
+    for (const status of ['confirmed', 'cancelled', 'tentative', 'confirmed'] as const) await w.setStatus(w.event.id, status)
+    await failed(w)
+    expect(await messages(w)).toMatchObject([{ changes: [{ change: 'asked_again' }] }])
+    await w.setStatus(w.event.id, 'cancelled')
+    await failed(w)
+    expect(await w.causes()).toEqual([])
+  })
+
+  test('waits while a newer message about the same shift is being sent', async () => {
+    const w = await world()
+    await w.confirm(w.event.id)
+    await w.assign(w.shift, [w.ana])
+    await w.reached()
+    const once = await move(w, w.shift, 1)
+    await failed(w)
+    expect(await messages(w)).toHaveLength(1)
+    await move(w, once, 1)
+    expect(await messages(w)).toEqual([])
+    await writtenMinutesAgo((await w.messagesTo(w.ana.id)).at(-1)!.id, 11)
+    expect(await messages(w)).toHaveLength(1)
+  })
+
+  test('moved and moved back, both missed: only the answer is asked for again, and only from someone who had said yes', async () => {
+    const w = await world()
+    await w.confirm(w.event.id)
+    await w.assign(w.shift, [w.ana])
+    await w.reached()
+    const thereAndBack = async () => {
+      await move(w, await move(w, w.shift, 1), -1)
+      await failed(w)
+    }
+    await thereAndBack()
+    expect(await w.kinds()).toEqual(['waiting'])
+    await w.answer(w.shift.id, w.ana.id, 'accepted')
+    await thereAndBack()
+    expect(await w.causes()).toMatchObject([{ kind: 'message', changes: [{ change: 'asked_again', shift: { startsAt: w.shift.startsAt } }] }])
+  })
+
+  test('moved into the past, then deleted, both missed: they still expect the old times, so they are listed', async () => {
+    const w = await world()
+    const running = await w.a.event({ inHours: -30, hours: 90 })
+    const shift = await w.a.shift(running, { startsAt: hoursFromNow(5), endsAt: hoursFromNow(9) })
+    await w.confirm(running.id)
+    await w.assign(shift, [w.ana])
+    await w.reached()
+    await crew.changeShift(w.a.owner, { eventId: running.id, shiftId: shift.id, name: shift.name, start: typed(hoursFromNow(-9)), end: typed(hoursFromNow(-5)), was: was(shift), allowed: [] })
+    await failed(w)
+    await crew.deleteShift(w.a.owner, { eventId: running.id, shiftId: shift.id })
+    await failed(w)
+    expect((await w.messagesTo(w.ana.id)).map((m) => m.kind)).toEqual(['assigned', 'times_changed', 'cancelled'])
+    expect(await messages(w, running.id)).toMatchObject([{ changes: [{ change: 'cancelled', shift: { startsAt: shift.startsAt, endsAt: shift.endsAt } }] }])
+  })
+
+  test('a new place while the event was a plan, or after a no, is told with the next question', async () => {
+    const w = await world()
+    await w.confirm(w.event.id)
+    await w.assign(w.shift, [w.ana])
+    await w.reached()
+    await w.answer(w.shift.id, w.ana.id, 'declined')
+    await moveEventTo(w, 'New hall')
+    await crew.askAgain(w.a.owner, { ...w.place, allowed: [] })
+    await failed(w)
+    expect(await messages(w)).toMatchObject([{ changes: [{ change: 'asked_again' }], oldPlace: 'City Park' }])
+    await moveEventTo(w, 'City Park')
+    await failed(w)
+    expect(await messages(w)).toMatchObject([{ changes: [{ change: 'asked_again' }], oldPlace: null }]) // the place they know, after all
+  })
+
   test('two missed moves name the times the person knows, in the time zone they were told in', async () => {
     const w = await world()
     await w.confirm(w.event.id)
@@ -319,8 +395,8 @@ describe('messages that reached nobody', () => {
     await w.a.run((tx) => saveEvent(tx, w.event.id, () => tx.update(events).set({ locationName: 'New hall' }).where(eq(events.id, w.event.id))))
     await w.delivered(w.ana.id, 'failed')
     expect(await messages(w)).toMatchObject([{ changes: [
-      { change: 'times_changed', shift: { startsAt: twice.startsAt }, old: { startsAt: w.shift.startsAt, timeZone: null } }, { change: 'location_changed' },
-    ] }])
+      { change: 'times_changed', shift: { startsAt: twice.startsAt }, old: { startsAt: w.shift.startsAt, timeZone: null } },
+    ], oldPlace: 'City Park' }])
     await markTold(w.a.owner, { notificationIds: (await messages(w)).flatMap((c) => c.notificationIds) })
     await w.a.run((tx) => saveEvent(tx, w.event.id, async () => {
       await tx.update(events).set({ timeZone: 'Europe/London' }).where(eq(events.id, w.event.id))
@@ -356,7 +432,7 @@ describe('messages that reached nobody', () => {
     expect(await messages(w)).toEqual([])
     await w.a.run((tx) => saveEvent(tx, w.event.id, () => tx.update(events).set({ locationName: 'New hall' }).where(eq(events.id, w.event.id))))
     await w.delivered(w.ana.id, 'failed')
-    expect(await messages(w)).toMatchObject([{ changes: [{ change: 'location_changed' }] }])
+    expect(await messages(w)).toMatchObject([{ changes: [], oldPlace: 'City Park' }])
     await w.a.run((tx) => tx.update(employees).set({ deactivatedAt: new Date() }).where(eq(employees.id, w.ana.id)))
     expect(await messages(w)).toEqual([])
   })

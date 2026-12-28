@@ -26,9 +26,8 @@ export type Overlap = {
 
 type Place = { shiftId: string; employeeId: string }
 
-/** What toOverlap() needs, from shifts `s` and `o` of events `se` and `oe`, and person `p` */
-const overlapColumns = sql`p.id as employee_id, p.full_name,
-  s.id as s_id, s.name as s_name, s.starts_at as s_starts_at, s.ends_at as s_ends_at, se.id as s_event_id,
+/** What toOverlap() needs besides the person, from shifts `s` and `o` of events `se` and `oe` */
+const shiftColumns = sql`s.id as s_id, s.name as s_name, s.starts_at as s_starts_at, s.ends_at as s_ends_at, se.id as s_event_id,
   se.name as s_event_name, se.status as s_status, se.time_zone as s_time_zone,
   o.id as o_id, o.name as o_name, o.starts_at as o_starts_at, o.ends_at as o_ends_at, oe.id as o_event_id,
   oe.name as o_event_name, oe.status as o_status, oe.time_zone as o_time_zone`
@@ -64,23 +63,31 @@ function toOverlap(row: OverlapRow): Overlap {
   }
 }
 
-/** Overlaps of assignments `a`, seen from their side: `where` picks them. Also tells who allowed each one (query 5.6). */
-export async function findOverlaps(tx: Tx, where: SQL): Promise<Overlap[]> {
+/**
+ * Overlaps of the people on some shifts, seen from there: `shifts` picks the shifts `s`, `people` their assignments `a`.
+ * `ahead`: only shifts that are not over. Also tells who allowed each one (query 5.6). It looks for shifts at the same
+ * time first and then for people on both, because starting from the people would read every shift they ever had.
+ */
+export async function findOverlaps(tx: Tx, shifts: SQL, { ahead = false, people = sql`true` } = {}): Promise<Overlap[]> {
+  const endsAfter = sql`(select ${ahead ? sql`greatest(min(starts_at), now())` : sql`min(starts_at)`} from mine)` // the index is on the end
   const found = await rows<OverlapRow>(
     tx,
-    sql`select ${overlapColumns}, m.full_name as allowed_by, c.confirmed_at as allowed_at
-          from shift_assignments a
-          join event_shifts s on s.id = a.shift_id
-          join events se on se.id = s.event_id and se.status <> 'cancelled'
+    sql`with mine as materialized (
+          select s.* from event_shifts s where ${shifts}${ahead ? sql` and s.ends_at > now()` : sql``}
+        ), pairs as materialized (
+          select ${shiftColumns}, s.period, o.period as other_period
+            from mine s join events se on se.id = s.event_id and se.status <> 'cancelled'
+            join event_shifts o on o.id <> s.id and o.period && s.period and o.ends_at > ${endsAfter}
+            join events oe on oe.id = o.event_id and oe.status <> 'cancelled')
+        select p.id as employee_id, p.full_name, pairs.*, m.full_name as allowed_by, c.confirmed_at as allowed_at
+          from pairs
+          join shift_assignments a on a.event_id = s_event_id and a.shift_id = s_id and a.response <> 'declined' and ${people}
+          join shift_assignments b on b.event_id = o_event_id and b.shift_id = o_id and b.response <> 'declined' and b.employee_id = a.employee_id
           join employees p on p.id = a.employee_id
-          join shift_assignments b on b.employee_id = a.employee_id and b.shift_id <> a.shift_id and b.response <> 'declined'
-          join event_shifts o on o.id = b.shift_id and o.period && s.period
-          join events oe on oe.id = o.event_id and oe.status <> 'cancelled'
           left join crew_overlap_confirmations c on c.employee_id = a.employee_id
-               and (c.shift_id, c.period, c.other_shift_id, c.other_period) in ((s.id, s.period, o.id, o.period), (o.id, o.period, s.id, s.period))
+               and (c.shift_id, c.period, c.other_shift_id, c.other_period) in ((s_id, pairs.period, o_id, pairs.other_period), (o_id, pairs.other_period, s_id, pairs.period))
           left join employees m on m.id = c.confirmed_by
-         where a.response <> 'declined' and ${where}
-         order by p.full_name, p.id, s.starts_at, o.starts_at, o.id`,
+         order by p.full_name, p.id, s_starts_at, o_starts_at, o_id, s_id`,
     [...overlapDates, 'allowed_at'],
   )
   return found.map(toOverlap)
@@ -90,7 +97,7 @@ export async function findOverlaps(tx: Tx, where: SQL): Promise<Overlap[]> {
 const open = (found: Overlap[]) => [...new Map(found.filter((o) => !o.allowed).map((o) => [o.key, o])).values()]
 
 /** Overlaps of everyone on an event that a manager still has to allow */
-export const openOverlaps = async (tx: Tx, eventId: string) => open(await findOverlaps(tx, sql`a.event_id = ${eventId} and ${AHEAD}`))
+export const openOverlaps = async (tx: Tx, eventId: string) => open(await findOverlaps(tx, sql`s.event_id = ${eventId}`, { ahead: true }))
 
 /**
  * Overlaps between confirmed events that nobody has allowed: those of one event, seen from there, or of the whole
@@ -112,7 +119,7 @@ export async function confirmedOverlaps(tx: Tx, eventId?: string): Promise<Overl
        where y.clashes and not exists (select from crew_overlap_confirmations c where c.employee_id = y.employee_id
          and (c.shift_id, c.period, c.other_shift_id, c.other_period)
              in ((x.shift_id, x.period, y.shift_id, y.period), (y.shift_id, y.period, x.shift_id, x.period))))
-    select ${overlapColumns}
+    select p.id as employee_id, p.full_name, ${shiftColumns}
       from pairs join employees p on p.id = pairs.employee_id
       join event_shifts s on s.id = pairs.shift_id join events se on se.id = s.event_id
       join event_shifts o on o.id = pairs.other_shift_id join events oe on oe.id = o.event_id
@@ -136,13 +143,10 @@ export async function allowPair(tx: Tx, member: Member, place: Place, key: strin
   await storeAllowed(tx, member, overlap)
 }
 
-/** Only shifts that are not over matter. */
-const AHEAD = sql`s.ends_at > now() and o.ends_at > now()`
-
 async function currentOverlaps(tx: Tx, places: Place[]) {
   if (!places.length) return []
   const these = sql.join(places.map((p) => sql`(${p.shiftId}::uuid, ${p.employeeId}::uuid)`), sql`, `)
-  return findOverlaps(tx, sql`(a.shift_id, a.employee_id) in (${these}) and ${AHEAD}`)
+  return findOverlaps(tx, sql`s.id = any (${sql.param(places.map((p) => p.shiftId))}::uuid[])`, { ahead: true, people: sql`(a.shift_id, a.employee_id) in (${these})` })
 }
 
 /** Query 5.8 */

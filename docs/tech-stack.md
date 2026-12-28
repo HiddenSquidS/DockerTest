@@ -136,13 +136,13 @@ Nothing was tested on a real iPhone; do that in the first build week, including 
 One transaction per delivery. Each channel has its own loop, so a hanging mail server does not hold up an SMS [ran].
 
 1. For each company (`app.company_ids()`, then `withCompany`), take **one** due row of this channel with `FOR UPDATE SKIP LOCKED`. This is query 5.14 of the schema document. One row, not ten, so that a crash repeats at most one send per loop. If something fails, log its code and go on with the next company.
-2. Build the text from `changes`, the part of the message that is still true. `app.live_changes` works it out inside the query, just before each send. Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
-3. Send with a 10-second limit while the row stays locked, store the outcome, commit.
+2. Build the text from what is still true of the message (`app.live_changes`) and from what this person does not know yet about its shifts and the place (`app.untold`: the rule in FR-EVT-7). Both are worked out inside the query, just before each send. Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
+3. Send with a 10-second limit while the row stays locked, store the outcome, commit. With `sent`, store what the text said: `told_until`, `told_shifts` and `told_place`. An email lists every shift, a push or SMS names one, the place counts only if the text has it, and an SMS too short for the new place counts for nothing.
 
 | What happened | Row becomes |
 |---|---|
 | Accepted by the provider, or by at least one device | `sent` |
-| `changes` is empty: nothing in the message is true any more | `skipped`, `outdated` |
+| Nothing in the message is true any more, or the person's shift was moved back before they heard of it | `skipped`, `outdated` |
 | Person deactivated | `skipped`, `inactive` |
 | The message is older than 24 hours, for example because the worker was stopped | `failed`, `expired`, without sending |
 | No email, phone or device | `skipped`, `no_address` or `no_device` |
@@ -213,7 +213,7 @@ The company is in **North Macedonia** (decided by the owner). For it, sources di
 - Example, 113 characters, one part: *Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00. Please answer again: https://crew.example.com/me*
 - Without a login there is no link but the company's contact phone, 110 characters: *Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00, + 2 more. Please call Company A: +38970123456*
 - **Delivery reports.** `POST /api/sms/report` checks the signature on the unchanged body, reads company and message id from our reference, and turns `sent` into `failed` when the operator could not deliver. **One request can hold many reports** (up to 100 at Infobip [search]); handle each in its own short transaction. Lock the row first in its own statement: a report that overtook our own commit was lost without that [ran]. Final states only; no new attempt, because the operator has already retried. At Infobip, signing must be switched on for this address in the account settings [search]. Set the provider's time limit to 4 hours (assumption), so an old alert does not arrive the next day.
-- **What counts as reached.** Query 5.13 counts an email accepted by the mail provider as reached. A manager sees a failed SMS on the event page, not in "Needs attention", unless email and push failed too. If nothing got through, an urgent message appears after 10 minutes, while retries go on.
+- **What counts as reached.** An email accepted by the mail provider counts as read. A manager sees a failed SMS on the event page, not in "Needs attention", unless email and push failed too. If nothing got through, an urgent message appears after 10 minutes, while retries go on.
 - **Limits against surprise bills.** At the provider: allow only the countries where crew have numbers, prepay or set a cap, and alert on a low balance. The database already refuses SMS for messages that are not urgent.
 
 ### Email

@@ -5,9 +5,11 @@ import { isPushEndpoint } from '@/lib/push-endpoint'
 export const answerSchema = z.object({
   shiftId: z.uuid(),
   answer: z.enum(['accepted', 'declined']),
-  /** The times the person was looking at */
+  /** The times and the place the person was looking at */
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
+  place: z.string(),
+  address: z.string().nullable(),
 })
 export type AnswerInput = z.infer<typeof answerSchema>
 

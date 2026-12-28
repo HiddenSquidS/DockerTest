@@ -27,6 +27,7 @@
   "event_not_confirmed": "This event is not confirmed yet, so nobody has been asked.",
   "status_step": "The event has changed status in the meantime. Reload the page.",
   "shift_over": "This shift is already over.",
+  "place_changed": "The event has a new place. Look at it, then answer again.",
   "shift_changed": "The times of this shift have changed. Look at the new times, then answer again.",
   "already_on_shift": "This person is already on this shift.",
   "employee_inactive": "This person is no longer active.",

@@ -1,7 +1,9 @@
 import { Client } from 'pg'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { DbError } from '@/db/errors'
+import { pushSubscriptions } from '@/db/schema'
 import { getAttention } from '@/features/attention/queries'
+import { markTold } from '@/features/attention/service'
 import { getCrew } from '@/features/event-crew/queries'
 import { eventPage, listEvents } from '@/features/events/queries'
 import { getNextEvents } from '@/features/home/queries'
@@ -10,12 +12,14 @@ import { myEvents } from '@/features/me/queries'
 import { ownShifts } from '@/features/me/types'
 import { toAppError } from '@/lib/errors'
 import { actions, randomFrom, type Done } from './random/actions'
-import { brokenRules, expectedMessages, openOverlaps } from './random/rules'
+import { makeKnowledge } from './random/knowledge'
+import { brokenRules, expectedMessages, openOverlaps, overlapsOn } from './random/rules'
 import { byId, letHoursPass, readState, type State } from './random/state'
 import { makeCompany } from './world'
 
 /**
- * Managers and crew do random things, also senseless ones, while time passes. After every step the rules are checked.
+ * Managers and crew do random things, also senseless ones, while time passes and a third of all sends fail. After
+ * every step the rules are checked, and what each person knows from the messages that reached them.
  * Longer runs: SEED=7 STEPS=2000 npx vitest run tests/integration/random.test.ts
  * AT_ONCE=4 makes that many people act at the same moment, on what they saw before. Then only the rules are checked,
  * not who was told what.
@@ -35,8 +39,11 @@ test(`random actions keep the rules: seed ${SEED}, ${STEPS} steps`, async () => 
   const random = randomFrom(SEED)
   const company = await makeCompany('Random')
   const managers = [company.owner, (await company.person({ role: 'manager' })).member]
-  const people = [await company.person(), await company.person(), await company.person(), await company.person()]
+  // One has email and phone, one email, one a phone only, and one a device and a phone
+  const people = [await company.person(), await company.person({ phone: null }), await company.person({ email: null }), await company.person({ email: null })]
+  await company.run((tx) => tx.insert(pushSubscriptions).values({ companyId: company.companyId, employeeId: people[3]!.id, endpoint: 'https://web.push.apple.com/1', p256dh: 'k', auth: 'a' }))
   const stock = [await company.unitItem('Mixer', 3), await company.unitItem('PA', 2), await company.bulkItem('XLR', 10), await company.bulkItem('Deck', 6)]
+  const knowledge = makeKnowledge(company, random)
   const all = actions(company, { people, stock, previews: AT_ONCE === 1 }, random)
   const often = Object.entries(all).flatMap(([name, [weight]]) => Array<string>(weight * 5).fill(name))
   for (let i = 0; i < 4; i++) await all['create an event']![1](company.owner, await readState(company))
@@ -44,7 +51,11 @@ test(`random actions keep the rules: seed ${SEED}, ${STEPS} steps`, async () => 
   const problems = new Set<string>()
   const succeeded = new Set<string>()
   for (let step = 1; step <= STEPS; step++) {
-    if (random.chance(0.07)) await letHoursPass(admin, company.companyId, random.number(1, 5))
+    if (random.chance(0.07)) {
+      const hours = random.number(1, 5)
+      await letHoursPass(admin, company.companyId, hours)
+      knowledge.hoursPass(hours)
+    }
     const before = await readState(company)
     const started = new Date()
     const names = Array.from({ length: AT_ONCE }, () => random.pick(often))
@@ -54,11 +65,23 @@ test(`random actions keep the rules: seed ${SEED}, ${STEPS} steps`, async () => 
 
     const report = (problem: string) => problems.add(`step ${step}, ${names.join(' + ')}: ${problem}`)
     results.forEach((r, i) => ('unexpected' in r ? report(r.unexpected) : 'refused' in r || succeeded.add(names[i]!)))
+    const wrong = brokenRules(after, now)
+    if (AT_ONCE === 1) wrong.push(...checkOneSave(before, after, now, results[0]!, knowledge.expectsUntil))
+    if (step % 5 === 0) wrong.push(...(await checkScreens(after, now)))
+    if (AT_ONCE === 1) {
+      knowledge.afterStep(before, after)
+      if (random.chance(0.3)) await knowledge.deliver(random.chance(0.4))
+      const list = await getAttention(company.owner)
+      wrong.push(...(await knowledge.check(after, list, now)))
+      const unreached = list.flatMap((e) => e.causes.flatMap((c) => (c.kind === 'message' ? [{ event: e.id, ...c }] : [])))
+      if (unreached.length && random.chance(0.1)) {
+        const { event, employeeId, notificationIds } = random.pick(unreached)
+        await markTold(company.owner, { notificationIds })
+        knowledge.told(list, employeeId, event)
+      }
+    }
     // Times are whole minutes: when one begins during a step, a shift may have ended halfway.
-    if (Math.floor(+started / 60_000) !== Math.floor(+now / 60_000)) continue
-    brokenRules(after, now).forEach(report)
-    if (AT_ONCE === 1) checkOneSave(before, after, now, results[0]!).forEach(report)
-    if (step % 5 === 0) (await checkScreens(after, now)).forEach(report)
+    if (Math.floor(+started / 60_000) === Math.floor(Date.now() / 60_000)) wrong.forEach(report)
     if (problems.size > 20) break
   }
   expect([...problems]).toEqual([])
@@ -73,7 +96,8 @@ test(`random actions keep the rules: seed ${SEED}, ${STEPS} steps`, async () => 
     await listEvents(manager, { view: 'upcoming', cancelled: true })
     await listEvents(manager, { view: 'past' })
     await eventPage(manager, event.id)
-    await getCrew(manager, event.id)
+    const crewList = (await getCrew(manager, event.id)).shifts.flatMap((s) => s.crew.flatMap((c) => c.overlaps.map((o) => [c.employeeId, o.shift.id, o.other.id].join() + (o.allowed ? '+' : ''))))
+    if (crewList.sort().join(' ') !== overlapsOn(state, event.id).join(' ')) wrong.push('the crew list shows other overlaps')
     await getAttention(manager, event.id)
     await getItem(manager, random.pick(state.items).id)
 
@@ -109,13 +133,13 @@ async function attempt(action: () => Promise<Done>): Promise<Result> {
 /** Without what changes by itself when a second passes */
 const stored = ({ open: _open, messages, ...tables }: State) => JSON.stringify([tables, messages.map((m) => m.id)])
 
-function checkOneSave(before: State, after: State, now: Date, result: Result): string[] {
+function checkOneSave(before: State, after: State, now: Date, result: Result, expectsUntil: Parameters<typeof expectedMessages>[3]): string[] {
   const wrong: string[] = []
   if ('refused' in result && stored(before) !== stored(after)) wrong.push(`refused (${result.refused}), but something changed`)
 
   const fresh = after.messages.filter((m) => m.kind !== 'declined' && !before.messages.some((o) => o.id === m.id))
   const got = fresh.map((m) => `${m.eventId}/${m.employeeId} ${m.kind}${m.isUrgent ? '+sms' : ''}`).sort()
-  const expected = [...expectedMessages(before, after, now)].map(([who, what]) => `${who} ${what}`).sort()
+  const expected = [...expectedMessages(before, after, now, expectsUntil)].map(([who, what]) => `${who} ${what}`).sort()
   if (got.join() !== expected.join()) wrong.push(`told [${got}] instead of [${expected}]`)
   if (fresh.some((m) => m.live?.length !== m.data.changes.length)) wrong.push('a message is outdated the moment it is written')
 

@@ -8,7 +8,7 @@ export const errorCodes = [
   'gear_back_in_past', 'event_over', 'not_enough_free', 'gear_conflicts', 'gear_is_back', 'quantity_limit',
   // events and crew
   'event_times_order', 'shift_times_order', 'event_closed', 'event_cancelled', 'event_not_confirmed', 'status_step', 'shift_over',
-  'shift_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'gear_just_left', 'local_time_missing',
+  'shift_changed', 'place_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'gear_just_left', 'local_time_missing',
   'local_time_twice', 'restore_too_late', 'event_called_off',
   // inventory
   'label_taken', 'category_taken', 'tracking_locked', 'has_history',

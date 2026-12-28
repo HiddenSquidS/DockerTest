@@ -25,10 +25,14 @@ export function crewSteps(a: World) {
       a.run((tx) => tx.execute(sql`update shift_assignments set response = ${response}, responded_at = now(), responded_by = ${employeeId} where shift_id = ${shiftId} and employee_id = ${employeeId}`)),
     crewOf: (shiftId: string) => a.run((tx) => tx.select().from(shiftAssignments).where(eq(shiftAssignments.shiftId, shiftId))),
     messagesTo: (employeeId: string) => a.run((tx) => tx.select().from(notifications).where(eq(notifications.employeeId, employeeId)).orderBy(notifications.createdAt)),
-    /** What the worker would store for every waiting delivery of this person's messages */
+    /** What the worker would store for every waiting delivery of this person's messages, if each text named every shift */
     delivered: (employeeId: string, status: 'sent' | 'failed' | 'skipped', channel?: 'email' | 'push' | 'sms') =>
       a.run((tx) => tx.execute(sql`
-        update notification_deliveries d set status = ${status}, sent_at = case when ${status} = 'sent' then now() end, last_error = case when ${status} = 'sent' then null else 'no_address' end
+        update notification_deliveries d set status = ${status}, sent_at = case when ${status} = 'sent' then now() end,
+          told_until = case when ${status} = 'sent' then (select max(o.created_at) from notifications o where o.employee_id = n.employee_id and o.event_id = n.event_id) end,
+          told_shifts = case when ${status} = 'sent' then (select array_agg((c ->> 'shift_id')::uuid) from jsonb_array_elements(n.data -> 'changes') c) end,
+          told_place = case when ${status} = 'sent' then true end,
+          last_error = case when ${status} = 'sent' then null else 'no_address' end
           from notifications n where n.id = d.notification_id and n.employee_id = ${employeeId} and d.status = 'pending' and (${channel ?? null}::text is null or d.channel = ${channel ?? null})`)),
     allowedPairs: (employeeId: string) => a.run((tx) => rows<{ confirmed_by: string }>(tx, sql`select confirmed_by from crew_overlap_confirmations where employee_id = ${employeeId}`)),
   }

@@ -67,7 +67,7 @@ async function toldNow(tx: Tx, eventId: string): Promise<Told[]> {
     select p.full_name as name, p.phone, n.is_urgent as urgent,
            p.email is not null or exists (select from push_subscriptions d where d.employee_id = p.id) as direct
       from notifications n join employees p on p.id = n.employee_id
-     where n.event_id = ${eventId} and n.created_at = now() order by p.full_name, p.id`)
+     where n.event_id = ${eventId} and n.xmin = pg_current_xact_id()::xid order by p.full_name, p.id`)
   return people.map(({ name, phone, direct, urgent }) => {
     const sms = urgent && phone !== null && smsIsOn()
     return { name, reached: direct || sms, sms, phone: phone ? { number: phone, text: formatPhone(phone) } : null }

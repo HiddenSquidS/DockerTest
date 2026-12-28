@@ -43,7 +43,7 @@ export async function AttentionList({ member, eventId, all = false }: { member: 
           <li key={event.id} className={eventId ? undefined : 'border-t border-line py-4 last:pb-0'}>
             {!eventId && <EventLine event={event} />}
             <ul className={eventId ? 'divide-y divide-line border-t border-line' : 'mt-1 divide-y divide-line'}>
-              {event.causes.map((cause, i) => <CauseRow key={i} event={event} cause={cause} />)}
+              {event.causes.map((cause, i) => <CauseRow key={i} event={event} cause={cause} onItsPage={eventId === event.id} />)}
             </ul>
           </li>
         ))}
@@ -68,7 +68,7 @@ async function EventLine({ event }: { event: AttentionEvent }) {
 
 const looks = { message: 'stop', declined: 'stop', replace: 'stop', clash: 'stop', overlap: 'wait', waiting: 'wait' } as const
 
-async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause }) {
+async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; cause: Cause; onItsPage: boolean }) {
   const t = await getTranslations('crew.attention')
   const crew = await getTranslations('crew')
   const format = await getFormatter()
@@ -79,10 +79,11 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
     old: old?.timeZone ? formatRangeWithZone(old.startsAt, old.endsAt, old.timeZone) : old ? range(old) : '',
   })
   const b = (chunks: ReactNode) => <b className="font-semibold">{chunks}</b>
+  const page = onItsPage ? '' : `/events/${event.id}`
   const openShift = (shift: { id: string; name: string }) => (
-    <ButtonLink size="small" variant="secondary" href={`/events/${event.id}#shift-${shift.id}`} aria-label={t('seeShiftNamed', { name: shift.name })}>{t('seeShift')}</ButtonLink>
+    <ButtonLink size="small" variant="secondary" href={`${page}#shift-${shift.id}`} aria-label={t('seeShiftNamed', { name: shift.name })}>{t('seeShift')}</ButtonLink>
   )
-  const openGear = <ButtonLink size="small" variant="secondary" href={`/events/${event.id}#gear`} aria-label={t('seeGearOf', { event: event.name })}>{t('seeGear')}</ButtonLink>
+  const openGear = <ButtonLink size="small" variant="secondary" href={`${page}#gear`} aria-label={t('seeGearOf', { event: event.name })}>{t('seeGear')}</ButtonLink>
 
   let text: ReactNode
   let action: ReactNode
@@ -123,9 +124,10 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
               <li key={i}>
                 {change === 'times_changed'
                   ? t.rich('change.times_changed', { b, shift: shift.name, ...moved(shift, old) })
-                  : t.rich(`change.${change}`, { b, shift: shift.name, range: range(shift), place: event.place })}
+                  : t.rich(`change.${change}`, { b, shift: shift.name, range: change === 'cancelled' || change === 'removed' ? moved(shift, old).old || range(shift) : range(shift) })}
               </li>
             ))}
+            {cause.oldPlace && <li>{t.rich('change.location_changed', { b, place: event.place, old: cause.oldPlace })}</li>}
           </ul>
           {cause.phone ? (
             <a href={`tel:${cause.phone.number}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-congo hover:underline">

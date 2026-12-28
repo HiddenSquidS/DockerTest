@@ -3,13 +3,15 @@ import { pushSubscriptions } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { errorFields, log } from '@/lib/log'
 import type { Channel, Outcome } from '@/channels/outcome'
-import { headline, type Message } from '@/messages/message'
-import { smsKinds } from '@/messages/sms'
+import { headline, namedIn, type Message } from '@/messages/message'
+import { namedInSms, smsKinds } from '@/messages/sms'
 import { readMessage } from './read-message'
 
 /** `ended`: push devices that no longer exist */
 export type Sender = (message: Message) => Promise<{ outcome: Outcome; ended?: string[] }>
 export type Senders = Record<Channel, Sender>
+/** `told`: what the person knows now, if it was sent (app.untold) */
+type Done = { outcome: Outcome; ended?: string[]; told?: { until: string; shifts: string[]; place: boolean } }
 
 type Claimed = { id: string; attempts: number; last_error: string | null; expired: boolean }
 
@@ -24,7 +26,7 @@ export async function deliverOne(companyId: string, channel: Channel, senders: S
   // withCompany() can run its function a second time, and after an error the outcome still has to be stored. What
   // was sent must not be sent again then, so the outcome is kept out here.
   let claimed: Claimed | undefined
-  let done: { outcome: Outcome; ended?: string[] } | undefined
+  let done: Done | undefined
   const attempt = () =>
     withCompany(companyId, null, async (tx) => {
       const row: Claimed | undefined = claimed ? await claimAgain(tx, claimed.id, channel) : await claimNext(tx, channel)
@@ -67,7 +69,7 @@ const claimAgain = async (tx: Tx, id: string, channel: Channel) =>
     )
   )[0]
 
-async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders): Promise<{ outcome: Outcome; ended?: string[] }> {
+async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders): Promise<Done> {
   const message = await readMessage(tx, row.id)
   const skip = (code: string) => ({ outcome: { result: 'skipped', code } as const })
   if (!message.changes.length) return skip('outdated')
@@ -80,10 +82,11 @@ async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders):
     // What made it urgent is no longer true, and the rest does not justify an SMS (BR-17).
     if (!(smsKinds as readonly string[]).includes(headline(message).kind)) return skip('outdated')
   }
-  return senders[channel](message)
+  const names = { email: () => ({ shifts: message.changes.map((c) => c.shiftId), place: true }), push: () => namedIn(message), sms: () => namedInSms(message) }[channel]()
+  return Object.assign(await senders[channel](message), { told: { until: message.upTo, ...names } })
 }
 
-async function store(tx: Tx, row: Claimed, channel: Channel, { outcome, ended }: { outcome: Outcome; ended?: string[] }) {
+async function store(tx: Tx, row: Claimed, channel: Channel, { outcome, ended, told }: Done) {
   if (ended?.length) await tx.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, ended))
   const code = outcome.result === 'sent' ? null : outcome.code
   // Without an answer it may have arrived: one more try, but not a third.
@@ -94,6 +97,7 @@ async function store(tx: Tx, row: Claimed, channel: Channel, { outcome, ended }:
   await tx.execute(
     sql`update notification_deliveries d
         set attempts = attempts + ${tried}, last_error = ${code}, sent_at = case when ${status} = 'sent' then clock_timestamp() end,
+            told_until = ${status === 'sent' ? told!.until : null}, told_shifts = ${status === 'sent' ? sql.param(told!.shifts) : null}::uuid[], told_place = ${status === 'sent' ? told!.place : null},
             next_attempt_at = clock_timestamp() + make_interval(secs => ${again ? wait : 0}),
             status = case when ${again} and clock_timestamp() + make_interval(secs => ${wait}) >= n.created_at + interval '24 hours' then 'failed' else ${status} end
         from notifications n

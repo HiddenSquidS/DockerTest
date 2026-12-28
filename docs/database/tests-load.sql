@@ -83,5 +83,5 @@ CREATE VIEW t.violations AS
   UNION ALL SELECT 'on a confirmed event but never asked' FROM shift_assignments a JOIN events e ON e.id=a.event_id WHERE e.status='confirmed' AND a.asked_at IS NULL
   UNION ALL SELECT 'asked while tentative' FROM shift_assignments a JOIN events e ON e.id=a.event_id WHERE e.status='tentative' AND a.asked_at IS NOT NULL
   UNION ALL SELECT 'waiting for an answer nobody asked for' FROM shift_assignments a JOIN events e ON e.id=a.event_id WHERE e.status='confirmed' AND a.response='pending'
-    AND NOT EXISTS (SELECT FROM notifications n WHERE n.event_id=a.event_id AND n.employee_id=a.employee_id AND n.created_at=a.asked_at AND n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', a.shift_id))))
-  UNION ALL SELECT 'two messages to one person from one save' FROM notifications GROUP BY company_id, event_id, employee_id, created_at HAVING count(*) > 1;
+    AND NOT EXISTS (SELECT FROM notifications n WHERE n.event_id=a.event_id AND n.employee_id=a.employee_id AND n.created_at>=a.asked_at AND n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', a.shift_id))))
+  UNION ALL SELECT 'two messages to one person from one save' FROM notifications GROUP BY company_id, event_id, employee_id, xmin::text HAVING count(*) > 1;

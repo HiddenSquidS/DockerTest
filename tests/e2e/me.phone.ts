@@ -148,6 +148,19 @@ test('a shift that moved or was cancelled while the page was open is not answere
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
 })
 
+test('an event that got a new place while the page was open: the place is shown first, then the answer counts', async ({ page }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  const shift = page.getByRole('listitem').filter({ hasText: world.two.name })
+  meanwhile('moveToFort', world, world.two.id)
+  await shift.getByRole('button', { name: /^Accept/ }).click()
+  await expect(shift.getByText('The event is now at Fort, Castle street 1, Skopje. Please answer again.')).toBeVisible()
+  await expect(shift.getByRole('link', { name: `${world.two.name}, Fort` })).toBeVisible()
+  await shift.getByRole('button', { name: /^Accept/ }).click()
+  await expect(shift.getByText('Accepted')).toBeVisible()
+  await expect(shift.getByText('Please answer again')).toBeHidden()
+})
+
 test('without a signal: every shift and event can be read, nothing can be answered, and it refreshes by itself', async ({ page, context }) => {
   const world = makeWorld()
   await signInAs(page, world.kim)

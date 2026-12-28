@@ -11,23 +11,26 @@ import { cn } from '@/lib/cn'
 import { formatDay, formatRange } from '@/lib/time'
 import { saveCopy } from './saved-copy'
 import { sendAnswer } from './send-answer'
-import type { EventShift, MyAnswer } from './types'
+import type { EventShift, MyAnswer, MyEvent } from './types'
 import { useOnline } from './use-online'
 
 /** Codes with a text of their own here */
 const refusals = ['event_cancelled', 'shift_over', 'not_found'] as const
+/** The page showed other times or another place. A notice says so while the new ones appear. */
+const isOldPage = (error: string) => error === 'shift_changed' || error === 'place_changed'
 
 /**
  * Both answers while one is needed; afterwards only the other one, to change it. Each keeps its place: a second tap
  * on "Accept" must not hit "Decline instead".
  */
-export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
+export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
   shift: Pick<EventShift, 'id' | 'name' | 'startsAt' | 'endsAt'>
   answer: MyAnswer['answer']
-  timeZone: string
+  event: Pick<MyEvent, 'place' | 'address' | 'timeZone'>
   saved: boolean
   onAnswered?: () => void
 }) {
+  const { place, address, timeZone } = event
   const t = useTranslations('me')
   const te = useTranslations('errors')
   const router = useRouter()
@@ -48,8 +51,8 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
       const refusal = refusals.find((r) => r === error)
       if (refusal) toast.error(t(`refused.${refusal}`))
       else if (error === 'not_signed_in' || error === 'no_answer') toast.error(te(error))
-      else if (error !== 'shift_changed') toast.error(t('refused.unexpected'))
-      if (refusal || error === 'shift_changed' || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
+      else if (!isOldPage(error)) toast.error(t('refused.unexpected'))
+      if (refusal || isOldPage(error) || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
     },
   })
   // The button that was pressed is gone. The other one is a better place for the focus than the heading that KeepFocus chose.
@@ -72,7 +75,7 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
       aria-describedby={offline ? noteId : undefined}
       onClick={() => {
         setTapped(to)
-        action.submit({ shiftId: shift.id, answer: to, startsAt: shift.startsAt, endsAt: shift.endsAt })
+        action.submit({ shiftId: shift.id, answer: to, startsAt: shift.startsAt, endsAt: shift.endsAt, place, address })
       }}
     >
       {action.busy && tapped === to ? t('answer.saving') : <>{icon} {text}</>}
@@ -80,7 +83,9 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
   )
   return (
     <div className="grid gap-2">
-      {action.failure?.error === 'shift_changed' && <Notice tone="warn">{action.message}</Notice>}
+      {action.failure && isOldPage(action.failure.error) && (
+        <Notice tone="warn">{action.failure.error === 'place_changed' ? t('refused.place_changed', { place: String(action.failure.details?.place) }) : action.message}</Notice>
+      )}
       <div className="grid grid-cols-2 gap-3">
         {answer !== 'accepted' && button('accepted', pending ? 'accept' : 'secondary', pending ? t('answer.accept') : t('answer.acceptInstead'), pending && <Check aria-hidden />)}
         {answer !== 'declined' && button('declined', 'danger', pending ? t('answer.decline') : t('answer.declineInstead'), pending && <X aria-hidden />)}

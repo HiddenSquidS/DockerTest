@@ -140,6 +140,15 @@ test('home and event page list what needs attention until it is solved', async (
 
   await list.getByRole('link', { name: 'Open shift Stage' }).click()
   await expect(page).toHaveURL(new RegExp(`/events/${event.id}#shift-`))
+  // On the event's own page the same link scrolls there every time, not only the first
+  await page.setViewportSize({ width: 1200, height: 300 })
+  const shiftTop = () => page.locator(`[id="${new URL(page.url()).hash.slice(1)}"]`).evaluate((shift) => Math.round(shift.getBoundingClientRect().top))
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    expect(await shiftTop()).toBeGreaterThan(300)
+    await page.getByRole('region', { name: 'Needs attention' }).getByRole('link', { name: 'Open shift Stage' }).click()
+    await expect.poll(shiftTop).toBeLessThan(50)
+  }
   await crewSection(page).getByRole('button', { name: `Change ${helper.name} on Stage` }).click()
   await page.getByRole('button', { name: 'Record a yes' }).click()
   await expect(crewSection(page).getByText('1 accepted')).toBeVisible()

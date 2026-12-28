@@ -401,7 +401,8 @@ SELECT t.fails('asking without a shift start refused', $$SELECT pg_temp.channels
 SELECT t.fails('the app cannot add an SMS itself', $$INSERT INTO notification_deliveries(company_id, notification_id, channel) SELECT company_id, id, 'sms' FROM notifications$$, '42501');
 SELECT t.fails('nor turn an email into one', $$UPDATE notification_deliveries SET channel = 'sms'$$, '42501');
 SELECT t.fails('sent without a time refused', $$UPDATE notification_deliveries SET status = 'sent'$$, 'notification_deliveries_sent_has_time');
-UPDATE notification_deliveries SET status = 'sent', sent_at = now(), attempts = 1 WHERE channel = 'email';
+SELECT t.fails('sent without what the text said refused', $$UPDATE notification_deliveries SET status = 'sent', sent_at = now(), told_until = now()$$, 'notification_deliveries_sent_says_what');
+UPDATE notification_deliveries SET status = 'sent', sent_at = now(), told_until = now(), told_shifts = '{}', told_place = true, attempts = 1 WHERE channel = 'email';
 UPDATE notification_deliveries SET status = 'failed', attempts = 5, last_error = 'timeout' WHERE channel = 'push';
 SELECT t.ok('each channel keeps its own result', (SELECT count(DISTINCT status) FROM notification_deliveries) = 3);
 SELECT t.fails('phone number without country code refused', $$UPDATE employees SET phone = '0612345678' WHERE id = t.a(1,2)$$, 'employees_phone_international');
@@ -538,13 +539,23 @@ SELECT t.ok('and that it grows', app.message_delay() BETWEEN '6 minutes' AND '7 
 
 \echo '# 10f. Messages that reached nobody (query 5.13)'
 CREATE TEMP VIEW unreached AS
-WITH unsent AS MATERIALIZED (             -- first the few that nobody received, then ask which are still true
-  SELECT n.id, n.employee_id, n.event_id, n.kind FROM notifications n JOIN employees p ON p.id = n.employee_id AND p.deactivated_at IS NULL
+WITH overdue AS MATERIALIZED (            -- first the few messages that did not get through, then ask what the people do not know
+  SELECT n.id, n.employee_id, n.event_id, EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent') AS partly
+  FROM notifications n
   WHERE n.handled_at IS NULL AND n.kind <> 'declined' AND n.event_id IN (SELECT app.open_events())
-    AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent')
+    AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent'
+                       AND cardinality(d.told_shifts) >= jsonb_array_length(n.data -> 'changes'))
     AND (n.is_urgent AND n.created_at < now() - interval '10 minutes'
          OR NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'pending')))
-SELECT *, app.live_changes(id) AS changes FROM unsent WHERE app.live_changes(id) IS NOT NULL;
+SELECT t.employee_id, t.event_id, u.*,
+       EXISTS (SELECT FROM overdue o WHERE o.id = ANY (u.message_ids) AND NOT (o.partly AND a.response IS NOT DISTINCT FROM 'pending'))
+       AND NOT EXISTS (SELECT FROM notifications n JOIN notification_deliveries d ON d.notification_id = n.id AND d.status = 'pending'
+                       WHERE n.employee_id = t.employee_id AND n.event_id = t.event_id AND n.kind <> 'declined' AND n.created_at > now() - interval '10 minutes'
+                         AND (u.shift_id IS NULL OR n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', u.shift_id))))) AS overdue
+FROM (SELECT DISTINCT employee_id, event_id FROM overdue) t JOIN employees p ON p.id = t.employee_id AND p.deactivated_at IS NULL
+CROSS JOIN LATERAL app.untold(t.employee_id, t.event_id) u
+LEFT JOIN shift_assignments a ON a.shift_id = u.shift_id AND a.employee_id = t.employee_id
+WHERE u.change IS NOT NULL;
 -- the event ended an hour ago, shift 85 (load-out) is in 8 hours, shift 86 in 99 hours
 INSERT INTO events(id, company_id, name, location_name, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, status)
   VALUES (t.a(4,75), :A, 'event 75', 'Field', 'UTC', now() - interval '1 day', now() - interval '1 hour', now() - interval '1 day', now() - interval '1 hour', 'confirmed');
@@ -556,14 +567,14 @@ CREATE FUNCTION pg_temp.note(emp int, sh int, age interval, e text, p text, s te
   INSERT INTO notifications(company_id, event_id, employee_id, kind, shift_starts_at, created_at, data)
     SELECT company_id, event_id, t.a(1,emp), 'assigned', starts_at, now() - age, jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', id, 'change', 'assigned')))
       FROM event_shifts WHERE id = t.a(5,sh) RETURNING id INTO v;
-  UPDATE notification_deliveries SET status = x, sent_at = CASE x WHEN 'sent' THEN now() END FROM (VALUES ('email',e),('push',p),('sms',s)) c(ch,x) WHERE notification_id = v AND channel = ch;
+  UPDATE notification_deliveries SET status = x FROM (VALUES ('email',e),('push',p),('sms',s)) c(ch,x) WHERE notification_id = v AND channel = ch;
 END $$;
-CREATE FUNCTION pg_temp.unreached() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM unreached WHERE event_id = t.a(4,75) $$;
-SELECT pg_temp.note(2, 85, '5 minutes', 'skipped', 'skipped', 'pending') \g /dev/null
-SELECT t.ok('urgent, still trying after 5 minutes: wait', pg_temp.unreached() = 0);
+CREATE FUNCTION pg_temp.unreached() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM unreached WHERE overdue AND event_id = t.a(4,75) $$;
 SELECT pg_temp.note(2, 85, '11 minutes', 'skipped', 'skipped', 'pending') \g /dev/null
-SELECT t.ok('after 11 minutes: listed, although retries go on and the event itself has ended', pg_temp.unreached() = 1);
-UPDATE notification_deliveries d SET status = 'sent', sent_at = now() FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,75) AND d.channel = 'sms';
+SELECT t.ok('urgent, still trying after 11 minutes: listed, although retries go on and the event itself has ended', pg_temp.unreached() = 1);
+SELECT pg_temp.note(2, 85, '5 minutes', 'skipped', 'skipped', 'pending') \g /dev/null
+SELECT t.ok('a newer message about the same shift, still trying after 5 minutes: wait for that one', pg_temp.unreached() = 0);
+UPDATE notification_deliveries d SET status = 'sent', sent_at = now(), told_until = n.created_at, told_shifts = ARRAY[t.a(5,85)], told_place = true FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,75) AND d.channel = 'sms';
 SELECT t.ok('SMS gets through: gone', pg_temp.unreached() = 0);
 SELECT pg_temp.note(3, 86, '11 minutes', 'pending', 'skipped', NULL) \g /dev/null
 SELECT t.ok('not urgent, still trying: not listed', pg_temp.unreached() = 0);
@@ -571,6 +582,69 @@ SELECT pg_temp.note(2, 86, '0', 'skipped', 'skipped', NULL) \g /dev/null
 SELECT t.ok('asked 99 hours ahead, no email and no device: listed at once', pg_temp.unreached() = 1);
 UPDATE shift_assignments SET response = 'accepted', responded_at = now(), responded_by = t.a(1,1) WHERE shift_id = t.a(5,86) AND employee_id = t.a(1,2);
 SELECT t.ok('the manager called and recorded the answer: gone', pg_temp.unreached() = 0);
+
+-- 10h. What someone still has to be told (app.untold), as "change[ shift][ (times or place they know)]"
+CREATE FUNCTION pg_temp.untold(n int, emp int DEFAULT 2) RETURNS text LANGUAGE sql AS $$
+  SELECT coalesce(string_agg(concat(coalesce(change, '-'), ' ' || right(shift_id::text, 2), ' (' || to_char(old_starts_at AT TIME ZONE 'UTC', 'HH24:MI') || ')', ' (' || (old_place ->> 0) || ')'), ', ' ORDER BY shift_id), 'nothing')
+    FROM app.untold(t.a(1,emp), t.a(4,n)) $$;
+CREATE FUNCTION pg_temp.knows(name text, n int, expected text) RETURNS text LANGUAGE sql AS $$
+  SELECT t.ok(name || CASE WHEN got LIKE expected THEN '' ELSE ' (got: ' || got || ')' END, got LIKE expected) FROM pg_temp.untold(n) got $$;
+-- The text of the last message got through and named these shifts.
+CREATE FUNCTION pg_temp.read(n int, VARIADIC shifts int[]) RETURNS void LANGUAGE sql AS $$
+  UPDATE notification_deliveries d SET status = 'sent', sent_at = now(), told_until = m.created_at, told_place = true, told_shifts = (SELECT array_agg(t.a(5,s)) FROM unnest(shifts) s)
+    FROM (SELECT id, created_at FROM notifications WHERE event_id = t.a(4,n) AND employee_id = t.a(1,2) ORDER BY created_at DESC LIMIT 1) m WHERE d.notification_id = m.id AND d.channel = 'push' $$;
+CREATE FUNCTION pg_temp.shift_to(n int, sh int, h text) RETURNS int LANGUAGE sql AS $$ SELECT t.save(n, format('UPDATE event_shifts SET starts_at = t.at(%L), ends_at = t.at(%L) + interval ''1 hour'' WHERE id = t.a(5,%s)', h, h, sh)) $$;
+SELECT t.event(:A, 82, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 90, 82, '08:00', '09:00'), t.shift(:A, 91, 82, '18:00', '19:00'), t.assign(:A, 90, 2), t.assign(:A, 91, 2), t.save(82, $$SELECT t.status(82, 'confirmed')$$) \g /dev/null
+SELECT pg_temp.knows('asked, nothing got through: both questions', 82, 'assigned 90, assigned 91');
+SELECT pg_temp.shift_to(82, 90, '10:00') \g /dev/null
+SELECT pg_temp.knows('moved before they heard of it: still the question, no old times', 82, 'assigned 90, assigned 91');
+SELECT pg_temp.read(82, 90) \g /dev/null
+SELECT pg_temp.knows('a text that names one shift leaves the other', 82, 'assigned 91');
+SELECT pg_temp.shift_to(82, 90, '11:00'), pg_temp.shift_to(82, 90, '12:00') \g /dev/null
+SELECT pg_temp.knows('two changes missed: the times they know, not those in between', 82, 'times_changed 90 (10:00), assigned 91');
+SELECT pg_temp.shift_to(82, 90, '10:00') \g /dev/null
+SELECT pg_temp.knows('moved back before they heard: nothing to say', 82, '- 90 (10:00), assigned 91');
+UPDATE shift_assignments SET response = 'accepted', responded_at = clock_timestamp(), responded_by = employee_id WHERE event_id = t.a(4,82);
+SELECT pg_temp.knows('an answer means that they know', 82, 'nothing');
+SELECT pg_temp.shift_to(82, 90, '11:00'), pg_temp.shift_to(82, 90, '10:00') \g /dev/null
+SELECT pg_temp.knows('moved and moved back after a yes: they must answer again', 82, 'asked_again 90 (10:00)');
+UPDATE shift_assignments SET response = 'accepted', responded_at = clock_timestamp(), responded_by = employee_id WHERE event_id = t.a(4,82);
+SELECT t.save(82, $$UPDATE events SET location_name = 'Arena' WHERE id = t.a(4,82)$$), pg_temp.shift_to(82, 90, '13:00') \g /dev/null
+SELECT pg_temp.knows('a new place and new times missed: both', 82, 'times_changed 90 (10:00), - 91 (18:00), location_changed (Hall)');
+SELECT t.save(82, $$UPDATE events SET location_name = 'Hall' WHERE id = t.a(4,82)$$) \g /dev/null
+SELECT pg_temp.knows('the old place again: only the times', 82, 'times_changed 90 (10:00), - 91 (18:00), - (Hall)');
+SELECT pg_temp.shift_to(82, 90, '-800:00') \g /dev/null
+SELECT pg_temp.knows('moved into the past: told, or they would come', 82, 'times_changed 90 (10:00), - 91 (18:00), - (Hall)');
+SELECT t.says('then taken off: they still expect the old times, so they are told', 82, $$DELETE FROM shift_assignments WHERE shift_id = t.a(5,90)$$, '2 removed: removed 90');
+SELECT t.ok('with the times they know', (SELECT (data -> 'changes' -> 0 ->> 'old_starts_at')::timestamptz = t.at('10:00') FROM notifications WHERE event_id = t.a(4,82) ORDER BY created_at DESC LIMIT 1));
+SELECT pg_temp.read(82, 90) \g /dev/null
+SELECT t.ok('told: no longer expected', pg_temp.untold(82) NOT LIKE '%90%');
+SELECT t.event(:A, 83, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 92, 83, '08:00', '09:00'), t.assign(:A, 92, 2), t.save(83, $$SELECT t.status(83, 'confirmed')$$), pg_temp.read(83, 92) \g /dev/null
+SELECT pg_temp.shift_to(83, 92, '-800:00'), pg_temp.read(83, 92) \g /dev/null
+SELECT t.says('they heard that it is over: taken off without a word', 83, $$DELETE FROM shift_assignments WHERE shift_id = t.a(5,92)$$, 'nobody');
+SELECT t.event(:A, 84, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 93, 84, '08:00', '09:00'), t.assign(:A, 93, 2), t.save(84, $$SELECT t.status(84, 'confirmed')$$) \g /dev/null
+SELECT t.save(84, $$SELECT t.status(84, 'cancelled')$$) \g /dev/null
+SELECT pg_temp.knows('cancelled before they heard of it: nothing to say', 84, '- 93');
+-- What stays after an answer is undone, and a new place that was told to nobody
+SELECT t.event(:A, 85, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 94, 85, '08:00', '09:00'), t.assign(:A, 94, 2), t.save(85, $$SELECT t.status(85, 'confirmed')$$), pg_temp.read(85, 94) \g /dev/null
+SELECT t.save(85, $$UPDATE events SET location_name = 'Arena' WHERE id = t.a(4,85)$$), pg_temp.shift_to(85, 94, '10:00'), pg_temp.read(85, 94) \g /dev/null
+SELECT pg_temp.knows('read, with the new place', 85, 'nothing');
+SELECT t.save(85, $$UPDATE events SET location_name = 'Fort' WHERE id = t.a(4,85)$$), pg_temp.shift_to(85, 94, '11:00'), pg_temp.read(85, 94) \g /dev/null
+UPDATE notification_deliveries d SET told_place = false FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.told_until = (SELECT max(created_at) FROM notifications WHERE event_id = t.a(4,85));
+SELECT pg_temp.knows('a text without the place: it is still to be told', 85, 'location_changed (Arena)');
+UPDATE notification_deliveries d SET told_place = false FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.status = 'sent';
+SELECT pg_temp.knows('no text named a place: they know the one of the time when they first heard', 85, 'location_changed (Hall)');
+UPDATE notification_deliveries d SET told_place = true FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.status = 'sent' AND d.told_until < (SELECT max(created_at) FROM notifications WHERE event_id = t.a(4,85));
+UPDATE shift_assignments SET response = 'declined', responded_at = clock_timestamp(), responded_by = employee_id WHERE shift_id = t.a(5,94);
+SELECT t.save(85, $$UPDATE events SET location_name = 'Hall' WHERE id = t.a(4,85)$$) \g /dev/null
+SELECT t.save(85, $$UPDATE shift_assignments SET response = 'pending', responded_at = NULL, responded_by = NULL, asked_at = clock_timestamp() WHERE shift_id = t.a(5,94)$$) \g /dev/null
+SELECT t.ok('an undone answer keeps its time', (SELECT responded_at IS NULL AND answered_at IS NOT NULL FROM shift_assignments WHERE shift_id = t.a(5,94)));
+SELECT pg_temp.knows('moved after their no, then asked again: the place they knew when they answered', 85, 'asked_again 94, % (Fort)');
+-- The shift passes while the event is cancelled, so confirming the event again asks nobody. Then it is moved ahead.
+SELECT t.event(:A, 89, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 95, 89, '08:00', '09:00'), t.assign(:A, 95, 2), t.save(89, $$SELECT t.status(89, 'confirmed')$$), pg_temp.read(89, 95) \g /dev/null
+SELECT t.save(89, $$SELECT t.status(89, 'cancelled')$$), pg_temp.read(89, 95), pg_temp.shift_to(89, 95, '-800:00') \g /dev/null
+SELECT t.save(89, $$SELECT t.status(89, 'tentative')$$), t.save(89, $$SELECT t.status(89, 'confirmed')$$), pg_temp.shift_to(89, 95, '10:00') \g /dev/null
+SELECT pg_temp.knows('they read "cancelled" and expect nothing: a question, not changed times', 89, 'asked_again 95');
 -- the health check, for a message of 20 minutes ago whose next try is in half an hour
 UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending';
 SELECT pg_temp.note(2, 86, '20 minutes', 'pending', 'skipped', NULL) \g /dev/null

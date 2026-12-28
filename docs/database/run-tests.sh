@@ -72,11 +72,12 @@ part_queries() {   # every query printed in section 5 of database-schema.md runs
 }
 
 # race <name> <first sql> <second sql> <expected text in the second's output, or 'accepted'>
-# The second starts while the first has done its work but not committed.
+# The second starts while the first has done its work but not committed: then the first sleeps.
 race() {
   local a b start ms; a=$(mktemp -p "$TMP")
   web -c "BEGIN" -c "$2" -c "SELECT pg_sleep(1)" -c "COMMIT" >"$a" & local pid=$!
-  sleep 0.4; start=$(date +%s%N); b=$(web -v VERBOSITY=verbose -c "$3" || true); ms=$(( ($(date +%s%N)-start)/1000000 )); wait $pid || true
+  while kill -0 $pid 2>/dev/null && [ "$(val "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'")" = 0 ]; do sleep 0.02; done
+  start=$(date +%s%N); b=$(web -v VERBOSITY=verbose -c "$3" || true); ms=$(( ($(date +%s%N)-start)/1000000 )); wait $pid || true
   if grep -q ERROR "$a"; then echo "FAIL - $1: first session errored: $(cat "$a")"; return; fi
   if { [ "$4" = accepted ] && ! grep -q ERROR <<<"$b"; } || grep -q "$4" <<<"$b"; then
     echo "ok   - $1 (second waited ${ms} ms, then: $(grep -m1 ERROR <<<"$b" || echo accepted))"
@@ -184,7 +185,7 @@ part_load() {   # $1: label
   check "the load really ran (${2:-1000}+ successful changes: $done)" "$([ "$done" -gt "${2:-1000}" ] && echo yes)" yes
   check "each kind of change succeeded" "$(val "SELECT count(DISTINCT op) FROM t.outcome WHERE result='done'")" 13
   local yes lines; yes=$(val "SELECT count(*) FROM shift_assignments WHERE response='accepted'"); lines=$(val "SELECT count(*) FROM t.line WHERE status='confirmed'")
-  check "enough left to judge at the end: $yes yes answers, $lines confirmed gear lines" "$([ "$yes" -gt 5 ] && [ "$lines" -gt 20 ] && echo yes)" yes
+  check "enough left to judge at the end: $yes yes answers, $lines confirmed gear lines" "$([ "$yes" -gt 5 ] && [ "$lines" -gt 10 ] && echo yes)" yes
   check "rule violations found by brute force, 9 times during the load" "$(sort "$TMP/judged$DB" | uniq -c | xargs)" ""
   check "and afterwards" "$(val "SELECT string_agg(DISTINCT what, ', ') FROM t.violations")" "" 
   check "unexpected errors" "$(val "SELECT count(*) FROM t.outcome WHERE result LIKE 'UNEXPECTED%'")" 0

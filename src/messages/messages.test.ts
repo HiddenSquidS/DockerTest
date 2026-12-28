@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { NotificationKind } from '@/db/schema'
 import { eventMail } from './mail'
-import type { Change, Message } from './message'
+import { namedIn, type Change, type Message } from './message'
 import { pushPayload } from './push'
-import { smsText } from './sms'
+import { namedInSms, smsText } from './sms'
 import { plain, smsParts } from './sms-length'
 
 beforeAll(() => {
@@ -15,11 +15,11 @@ const skopje = (day: string, from: string, to: string) => ({ startsAt: new Date(
 const asks: NotificationKind[] = ['times_changed', 'assigned', 'asked_again']
 
 const change = (kind: NotificationKind, over: Partial<Change> = {}): Change => ({
-  kind, name: 'Set-up', duty: null, was: skopje('12', '08:00', '12:00'), now: skopje('12', '18:00', '23:00'), needsAnswer: asks.includes(kind), ...over,
+  shiftId: 's1', kind, name: 'Set-up', duty: null, was: skopje('12', '08:00', '12:00'), now: skopje('12', '18:00', '23:00'), needsAnswer: asks.includes(kind), ...over,
 })
 type Over = Partial<Omit<Message, 'person' | 'event' | 'company'>> & { person?: Partial<Message['person']>; event?: Partial<Message['event']>; company?: Partial<Message['company']> }
 const message = (changes: Change[], { person, event, company, ...over }: Over = {}): Message => ({
-  id: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', companyId: 'c', isUrgent: true, changes, seesEvent: true,
+  id: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', companyId: 'c', isUrgent: true, changes, seesEvent: true, upTo: '2027-01-10 12:00:00+00',
   person: { name: 'Ana Ilievska', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
   event: { id: 'e1', name: 'Summer Stage', place: { name: 'City Park', address: null }, timeZone: 'Europe/Skopje', ...skopje('12', '20:00', '23:00'), ...event },
   company: { name: 'Company A', phone: '+38970123456', contactEmail: null, timeZone: 'Europe/Skopje', ...company },
@@ -63,6 +63,31 @@ describe('SMS', () => {
     expect(smsText(message([change('times_changed'), change('assigned')], { oldPlace: { name: 'City Hall', address: null }, event: { place: { name: 'Fort', address: null } } }))).toContain(', + 1 more. New place: Fort. ')
     vi.stubEnv('APP_URL', `https://${'a'.repeat(60)}.example.com`)
     expect(moved('City Hall')).toMatch(/^Shift time changed: now Fri 12 Mar 18:00-23:00\.( New place: City H.*)? Please answer again: https:/)
+    vi.stubEnv('APP_URL', 'https://crew.example.com')
+  })
+
+  test('a new place the person does not know is named whatever the message is about, on every channel', () => {
+    for (const kind of ['cancelled', 'times_changed', 'assigned', 'asked_again', 'removed', 'location_changed'] as const) {
+      const moved = message([change(kind), change('assigned', { shiftId: 's2' })], { oldPlace: { name: 'City Park', address: null }, event: { place: { name: 'Fort', address: 'Hill 1' } } })
+      if (kind !== 'removed' && kind !== 'location_changed') expect([kind, smsText(moved)]).toEqual([kind, expect.stringMatching(/, \+ 1 more[.?] New place: Fort\. /)])
+      expect([kind, pushPayload(moved).notification.body]).toEqual([kind, expect.stringContaining('Fort')])
+      expect([kind, eventMail(moved).text]).toEqual([kind, expect.stringMatching(/New place: Fort, Hill 1\nOld place: City Park/)])
+    }
+    const address = message([change('location_changed')], { oldPlace: { name: 'Fort', address: 'Gate 1' }, event: { place: { name: 'Fort', address: 'Gate 2' } } })
+    expect(pushPayload(address).notification.body).toContain('Fort, Gate 2')
+  })
+
+  test('what a push or SMS says: the first shift, not "+ 1 more", a place only if it names it, and nothing if the new place did not fit', () => {
+    const two = [change('times_changed'), change('times_changed', { shiftId: 's2' })]
+    expect(namedIn(message(two))).toEqual({ shifts: ['s1'], place: false })
+    expect(namedIn(message([...two, change('location_changed', { shiftId: 's3' })], { oldPlace: { name: 'Fort', address: null } }))).toEqual({ shifts: ['s1'], place: true })
+    expect(namedIn(message([change('location_changed')], { oldPlace: { name: 'Fort', address: null } }))).toEqual({ shifts: [], place: true }) // no word about times
+    expect(namedIn(message([change('cancelled'), change('cancelled', { shiftId: 's2' })])).shifts).toEqual(['s1', 's2']) // the whole event
+    expect(namedIn(message([change('cancelled', { now: undefined }), change('cancelled', { shiftId: 's2', now: undefined })])).shifts).toEqual(['s1'])
+    const moved = message(two, { oldPlace: { name: 'City Hall', address: null } })
+    expect(namedInSms(moved)).toEqual({ shifts: ['s1'], place: true })
+    vi.stubEnv('APP_URL', `https://${'a'.repeat(75)}.example.com`)
+    expect([smsText(moved), namedInSms(moved)]).toEqual([expect.not.stringContaining('City Park'), { shifts: [], place: false }])
     vi.stubEnv('APP_URL', 'https://crew.example.com')
   })
 

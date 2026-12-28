@@ -332,6 +332,7 @@ CREATE TABLE shift_assignments (
                 CHECK (asked_because IN ('assigned','times_changed','restored','asked_again')),
   responded_at  timestamptz,
   responded_by  uuid,                        -- differs from employee_id when a manager recorded the answer
+  answered_at   timestamptz,                 -- the last answer, kept when a change undoes it. By trigger; see app.untold()
   assigned_by   uuid,
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, shift_id, employee_id),
@@ -361,6 +362,14 @@ CREATE TRIGGER ask BEFORE INSERT ON shift_assignments
 CREATE TRIGGER ask_again BEFORE UPDATE OF response ON shift_assignments
   FOR EACH ROW WHEN (OLD.response = 'declined' AND NEW.response = 'pending' OR OLD.asked_at IS NULL AND NEW.response = 'accepted')
   EXECUTE FUNCTION app.ask_when_assigned();
+
+CREATE FUNCTION app.keep_answer_time() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  NEW.answered_at := coalesce(NEW.responded_at, OLD.answered_at);
+  RETURN NEW;
+END $$;
+CREATE TRIGGER keep_answer_time BEFORE INSERT OR UPDATE ON shift_assignments
+  FOR EACH ROW EXECUTE FUNCTION app.keep_answer_time();
 
 -- For a restored event: an old yes does not count any more, a no stays, and nobody counts as asked until the
 -- event is confirmed again. Like the next one, it only touches shifts that are not over: work already done keeps
@@ -795,9 +804,10 @@ CREATE INDEX push_subscriptions_employee_idx ON push_subscriptions (company_id, 
 -- One row per message to one person, written in the same transaction as the change it reports.
 -- One save = at most one message per person, even if several of their shifts changed.
 -- Stores values, never finished text and nothing personal. data holds only what cannot be read later:
---   changes: [{shift_id, change, name, old_starts_at, old_ends_at, old_time_zone}]  one entry per shift, soonest
+--   changes: [{shift_id, change, name, old_starts_at, old_ends_at, old_time_zone, undid_yes}]  one entry per shift, soonest
 --            first; change is one of the kinds below, name and old times are those before the save, and
 --            old_time_zone is the event's before the save, only if it changed
+--            undid_yes: true, if they had said yes before the save
 --   old_place: [name, address]                                       only if the place changed
 --   employee_id                                                      only for 'declined': who said no
 -- kind is the most important change in the list and decides about SMS.
@@ -836,8 +846,13 @@ CREATE TABLE notification_deliveries (
   next_attempt_at timestamptz NOT NULL DEFAULT now(),   -- set later after a failure; give up after 24 h
   sent_at         timestamptz,
   last_error      text,                      -- a short code such as 'no_address', never a name or number
+  -- What the text said, because a retry says what is true by then, and push and SMS name only some shifts:
+  told_until      timestamptz,               -- the text says how things were at this moment
+  told_shifts     uuid[],                    -- the shifts it named; see app.untold()
+  told_place      boolean,                   -- it named the place
   PRIMARY KEY (company_id, notification_id, channel),
   CONSTRAINT notification_deliveries_sent_has_time CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
+  CONSTRAINT notification_deliveries_sent_says_what CHECK (status <> 'sent' OR num_nulls(told_until, told_shifts, told_place) = 0),
   FOREIGN KEY (company_id, notification_id) REFERENCES notifications (company_id, id) ON DELETE CASCADE
 );
 CREATE INDEX notification_deliveries_due_idx ON notification_deliveries (company_id, next_attempt_at)
@@ -874,6 +889,19 @@ END $$;
 CREATE TRIGGER queue AFTER INSERT ON notifications
   FOR EACH ROW EXECUTE FUNCTION app.queue_deliveries();
 
+-- Append-only: the app role can read it but not write it. Rows come only from the triggers further below.
+CREATE TABLE audit_log (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  company_id    uuid NOT NULL REFERENCES companies,
+  at            timestamptz NOT NULL DEFAULT clock_timestamp(),   -- not now(): see written_at in app.tell_crew()
+  actor_user_id text,                        -- no foreign key: history outlives the login
+  table_name    text NOT NULL,
+  subject_id    uuid NOT NULL,               -- the record; for shifts, crew and gear lines, the event
+  action        text NOT NULL CHECK (action IN ('insert','update','delete')),
+  changes       jsonb NOT NULL               -- insert/delete: the row; update: {"column": [old, new]}
+);
+CREATE INDEX audit_log_subject_idx ON audit_log (company_id, subject_id, id DESC);
+
 -- Every save that changes an event or anything on it has this frame, in one transaction:
 --   before := app.start_change(event);   make the changes;   app.tell_crew(event, before);
 -- start_change takes the locks, always in the same order (company, event), so that simultaneous saves of
@@ -893,10 +921,96 @@ AS $$ BEGIN
             FROM public.events e WHERE e.id = p_event);
 END $$;
 
+-- What a person still has to be told about an event: the difference between what they know and what is true.
+-- One rule for the text of every message, for "Needs attention" and for app.tell_crew. One row per shift with a
+-- change they have not heard of, and one with shift_id NULL if they do not know the new place.
+--   They know of a shift, up to the moment it stands for:
+--     what a text that got through said about it (notification_deliveries.told_until and told_shifts)
+--     what a manager told them ("I told them": all up to that message)
+--     how it was when they, or a manager for them, last answered for it
+--   They know the place from any of these about any shift of the event, but from a text only if told_place. If none said
+--   it, they looked it up when they first heard of the event.
+--   So the times they know are the old times of the first message after that moment, and the place is read from the
+--   audit log, because a new place is not told to everyone: not while the event is tentative, not after a no.
+--   change: what to say. NULL: nothing, for example because all was changed back, or they never knew of the shift
+--   and are not on it either.
+--   old_*: what they know; NULL if they do not expect to come. message_ids: the messages that did not reach them.
+CREATE FUNCTION app.untold(p_employee uuid, p_event uuid)
+RETURNS TABLE (shift_id uuid, change text, name text, old_starts_at timestamptz, old_ends_at timestamptz, old_time_zone text,
+               old_place jsonb, message_ids uuid[])
+LANGUAGE sql STABLE
+AS $$
+  WITH m AS MATERIALIZED (
+    SELECT id, created_at, handled_at, data FROM public.notifications
+     WHERE employee_id = p_employee AND event_id = p_event AND kind <> 'declined'
+  ), x AS MATERIALIZED (
+    SELECT m.id, m.created_at, m.handled_at, (c.entry ->> 'shift_id')::uuid AS shift_id, c.entry
+      FROM m, jsonb_array_elements(m.data -> 'changes') c(entry)
+  ), a AS MATERIALIZED (
+    SELECT * FROM public.shift_assignments WHERE employee_id = p_employee AND event_id = p_event
+  ), told AS MATERIALIZED (
+    SELECT d.* FROM m JOIN public.notification_deliveries d ON d.notification_id = m.id AND d.status = 'sent'
+  ), spoken AS MATERIALIZED (
+    SELECT x.shift_id, x.created_at AS until FROM x WHERE x.handled_at IS NOT NULL
+    UNION ALL SELECT a.shift_id, a.answered_at FROM a
+    UNION ALL SELECT (l.changes ->> 'shift_id')::uuid, (l.changes ->> 'answered_at')::timestamptz FROM public.audit_log l    -- since taken off
+               WHERE l.subject_id = p_event AND l.table_name = 'shift_assignments' AND l.action = 'delete' AND l.changes ->> 'employee_id' = p_employee::text
+  ), knows AS (
+    SELECT h.shift_id, max(h.until) AS until FROM (SELECT * FROM spoken UNION ALL SELECT s, told.told_until FROM told, unnest(told.told_shifts) s) h
+     WHERE h.until IS NOT NULL GROUP BY h.shift_id
+  ), knows_place AS MATERIALIZED (
+    SELECT coalesce(max(h.until) FILTER (WHERE h.place), min(h.until)) AS until
+      FROM (SELECT until, true AS place FROM spoken UNION ALL SELECT told_until, told_place FROM told) h
+  ), missed AS (
+    SELECT x.shift_id, k.until, min(x.created_at) AS since, (array_agg(x.entry ORDER BY x.created_at))[1] AS first, array_agg(x.id ORDER BY x.created_at) AS ids,
+           (array_agg(x.entry ->> 'name' ORDER BY x.created_at DESC))[1] AS name,
+           (array_agg(x.entry ->> 'old_time_zone' ORDER BY x.created_at) FILTER (WHERE x.entry ? 'old_time_zone'))[1] AS old_time_zone,
+           (array_agg(x.entry ->> 'change' ORDER BY x.created_at DESC) FILTER (WHERE x.entry ->> 'change' IN ('assigned', 'asked_again')))[1] AS question,
+           bool_or(x.entry ? 'undid_yes') AS yes_undone
+      FROM x LEFT JOIN knows k ON k.shift_id = x.shift_id
+     WHERE x.created_at > coalesce(k.until, '-infinity') GROUP BY x.shift_id, k.until
+  ), shifts AS (
+    SELECT missed.*, o.*, e.status = 'confirmed' AS confirmed, s.id IS NOT NULL AS there, s.starts_at, s.ends_at, s.ends_at > now() AS ahead, a.response,
+           CASE WHEN missed.old_time_zone <> e.time_zone THEN missed.old_time_zone END AS other_zone
+      FROM missed JOIN public.events e ON e.id = p_event
+      LEFT JOIN public.event_shifts s ON s.id = missed.shift_id
+      LEFT JOIN a ON a.shift_id = missed.shift_id
+      -- They expect to come if they knew of the shift and the first news they missed was not a question. Nor is a shift that
+      -- was over and is now ahead a change to them: it is asked anew.
+      LEFT JOIN LATERAL (SELECT (missed.first ->> 'old_starts_at')::timestamptz AS old_starts_at, (missed.first ->> 'old_ends_at')::timestamptz AS old_ends_at
+                          WHERE missed.until IS NOT NULL AND missed.first ->> 'change' NOT IN ('assigned', 'asked_again')
+                            AND NOT (a.response = 'pending' AND (missed.first ->> 'old_ends_at')::timestamptz <= missed.since)) o ON true
+  ), place AS (
+    SELECT jsonb_build_array(coalesce((array_agg(l.changes -> 'location_name' -> 0 ORDER BY l.id) FILTER (WHERE l.changes ? 'location_name'))[1], to_jsonb(e.location_name)),
+                             coalesce((array_agg(l.changes -> 'location_address' -> 0 ORDER BY l.id) FILTER (WHERE l.changes ? 'location_address'))[1], to_jsonb(e.location_address))) AS known
+      FROM public.events e JOIN public.audit_log l ON l.subject_id = e.id AND l.table_name = 'events' AND l.action = 'update'
+                                                  AND l.changes ?| ARRAY['location_name', 'location_address'] AND l.at > (SELECT until FROM knows_place)
+     WHERE e.id = p_event GROUP BY e.id
+  )
+  SELECT s.shift_id,
+         CASE WHEN s.response = 'declined' THEN NULL
+              WHEN s.response IS NULL OR NOT s.confirmed
+                THEN CASE WHEN s.old_ends_at > now() THEN CASE WHEN s.there AND s.confirmed THEN 'removed' ELSE 'cancelled' END END
+              WHEN NOT s.ahead THEN CASE WHEN s.old_ends_at > now() THEN 'times_changed' END
+              WHEN s.response = 'pending' AND s.old_ends_at IS NULL THEN coalesce(s.question, CASE WHEN s.until IS NULL THEN 'assigned' ELSE 'asked_again' END)
+              WHEN (s.starts_at, s.ends_at) <> (s.old_starts_at, s.old_ends_at) THEN 'times_changed'
+              WHEN s.response = 'pending' AND s.yes_undone THEN 'asked_again' END,     -- moved and moved back, for example: only their yes is gone
+         s.name, s.old_starts_at, s.old_ends_at, CASE WHEN s.old_ends_at IS NOT NULL THEN s.other_zone END, NULL, s.ids
+    FROM shifts s
+  UNION ALL
+  SELECT NULL, CASE WHEN p.known <> jsonb_build_array(e.location_name, e.location_address)
+                     AND e.status = 'confirmed' AND EXISTS (SELECT FROM a JOIN public.event_shifts s ON s.id = a.shift_id WHERE a.response <> 'declined' AND s.ends_at > now())
+                    THEN 'location_changed' END, NULL, NULL, NULL, NULL, p.known,
+         ARRAY(SELECT m.id FROM m WHERE m.created_at > (SELECT until FROM knows_place))
+    FROM place p JOIN public.events e ON e.id = p_event
+$$;
+
 -- Compares the crew now with app.start_change() and writes one message per person, listing all that
 -- changed for them. Covers confirming, cancelling, assigning, taking off, asking again, moving or
 -- deleting shifts and a new place. Returns the number of messages; no difference, no message.
---   Nothing about a tentative event, about a shift over both before and after, or to inactive people.
+--   Nothing about a tentative event, about a shift over both before and after, or to inactive people. But someone who
+--   has not heard yet that a shift was moved into the past, and is taken off it now, still expects to come: they are
+--   told, with the times they know.
 --   Only people who had been asked and had not declined hear about a change or cancellation.
 CREATE FUNCTION app.tell_crew(p_event uuid, p_before jsonb) RETURNS integer LANGUAGE sql STRICT
 AS $$
@@ -906,9 +1020,14 @@ AS $$
                                                        ends_at timestamptz, asked_at timestamptz, response text)
   ), a AS (
     SELECT * FROM public.shift_assignments WHERE event_id = p_event
+  ), known AS (                                 -- who still expects to come, although the shift was over before this save
+    SELECT p.employee_id, u.shift_id, u.old_starts_at, u.old_ends_at
+      FROM (SELECT DISTINCT employee_id FROM o WHERE told AND ends_at <= now()) p CROSS JOIN LATERAL app.untold(p.employee_id, p_event) u
+     WHERE u.change IN ('cancelled', 'removed')
   ), c AS (
     SELECT e.company_id, coalesce(o.employee_id, a.employee_id) AS employee_id, coalesce(o.shift_id, a.shift_id) AS shift_id,
-           o.name, o.starts_at AS old_starts_at, o.ends_at AS old_ends_at, coalesce(s.starts_at, o.starts_at) AS starts_at,
+           o.name, coalesce(known.old_starts_at, o.starts_at) AS old_starts_at, coalesce(known.old_ends_at, o.ends_at) AS old_ends_at, o.told AND o.response = 'accepted' AS yes,
+           coalesce(known.old_starts_at, s.starts_at, o.starts_at) AS starts_at,
            CASE WHEN o.shift_id IS NOT NULL AND e.time_zone <> p_before ->> 'time_zone' THEN p_before ->> 'time_zone' END AS old_time_zone,
            jsonb_build_array(e.location_name, e.location_address) <> p_before -> 'place' AS new_place,
            CASE WHEN o.told AND (e.status = 'cancelled' OR s.id IS NULL) THEN 'cancelled'
@@ -921,26 +1040,30 @@ AS $$
       FROM o FULL JOIN a ON a.employee_id = o.employee_id AND a.shift_id = o.shift_id
       JOIN public.events e ON e.id = p_event AND e.status <> 'tentative'
       LEFT JOIN public.event_shifts s ON s.id = coalesce(o.shift_id, a.shift_id)
-     WHERE greatest(o.ends_at, s.ends_at) > now()
+      LEFT JOIN known ON known.employee_id = o.employee_id AND known.shift_id = o.shift_id AND o.told AND o.ends_at <= now()
+     WHERE greatest(o.ends_at, s.ends_at, known.old_ends_at) > now()
+  ), t AS MATERIALIZED (
+    SELECT clock_timestamp() AS written_at     -- not now(): saves that waited for each other must be in the order in which they happened
   ), n AS (
-    INSERT INTO public.notifications (company_id, event_id, employee_id, kind, shift_starts_at, data)
-    SELECT c.company_id, p_event, c.employee_id, k.kinds[min(array_position(k.kinds, c.change))], min(c.starts_at),
+    INSERT INTO public.notifications (company_id, event_id, employee_id, kind, shift_starts_at, created_at, data)
+    SELECT c.company_id, p_event, c.employee_id, k.kinds[min(array_position(k.kinds, c.change))], min(c.starts_at), t.written_at,
            jsonb_strip_nulls(jsonb_build_object(
              'changes', jsonb_agg(jsonb_build_object('shift_id', c.shift_id, 'change', c.change, 'name', c.name,
                                     'old_starts_at', c.old_starts_at, 'old_ends_at', c.old_ends_at,
-                                    'old_time_zone', c.old_time_zone) ORDER BY c.starts_at, c.shift_id),
+                                    'old_time_zone', c.old_time_zone, 'undid_yes', nullif(c.yes, false)) ORDER BY c.starts_at, c.shift_id),
              'old_place', CASE WHEN bool_or(c.new_place AND c.change IN ('times_changed', 'location_changed')) THEN p_before -> 'place' END))
       FROM c JOIN public.employees p ON p.id = c.employee_id AND p.deactivated_at IS NULL
      CROSS JOIN (SELECT ARRAY['cancelled','times_changed','assigned','asked_again','removed','location_changed']) k(kinds)
+     CROSS JOIN t
      WHERE c.change IS NOT NULL
-     GROUP BY c.company_id, c.employee_id, k.kinds
+     GROUP BY c.company_id, c.employee_id, k.kinds, t.written_at
     RETURNING 1
   )
   SELECT count(*)::integer FROM n
 $$;
 
--- What a message says that is still true; NULL = outdated. Asked by the worker just before each send, because
--- a retry can come hours later, and by "Needs attention".
+-- What of a message is still true; NULL = outdated, and it is not sent. Asked by the worker just before each send,
+-- because a retry can come hours later. app.untold() then adds what else the person missed about these shifts.
 --   cancelled, removed               the person is not (again) expected on that shift, and it was not over
 --   assigned, asked_again            still waiting for the answer
 --   times_changed, location_changed  still expected on that shift; new times also if it is over by them but
@@ -968,19 +1091,6 @@ AS $$
               WHEN c.change = 'times_changed' THEN (expected.ahead OR c.old_ends_at > now()) AND expected.response <> 'declined'
               ELSE expected.ahead AND expected.response <> 'declined' END
 $$;
-
--- Append-only: the app role can read it but not write it. Rows come only from the trigger below.
-CREATE TABLE audit_log (
-  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  company_id    uuid NOT NULL REFERENCES companies,
-  at            timestamptz NOT NULL DEFAULT now(),
-  actor_user_id text,                        -- no foreign key: history outlives the login
-  table_name    text NOT NULL,
-  subject_id    uuid NOT NULL,               -- the record; for shifts, crew and gear lines, the event
-  action        text NOT NULL CHECK (action IN ('insert','update','delete')),
-  changes       jsonb NOT NULL               -- insert/delete: the row; update: {"column": [old, new]}
-);
-CREATE INDEX audit_log_subject_idx ON audit_log (company_id, subject_id, id DESC);
 
 -- Trigger arguments are columns to leave out (noise, or personal data we may have to erase later).
 CREATE FUNCTION app.write_audit() RETURNS trigger LANGUAGE plpgsql
@@ -1151,6 +1261,6 @@ GRANT SELECT, INSERT, DELETE ON event_units, event_bulk_items TO eventapp_web;  
 GRANT UPDATE (own_gear_out_at, own_gear_back_at) ON event_units TO eventapp_web;
 GRANT UPDATE (own_gear_out_at, own_gear_back_at, quantity) ON event_bulk_items TO eventapp_web;
 GRANT SELECT, INSERT, UPDATE (handled_at) ON notifications TO eventapp_web;
-GRANT SELECT, UPDATE (status, attempts, next_attempt_at, sent_at, last_error) ON notification_deliveries TO eventapp_web;
+GRANT SELECT, UPDATE (status, attempts, next_attempt_at, sent_at, last_error, told_until, told_shifts, told_place) ON notification_deliveries TO eventapp_web;
 GRANT SELECT ON audit_log, event_equipment TO eventapp_web;
 
