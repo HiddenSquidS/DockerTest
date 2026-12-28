@@ -17,11 +17,31 @@ export function mailTransport(): Transporter {
       greetingTimeout: 10_000,
       socketTimeout: 10_000,
     })
+    transport.use('stream', (mail, done) => {
+      const { onHandedOver } = mail.data as Mail
+      if (onHandedOver) {
+        const create = mail.message.createReadStream.bind(mail.message)
+        mail.message.createReadStream = (options) => create(options).once('end', onHandedOver)
+      }
+      done()
+    })
   }
   return transport
 }
 
-export type Mail = { to: string; subject: string; text: string; html?: string; replyTo?: string; messageId?: string }
+export type Mail = {
+  to: string
+  subject: string
+  text: string
+  html?: string
+  replyTo?: string
+  messageId?: string
+  /** Gives up when this ends */
+  signal?: AbortSignal
+  /** Called once the server has the whole message. An error after that does not mean that it was not sent. */
+  onHandedOver?: () => void
+}
 
 /** Sends now. Used directly for invitations and resets, and by the worker for everything else. */
-export const sendMail = (mail: Mail) => mailTransport().sendMail({ from: env('MAIL_FROM'), ...mail })
+export const sendMail = (mail: Mail) =>
+  mailTransport().sendMail({ from: env('MAIL_FROM'), headers: { 'Auto-Submitted': 'auto-generated' }, ...mail }) // asks holiday replies to stay quiet

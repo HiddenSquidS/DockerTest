@@ -1,0 +1,15 @@
+# Nothing that is secret or made on this machine goes into the image
+.env
+.env.*
+!.env.example
+.agent-env
+.git
+.github
+.next
+node_modules
+dist
+docs
+playwright-report
+test-results
+*.tsbuildinfo
+next-env.d.ts

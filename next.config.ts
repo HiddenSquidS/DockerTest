@@ -5,7 +5,8 @@ import createNextIntlPlugin from 'next-intl/plugin'
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  agentRules: false, // do not write AGENTS.md into the project
+  agentRules: false, // with the next line: do not write AGENTS.md into the project
+  experimental: { agentUpgrade: false },
   serverExternalPackages: ['pg', 'pino'],
   headers: async () => [
     {

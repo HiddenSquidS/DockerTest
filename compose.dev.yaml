@@ -1,0 +1,24 @@
+# For development: PostgreSQL, and Mailpit, which catches every email (http://localhost:8025).
+# The passwords are those of .env.example.
+name: backline-dev
+
+services:
+  db:
+    image: postgres:18.7
+    command: ['postgres', '-c', 'log_error_verbosity=terse', '-c', 'max_connections=300'] # the tests run many at once
+    ports: ['127.0.0.1:5432:5432']
+    environment: { POSTGRES_DB: eventapp, POSTGRES_PASSWORD: dev, MIGRATOR_PASSWORD: dev, APP_PASSWORD: dev }
+    volumes:
+      - db_data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--host', '127.0.0.1', '--username', 'postgres', '--dbname', 'eventapp']
+      interval: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+
+volumes:
+  db_data:
