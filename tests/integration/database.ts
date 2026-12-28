@@ -19,14 +19,15 @@ export async function createTestDatabase(name: string) {
   await dropTestDatabase(name)
   const client = new Client({ connectionString: admin() })
   await client.connect()
+  await client.query("select pg_advisory_lock(hashtext('backline-tests'))") // roles belong to the whole server: runs take turns
   await client.query(`create database "${name}"`)
-  await client.end()
   const url = new URL(admin())
   const urls = testUrls(name)
   execFileSync('bash', ['db/init/01-roles.sh'], {
     stdio: 'pipe',
     env: { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGPASSWORD: url.password, POSTGRES_USER: url.username, POSTGRES_DB: name, MIGRATOR_PASSWORD: 'dev', APP_PASSWORD: 'dev' },
   })
+  await client.end()
   execFileSync('npx', ['tsx', 'scripts/migrate.ts'], { stdio: 'pipe', env: { ...process.env, MIGRATOR_DATABASE_URL: urls.migrator } })
   return urls
 }
