@@ -69,6 +69,7 @@
     "done": "{count, plural, one {1 person added.} other {# people added.}}",
     "doneShifts": "{count, plural, one {{name} added to 1 shift.} other {{name} added to # shifts.}}",
     "smsOnly": "Without email or push, the app reaches {name} only by SMS, and only for urgent messages. Please call {phone}.",
+    "phoneOnly": "Without email or push, the app cannot reach {name}. Please call {phone}.",
     "noReach": "The app cannot reach {name}: no email, push device or phone number. Please tell them yourself."
   },
   "overlap": {

@@ -119,14 +119,27 @@ describe('invitations', () => {
     const a = await makeCompany('Vardar & Sons')
     const p = await a.person()
     mail.mockClear()
+    vi.stubEnv('SMS_PROVIDER', 'live')
     const { link, sent } = await invitePerson(a.owner, { id: p.id, by: 'email' })
+    vi.unstubAllEnvs()
     expect([sent, link]).toEqual([true, expect.stringMatching(/^http:\/\/localhost:3000\/invite\/[\w-]{43}$/)])
     expect(mail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: p.email, subject: 'Vardar & Sons invites you to Backline' }))
     expect(mail.mock.calls[0]![0].text).toContain(link)
-    expect(mail.mock.calls[0]![0].text).toMatch(/SMS to the phone number.*remove the number in Profile/)
+    expect(mail.mock.calls[0]![0].text).toMatch(/SMS to the phone number.*remove the number in Profile[^]*\n\nQuestions\? Call Vardar & Sons: \+389 70 \d{3} \d{3}$/)
     const stored = await a.run((tx) => rows<{ row: string }>(tx, sql`select i::text as row from invitations i where employee_id = ${p.id}`))
     expect(stored).toHaveLength(1)
     expect(stored[0]!.row).not.toContain(tokenIn(link))
+  })
+
+  test('email while SMS is off: no word about SMS', async () => {
+    const a = await makeCompany()
+    vi.stubEnv('SMS_PROVIDER', 'off')
+    for (const phone of ['+38970555111', null]) {
+      mail.mockClear()
+      await invitePerson(a.owner, { id: (await a.person({ phone })).id, by: 'email' })
+      expect(mail.mock.calls[0]![0].text).not.toMatch(/SMS|Profile/)
+    }
+    vi.unstubAllEnvs()
   })
 
   test('a failed email still gives a link that works', async () => {

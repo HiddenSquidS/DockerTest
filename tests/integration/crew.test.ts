@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { employees, eventShifts, shiftAssignments } from '@/db/schema'
 import { getAttention } from '@/features/attention/queries'
 import { markTold } from '@/features/attention/service'
@@ -243,8 +243,12 @@ describe('assigning', () => {
     const w = await world()
     await w.a.person({ fullName: 'Phone only', email: null })
     await w.a.person({ fullName: 'Nothing', email: null, phone: null })
-    const { candidates } = await getCrew(w.a.owner, w.event.id)
-    expect(Object.fromEntries(candidates.map((c) => [c.name, c.reach]))).toMatchObject({ Ana: 'normal', 'Phone only': 'sms_only', Nothing: 'none' })
+    const reach = async () => Object.fromEntries((await getCrew(w.a.owner, w.event.id)).candidates.map((c) => [c.name, c.reach]))
+    vi.stubEnv('SMS_PROVIDER', 'live')
+    expect(await reach()).toMatchObject({ Ana: 'normal', 'Phone only': 'sms_only', Nothing: 'none' })
+    vi.stubEnv('SMS_PROVIDER', 'off')
+    expect(await reach()).toMatchObject({ Ana: 'normal', 'Phone only': 'none', Nothing: 'none' })
+    vi.unstubAllEnvs()
   })
 })
 

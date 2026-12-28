@@ -5,9 +5,9 @@
   },
   "invitation": {
     "subject": "{company} invites you to Backline",
-    "text": "Hello {name},\n\n{company} uses Backline to plan events. With your own login you can see your shifts and answer them from your phone.\n\nOpen this link to choose a password. It works once, within 7 days:\n\n{link}\n\n{sms}\n\nQuestions? Contact {company}.",
-    "smsOn": "Urgent changes, such as a cancelled shift or a new time, also go by SMS to the phone number {company} has for you. If you do not want these SMS, remove the number in Profile after signing in.",
-    "smsOff": "Urgent changes, such as a cancelled shift or a new time, can also reach you by SMS: add your phone number in Profile after signing in. You can remove it there at any time."
+    "text": "Hello {name},\n\n{company} uses Backline to plan events. With your own login you can see your shifts and answer them from your phone.\n\nOpen this link to choose a password. It works once, within 7 days:\n\n{link}",
+    "smsWithPhone": "Urgent changes, such as a cancelled shift or a new time, also go by SMS to the phone number {company} has for you. If you do not want these SMS, remove the number in Profile after signing in.",
+    "smsNoPhone": "Urgent changes, such as a cancelled shift or a new time, can also reach you by SMS: add your phone number in Profile after signing in. You can remove it there at any time."
   },
   "email": {
     "subject": {

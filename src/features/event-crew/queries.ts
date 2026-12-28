@@ -3,6 +3,7 @@ import { rows, withCompany, type Tx } from '@/db/with-company'
 import { eventNow } from '@/features/events/edit-event'
 import { requireManager, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
+import { smsIsOn } from '@/lib/sms'
 import { findOverlaps, type Overlap } from './overlaps'
 
 export type Channel = 'email' | 'push' | 'sms'
@@ -68,7 +69,7 @@ export async function getCrew(member: Member, eventId: string) {
 
 type Contact = { phone: string | null; email: string | null; has_push: boolean }
 const phoneOf = (p: Contact): Phone | null => (p.phone ? { number: p.phone, text: formatPhone(p.phone) } : null)
-const reachOf = (p: Contact): Reach => (p.email || p.has_push ? 'normal' : p.phone ? 'sms_only' : 'none')
+const reachOf = (p: Contact): Reach => (p.email || p.has_push ? 'normal' : p.phone && smsIsOn() ? 'sms_only' : 'none')
 
 function crewOf(tx: Tx, eventId: string) {
   type Row = Contact & Pick<CrewMember, 'active' | 'duty' | 'response'> & {

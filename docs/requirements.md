@@ -165,7 +165,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-CREW-3 Assign people to shifts [U][D].** One or more people per shift, each with an optional role such as "Sound" (free text). Several shifts can be picked for one person in one step.
 - One person can work several shifts, but appears at most once on each. Inactive people cannot be assigned, and nobody can be added to a shift that is over.
 - Every new assignment starts as **pending**. On a tentative event it is marked "not asked yet".
-- If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number. The manager then has to call [A].
+- If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number or while SMS is off. The manager then has to call [A].
 
 **FR-CREW-4 Accept or decline each shift [D].** An employee answers every shift separately on the PWA, and can change an answer until that shift ends. A declined shift stays visible to them, marked "Declined", until then.
 - The manager sees the state (not asked yet, pending, accepted, declined) and when it changed.

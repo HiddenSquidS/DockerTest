@@ -225,11 +225,9 @@ function Clash({ other, event }: { other: BusyWith; event: CrewEvent }) {
 function ReachWarning({ person }: { person: Candidate }) {
   const t = useTranslations('crew.assign')
   if (person.reach === 'normal') return null
-  return (
-    <Notice tone="warn">
-      {person.reach === 'sms_only' ? t('smsOnly', { name: person.name, phone: person.phone?.text ?? '' }) : t('noReach', { name: person.name })}
-    </Notice>
-  )
+  const { name, phone } = person
+  if (!phone) return <Notice tone="warn">{t('noReach', { name })}</Notice>
+  return <Notice tone="warn">{t(person.reach === 'sms_only' ? 'smsOnly' : 'phoneOnly', { name, phone: phone.text })}</Notice>
 }
 
 function Refusal({ save }: { save: { message: string | null; failure: { details?: Record<string, unknown> } | null } }) {

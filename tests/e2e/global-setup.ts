@@ -5,7 +5,7 @@ import { createTestDatabase, dropTestDatabase } from '../integration/database'
 /** Settings of the server under test, without its database */
 export const serverEnv = (port: string) => ({
   ...process.env, APP_URL: `http://localhost:${port}`, PORT: port, HOSTNAME: '0.0.0.0',
-  BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-000', AUTH_RATE_LIMIT: 'off', SMTP_HOST: 'localhost', SMTP_PORT: process.env.E2E_SMTP_PORT ?? '1', MAIL_FROM: 'Backline <no-reply@example.com>',
+  BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-000', AUTH_RATE_LIMIT: 'off', SMS_PROVIDER: 'log', SMTP_HOST: 'localhost', SMTP_PORT: process.env.E2E_SMTP_PORT ?? '1', MAIL_FROM: 'Backline <no-reply@example.com>',
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ?? 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
 })
 
