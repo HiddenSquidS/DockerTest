@@ -43,7 +43,7 @@ export function DateTimeInput({ label, value, onChange, timeZone, hint, error, d
   return (
     <fieldset className={cn('grid min-w-0 content-start gap-1.5', className)}>
       <legend className="mb-1.5 font-semibold">{label}</legend>
-      <div className="grid grid-cols-[3fr_2fr] gap-2">
+      <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,3fr)] gap-2 max-sm:[&_input]:px-2">
         <Input type="date" aria-label={t('date')} value={date} onChange={(e) => set(e.target.value, time)} {...shared} />
         <Input type="time" aria-label={t('time')} value={time} onChange={(e) => set(date, e.target.value)} {...shared} />
       </div>
