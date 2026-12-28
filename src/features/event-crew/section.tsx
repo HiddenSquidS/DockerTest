@@ -82,7 +82,7 @@ function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEve
         {!person.active && <p className="text-sm text-soft">{t('person.inactive')}</p>}
       </div>
       <Answer person={person} timeZone={event.timeZone} />
-      {readOnly || !person.mine ? <span /> : <div className="max-lg:col-start-2 max-lg:row-start-1 max-lg:row-span-2 -mt-1"><PersonButton event={event} shift={times} person={plain} /></div>}
+      {readOnly || !person.mine ? <span className="max-lg:hidden lg:w-22" /> : <div className="-mt-1 max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 lg:flex lg:w-22 lg:justify-end"><PersonButton event={event} shift={times} person={plain} /></div>}
       {undelivered.length > 0 && <p className="col-span-full text-sm text-soft">{undelivered.map((u) => undeliveredText(t, u)).join('. ')}.</p>}
       {overlaps.map((o) => (
         <div key={o.key} className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-wait-ink">

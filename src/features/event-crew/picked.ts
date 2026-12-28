@@ -1,4 +1,4 @@
-import type { Candidate } from './queries'
+import type { Candidate, TeamChoice } from './queries'
 
 /** Id of a person or shift to the job typed for it */
 export type Picked = Record<string, string>
@@ -9,6 +9,15 @@ export const nobody: PickedPeople = { picked: {}, teams: [], brought: {} }
 function without<T>(from: Record<string, T>, id: string) {
   const { [id]: _, ...rest } = from
   return rest
+}
+
+const MANY_TEAMS = 6
+const FIRST_TEAMS = 4
+/** Which teams stand above the people at first, so that these stay in sight in a company with many: the event's own and the chosen ones, then others. */
+export function firstTeams(teams: TeamChoice[], chosen: string[]): string[] {
+  if (teams.length <= MANY_TEAMS) return teams.map((team) => team.id)
+  const near = teams.filter((team) => team.onEvent || chosen.includes(team.id))
+  return [...near, ...teams.filter((team) => !near.includes(team)).slice(0, Math.max(0, FIRST_TEAMS - near.length))].map((team) => team.id)
 }
 
 export const toggle = (picked: Picked, id: string): Picked => (id in picked ? without(picked, id) : { ...picked, [id]: '' })

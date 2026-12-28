@@ -12,7 +12,7 @@ import { formatRange } from '@/lib/time'
 import { assign } from './actions'
 import { OverlapConfirm } from './overlap-confirm'
 import { otherShiftText } from './overlap-text'
-import { chooseTeams, nobody, toggle, togglePerson, type Picked } from './picked'
+import { chooseTeams, firstTeams, nobody, toggle, togglePerson, type Picked } from './picked'
 import type { BusyWith, Candidate, CrewShift, TeamChoice } from './queries'
 import type { CrewEvent } from './shift-dialog'
 import { useCrewAction } from './use-crew-action'
@@ -45,6 +45,10 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
   const [search, setSearch] = useState('')
   const [onlyTeam, setOnlyTeam] = useState('')
   const [people, setPeople] = useState(nobody)
+  const others = candidates.filter((c) => !shift.crew.some((p) => p.employeeId === c.id))
+  const offered = (chosen: string[]) => teams.filter((team) => chosen.includes(team.id) || others.some((c) => c.teams.includes(team.id)))
+  const [atFirst, setAtFirst] = useState(() => firstTeams(offered([]), []))
+  const [everyTeam, setEveryTeam] = useState(false)
   const { picked } = people
   const count = Object.keys(picked).length
   const save = useCrewAction(assign, ({ told }) => {
@@ -53,7 +57,6 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
   })
   if (save.overlaps) return <OverlapConfirm overlaps={save.overlaps} busy={save.busy} onAllow={save.allow} onBack={save.clear} />
 
-  const others = candidates.filter((c) => !shift.crew.some((p) => p.employeeId === c.id))
   if (!others.length)
     return (
       <>
@@ -64,7 +67,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
 
   const wanted = search.trim().toLocaleLowerCase()
   const shown = others.filter((c) => c.id in picked || (c.name.toLocaleLowerCase().includes(wanted) && (!onlyTeam || c.teams.includes(onlyTeam))))
-  const withPeople = teams.filter((team) => people.teams.includes(team.id) || others.some((c) => c.teams.includes(team.id)))
+  const withPeople = offered(people.teams)
   const newOnEvent = teams.filter((team) => people.teams.includes(team.id) && !team.onEvent)
   const clashOf = (c: Candidate) => c.busy.filter((b) => b.shiftId === shift.id).map((b) => b.other)
   const groups = [
@@ -82,11 +85,25 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
       <Refusal save={save} />
       {withPeople.length > 0 && !wanted && ( // out of the way while searching: above a phone's keyboard there is little room
         <div className="mb-4">
-          <TeamCheckboxes legend={t('teams')} hint={t('teamsHint')} teams={withPeople} value={people.teams} onChange={(chosen) => setPeople((now) => chooseTeams(now, chosen, others))} />
+          <TeamCheckboxes legend={t('teams')} hint={t('teamsHint')} teams={everyTeam ? withPeople : withPeople.filter((team) => atFirst.includes(team.id))} value={people.teams} onChange={(chosen) => setPeople((now) => chooseTeams(now, chosen, others))} />
+          {(everyTeam || withPeople.some((team) => !atFirst.includes(team.id))) && (
+            <Button
+              size="small"
+              variant="secondary"
+              className="mt-1"
+              aria-expanded={everyTeam}
+              onClick={() => {
+                setAtFirst(firstTeams(withPeople, people.teams))
+                setEveryTeam(!everyTeam)
+              }}
+            >
+              {t(everyTeam ? 'fewerTeams' : 'moreTeams', { count: withPeople.length })}
+            </Button>
+          )}
         </div>
       )}
       {others.length > 7 && (
-        <div role="search" className="sticky top-0 z-10 -mx-5 flex gap-2 bg-paper px-5 pt-1 pb-4 sm:-mx-6 sm:px-6">
+        <div role="search" className="sticky -top-5 z-10 -mx-5 -mt-3 flex gap-2 bg-paper px-5 pt-4 pb-4 sm:-top-6 sm:-mx-6 sm:px-6">
           <Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1" />
           {withPeople.length > 0 && (
             <Select aria-label={t('onlyTeam')} value={onlyTeam} onChange={(e) => setOnlyTeam(e.target.value)} className="w-36 shrink-0 sm:w-44">
@@ -99,7 +116,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
       {!groups.length && <p className="text-soft">{t(onlyTeam ? 'noMatchTeam' : 'noMatch')}</p>}
       {groups.map((group) => (
         <fieldset key={group.title} className="mb-4 min-w-0">
-          <legend className="font-medium">{group.title}</legend>
+          <legend className="mb-1.5 font-medium">{group.title}</legend>
           <div className="divide-y divide-line border-y border-line">
             {group.people.map((c) => (
               <PickRow
@@ -180,7 +197,7 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
         <>
           <ReachWarning person={person} />
           <fieldset className="my-4 min-w-0">
-            <legend className="font-medium">{t('shifts')}</legend>
+            <legend className="mb-1.5 font-medium">{t('shifts')}</legend>
             <div className="divide-y divide-line border-y border-line">
               {shifts.map((s) => {
                 const on = s.crew.some((c) => c.employeeId === person.id)
@@ -226,14 +243,14 @@ function PickRow({ label, notes, picked, disabled, onToggle, duty, onDuty, dutyL
   return (
     <div>
       <label className="flex tap items-start gap-3 py-2.5 has-disabled:text-soft">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-ink" aria-label={label} aria-describedby={notes.length ? id : undefined} checked={picked} disabled={disabled} onChange={onToggle} />
+        <input type="checkbox" className="mt-[0.15em] size-[1.15em] shrink-0 accent-ink" aria-label={label} aria-describedby={notes.length ? id : undefined} checked={picked} disabled={disabled} onChange={onToggle} />
         <span className="min-w-0">
           <span className="font-medium wrap-anywhere">{label}</span>
           <span id={id} className="block text-sm text-soft">{notes.map((note, i) => <span key={i} className="block">{note}</span>)}</span>
         </span>
       </label>
       {picked && (
-        <div className="grid gap-3 pb-3 pl-8">
+        <div className="grid gap-3 pb-3 pl-[calc(1.15em+0.75rem)]">
           <Input aria-label={dutyLabel} placeholder={`${t('duty')}. ${t('dutyHint')}`} value={duty} maxLength={60} onChange={(e) => onDuty(e.target.value)} />
           {warning}
         </div>
@@ -252,7 +269,7 @@ function ReachWarning({ person }: { person: Candidate }) {
   if (person.reach === 'normal') return null
   const { name, phone } = person
   if (!phone) return <Notice tone="warn">{t('noReach', { name })}</Notice>
-  return <Notice tone="warn">{t(person.reach === 'sms_only' ? 'smsOnly' : 'phoneOnly', { name, phone: phone.text })}</Notice>
+  return <Notice tone="warn">{t(person.reach === 'sms_only' ? 'smsOnly' : 'phoneOnly', { name, phone: phone.text.replaceAll(' ', '\u00a0') })}</Notice>
 }
 
 function Refusal({ save }: { save: { message: string | null; failure: { details?: Record<string, unknown> } | null } }) {

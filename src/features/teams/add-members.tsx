@@ -50,7 +50,7 @@ function PeopleForm({ team, onClose }: { team: TeamDetails; onClose: () => void 
     >
       {add.message && <Notice tone="error" className="mb-4">{add.message}</Notice>}
       {team.others.length > 7 && (
-        <div className="sticky top-0 z-10 -mx-5 bg-paper px-5 pt-1 pb-3 sm:-mx-6 sm:px-6">
+        <div className="sticky -top-5 z-10 -mx-5 -mt-3 bg-paper px-5 pt-4 pb-3 sm:-top-6 sm:-mx-6 sm:px-6">
           <Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       )}
