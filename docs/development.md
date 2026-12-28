@@ -18,6 +18,9 @@ npm run dev                         # http://localhost:3000, sign in as owner@de
 | `npm test` | Unit tests and tests on a real PostgreSQL (`TEST_DATABASE_URL`: a superuser connection) |
 | `npm run build && npm run e2e` | Browser tests against the production build. `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
 | `docs/database/run-tests.sh` | The rules inside the database |
+| `npx tsx scripts/make-icons.ts` | Draws the app icons again after a change to the logo |
+
+The service worker (offline reading, push) runs only in the production build, not in `npm run dev`.
 
 ## Where things go
 

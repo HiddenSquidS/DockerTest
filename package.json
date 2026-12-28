@@ -16,7 +16,7 @@
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed-demo.ts",
     "company:create": "tsx --env-file-if-exists=.env scripts/create-company.ts",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json && tsc --noEmit -p tsconfig.sw.json",
     "test": "vitest run",
     "e2e": "playwright test"
   },
