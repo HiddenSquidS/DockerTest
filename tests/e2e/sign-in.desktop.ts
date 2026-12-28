@@ -53,3 +53,8 @@ test('Cyrillic is drawn with Macedonian letters, not Bulgarian ones', async ({ p
   expect(files.filter((name) => name.includes('macedonian'))).toHaveLength(2)
   expect(files.filter((name) => name.includes('cyrillic'))).toEqual([])
 })
+
+test('the name of the app on the sign-in page is in the banner', async ({ page }) => {
+  await page.goto('/sign-in')
+  await expect(page.getByRole('banner')).toHaveText('Backline')
+})
