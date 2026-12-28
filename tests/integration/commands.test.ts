@@ -15,25 +15,26 @@ import { erasePerson } from '../../scripts/lib/erase-person'
 import { makeCompany } from './world'
 
 const password = 'a long enough password'
-const signIn = async (email: string) =>
-  (await POST(new Request('http://localhost:3000/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' }, body: JSON.stringify({ email, password }) }))).status
+const signIn = async (email: string, secret = password) =>
+  (await POST(new Request('http://localhost:3000/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' }, body: JSON.stringify({ email, password: secret }) }))).status
 
 let db: Client
 let dir: string
 beforeAll(async () => {
   db = new Client({ connectionString: process.env.MIGRATOR_DATABASE_URL })
   await db.connect()
-  // As in the image: one plain file per command, run by Node alone.
+  // As in the image: one plain file per command, run by Node alone, with the settings of `migrate` in compose.yaml.
   dir = mkdtempSync(join(tmpdir(), 'backline-commands-'))
-  execFileSync('npx', ['esbuild', 'scripts/erase-person.ts', 'scripts/change-login-email.ts', '--bundle', '--platform=node', '--format=esm', '--out-extension:.js=.mjs', `--outdir=${dir}`,
-    "--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"], { stdio: 'pipe' })
+  execFileSync('node', ['scripts/bundle.mjs', dir], { stdio: 'pipe' })
 })
 afterAll(async () => {
   await db.end()
   rmSync(dir, { recursive: true })
 })
 const command = (name: string, answers: string[]) => {
-  const { status, stdout, stderr } = spawnSync('node', [join(dir, `${name}.mjs`)], { input: `${answers.join('\n')}\n`, encoding: 'utf8', env: { NODE_ENV: 'production', PATH: process.env.PATH, MIGRATOR_DATABASE_URL: process.env.MIGRATOR_DATABASE_URL } })
+  const { PATH, APP_URL, MIGRATOR_DATABASE_URL, DATABASE_URL, BETTER_AUTH_SECRET } = process.env
+  const env = { NODE_ENV: 'production', PATH, APP_URL, MIGRATOR_DATABASE_URL, DATABASE_URL, BETTER_AUTH_SECRET } as NodeJS.ProcessEnv
+  const { status, stdout, stderr } = spawnSync('node', [join(dir, `${name}.mjs`)], { input: `${answers.join('\n')}\n`, encoding: 'utf8', env })
   return { status, text: stdout + stderr }
 }
 
@@ -113,4 +114,16 @@ test('change-login-email: signs in with the new address and the same password', 
   const other = await makeCompany()
   await expect(changeLoginEmail(db, userId, other.email.toUpperCase())).rejects.toThrow('already uses')
   await expect(changeLoginEmail(db, userId, 'nonsense')).rejects.toThrow('not an email')
+})
+
+test('create-company: a wrong answer is explained and asked again, and the owner can sign in', async () => {
+  const taken = await makeCompany()
+  const email = `first-${taken.companyId}@example.com`
+  const { status, text } = command('create-company', ['First company', 'Macedonia', 'mk', 'Skopje', 'europe/skopje', '02 1', '02 311 1222', 'Olga Owner', 'olga', taken.email.toUpperCase(), email])
+  expect(text).toMatch(/not a country code[\s\S]*time zone is not known[\s\S]*not a phone number in MK[\s\S]*not an email address[\s\S]*already signs in with this[\s\S]*Created/)
+  expect(status).toBe(0)
+  const { rows } = await db.query('select c.country, c.time_zone, c.contact_phone, p.role from companies c join employees p on p.company_id = c.id where p.email = $1', [email])
+  expect(rows).toEqual([{ country: 'MK', time_zone: 'Europe/Skopje', contact_phone: '+38923111222', role: 'owner' }])
+  const first = /password (\S+)/.exec(text)![1]!
+  expect(await signIn(email, first)).toBe(200)
 })
