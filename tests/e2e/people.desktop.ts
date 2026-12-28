@@ -60,7 +60,8 @@ test('add a person, invite them, and they sign in; then deactivate them', async 
   await page.goto('/people')
   await page.getByLabel('Search by name').fill(id)
   await expect(page.getByText(`Nobody matches “${id}”`)).toBeVisible()
-  await page.getByLabel(/^Show inactive/).check()
+  await page.getByLabel(/^Show inactive/).click() // not check(): the tick follows the address, a moment later
+  await expect(page.getByLabel(/^Show inactive/)).toBeChecked()
   await page.getByRole('link', { name }).click()
   await page.getByRole('button', { name: 'Reactivate' }).click()
   await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible()
