@@ -348,14 +348,14 @@ SELECT s.starts_at, s.ends_at, e.status FROM events e JOIN event_shifts s ON s.e
 UPDATE shift_assignments SET response = $answer, responded_at = now(), responded_by = $employee
 WHERE shift_id = $shift AND employee_id = $employee;
 
---   declined: tell the manager who assigned them, or all owners if that person is no longer an active owner or manager
+--   declined: tell the manager who assigned them; all other owners if that is the person themselves or no longer an active owner or manager
 INSERT INTO notifications (company_id, event_id, employee_id, kind, data)
 SELECT a.company_id, a.event_id, m.id, 'declined', jsonb_build_object('employee_id', a.employee_id,
        'changes', jsonb_build_array(jsonb_build_object('shift_id', a.shift_id, 'change', 'declined')))
-FROM shift_assignments a JOIN employees m ON m.role <> 'employee' AND m.deactivated_at IS NULL
+FROM shift_assignments a JOIN employees m ON m.id <> a.employee_id AND m.role <> 'employee' AND m.deactivated_at IS NULL
 WHERE a.shift_id = $shift AND a.employee_id = $employee AND a.response = 'declined'
   AND (m.id = a.assigned_by OR m.role = 'owner' AND NOT EXISTS (SELECT FROM employees x
-       WHERE x.id = a.assigned_by AND x.role <> 'employee' AND x.deactivated_at IS NULL));
+       WHERE x.id = a.assigned_by AND x.id <> a.employee_id AND x.role <> 'employee' AND x.deactivated_at IS NULL));
 
 -- 5.10 Confirm. The list comes before the UPDATE, which would stop at the first problem and name only that one
 BEGIN;

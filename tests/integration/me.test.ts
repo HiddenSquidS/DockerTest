@@ -209,6 +209,20 @@ describe('answering a shift', () => {
     expect(await told(c, event.id)).toEqual([boss.id])
   })
 
+  test('a no to a shift someone gave themselves goes to the other owners', async () => {
+    const boss = await c.person({ role: 'manager' })
+    const [event, own] = [await c.event(), await c.event()]
+    const [shift, ownersShift] = [await c.shift(event), await c.shift(own)]
+    for (const [e, s, id] of [[event, shift, boss.id], [own, ownersShift, c.owner.employeeId]] as const) {
+      await setStatus(c, e.id, 'confirmed')
+      await assign(c, s, [{ id }], id)
+    }
+    await say(boss.member, shift, 'declined')
+    expect(await told(c, event.id)).toEqual([c.owner.employeeId])
+    await say(c.owner, ownersShift, 'declined')
+    expect(await told(c, own.id)).toEqual([]) // nobody else to tell
+  })
+
   test('a no goes to all active owners if whoever assigned them is no longer an active manager', async () => {
     const boss = await c.person({ role: 'manager' })
     const second = await c.person({ role: 'owner' })

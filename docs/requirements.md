@@ -211,7 +211,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Asked for a shift: event confirmed, newly assigned, or asked again | The employee | If close to the shift |
 | Taken off a shift | The employee, unless they had declined | No |
 | Location changed | Pending and accepted crew, with old and new place | No |
-| Employee declined in the app (not when a manager records it) | The manager who assigned them, or all owners if that person is no longer an active owner or manager | No |
+| Employee declined in the app (not when a manager records it) | The manager who assigned them. If that is the person themselves, or no longer an active owner or manager: all other owners | No |
 
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
 - **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
