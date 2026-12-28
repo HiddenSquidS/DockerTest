@@ -27,7 +27,7 @@ export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; 
   const archived = clash.state === 'archived' && (clash.problem === 'not_in_service' || !labels)
   if (archived || clash.problem === 'not_in_service') {
     const state = tagged ? '' : `${t('state', { who, count: count || 1, state: clash.state })} `
-    return state + (archived ? t('archived') : t(event.confirmed ? 'notInService' : 'notInServicePlan', { who }))
+    return state + (archived ? t('archived') : t(event.confirmed ? 'notInService' : 'notInServicePlan', { who: tagged ? who : t('it', { count: count || 1 }) }))
   }
   if (labels && other) {
     if (other.id === event.id) return t('twice', { who, count })

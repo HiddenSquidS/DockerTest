@@ -24,6 +24,7 @@
     "notInService": "Swap {who} for another unit.",
     "notInServicePlan": "Swap {who} for another unit before you confirm.",
     "state": "{who} {count, plural, one {is} other {are}} {state, select, archived {archived} retired {retired} other {out of service}}.",
+    "it": "{count, plural, one {it} other {them}}",
     "archived": "Take it off this event and add another item.",
     "tooFew": "{who, select, none {} other {{who}: }}{left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}, you planned {planned, number}.",
     "alsoBooked": "<event></event> has {quantity, number}, {times}.",
