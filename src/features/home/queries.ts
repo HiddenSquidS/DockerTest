@@ -1,0 +1,40 @@
+import { sql } from 'drizzle-orm'
+import { rows, withCompany } from '@/db/with-company'
+import type { CrewCounts } from '@/features/event-crew/crew-strip'
+import { requireManager, type Member } from '@/lib/permissions'
+
+/** What the company has set up so far */
+export async function getSetup(member: Member) {
+  requireManager(member)
+  const [setup] = await withCompany(member.companyId, member.userId, (tx) =>
+    rows<{ timeZone: string; items: number; people: number; anyEvent: boolean }>(tx, sql`
+      select c.time_zone as "timeZone", (select count(*)::int from equipment_items where archived_at is null) as items,
+             (select count(*)::int from employees where deactivated_at is null and id <> ${member.employeeId}) as people, exists (select from events) as "anyEvent"
+        from companies c where c.id = ${member.companyId}`),
+  )
+  return setup!
+}
+
+export type NextEvent = { id: string; name: string; place: string; status: 'tentative' | 'confirmed'; timeZone: string; startsAt: Date; endsAt: Date; shifts: number; crew: CrewCounts }
+
+/** The next open events, those running now first (query 5.12), and how the crew of each stands */
+export async function getNextEvents(member: Member): Promise<NextEvent[]> {
+  requireManager(member)
+  type Row = Omit<NextEvent, 'timeZone' | 'startsAt' | 'endsAt' | 'crew'> & { time_zone: string; starts_at: Date; ends_at: Date; accepted: number; waiting: number; declined: number; not_asked: number }
+  const next = await withCompany(member.companyId, member.userId, (tx) =>
+    rows<Row>(tx, sql`
+      with next as materialized (
+        select id, name, location_name, status, time_zone, starts_at, ends_at from events
+         where status <> 'cancelled' and (gear_back_at > now() or app.event_closes_at(id) > now()) order by starts_at, id limit 8)
+      select e.id, e.name, e.location_name as place, e.status, e.time_zone, e.starts_at, e.ends_at, (select count(*)::int from event_shifts s where s.event_id = e.id) as shifts, c.*
+        from next e cross join lateral (
+          select count(*) filter (where a.response = 'accepted')::int as accepted, count(*) filter (where a.response = 'pending' and a.asked_at is not null)::int as waiting,
+                 count(*) filter (where a.response = 'declined')::int as declined, count(*) filter (where a.response = 'pending' and a.asked_at is null)::int as not_asked
+            from shift_assignments a where a.event_id = e.id) c
+       order by e.starts_at, e.id`, ['starts_at', 'ends_at']),
+  )
+  return next.map((e) => ({
+    id: e.id, name: e.name, place: e.place, status: e.status, timeZone: e.time_zone, startsAt: e.starts_at, endsAt: e.ends_at, shifts: e.shifts,
+    crew: { accepted: e.accepted, waiting: e.waiting, declined: e.declined, notAsked: e.not_asked },
+  }))
+}
