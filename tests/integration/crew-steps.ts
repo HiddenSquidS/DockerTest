@@ -1,0 +1,35 @@
+import { eq, sql } from 'drizzle-orm'
+import { saveEvent } from '@/db/save-event'
+import { events, notifications, shiftAssignments } from '@/db/schema'
+import { rows } from '@/db/with-company'
+import * as crew from '@/features/event-crew/service'
+import { toLocal } from '@/lib/time'
+import type { makeCompany } from './world'
+
+type World = Awaited<ReturnType<typeof makeCompany>>
+type Status = 'tentative' | 'confirmed' | 'cancelled'
+export const zone = 'Europe/Skopje'
+export const typed = (at: Date) => ({ local: toLocal(at, zone) })
+export const plus = (at: Date, hours: number) => new Date(at.getTime() + hours * 3_600_000)
+
+/** Steps the crew tests share, in the words of the requirements */
+export function crewSteps(a: World) {
+  const setStatus = (eventId: string, status: Status) => a.run((tx) => saveEvent(tx, eventId, () => tx.update(events).set({ status }).where(eq(events.id, eventId))))
+  return {
+    setStatus,
+    confirm: (eventId: string) => setStatus(eventId, 'confirmed'),
+    assign: (shift: { id: string; eventId: string }, people: { id: string }[], allowed: string[] = []) =>
+      crew.assign(a.owner, { eventId: shift.eventId, places: people.map((p) => ({ shiftId: shift.id, employeeId: p.id, duty: null })), allowed }),
+    /** As the person would do in the app (query 5.9) */
+    answer: (shiftId: string, employeeId: string, response: 'accepted' | 'declined') =>
+      a.run((tx) => tx.execute(sql`update shift_assignments set response = ${response}, responded_at = now(), responded_by = ${employeeId} where shift_id = ${shiftId} and employee_id = ${employeeId}`)),
+    crewOf: (shiftId: string) => a.run((tx) => tx.select().from(shiftAssignments).where(eq(shiftAssignments.shiftId, shiftId))),
+    messagesTo: (employeeId: string) => a.run((tx) => tx.select().from(notifications).where(eq(notifications.employeeId, employeeId)).orderBy(notifications.createdAt)),
+    /** What the worker would store for every waiting delivery of this person's messages */
+    delivered: (employeeId: string, status: 'sent' | 'failed' | 'skipped', channel?: 'email' | 'push' | 'sms') =>
+      a.run((tx) => tx.execute(sql`
+        update notification_deliveries d set status = ${status}, sent_at = case when ${status} = 'sent' then now() end, last_error = case when ${status} = 'sent' then null else 'no_address' end
+          from notifications n where n.id = d.notification_id and n.employee_id = ${employeeId} and d.status = 'pending' and (${channel ?? null}::text is null or d.channel = ${channel ?? null})`)),
+    allowedPairs: (employeeId: string) => a.run((tx) => rows<{ confirmed_by: string }>(tx, sql`select confirmed_by from crew_overlap_confirmations where employee_id = ${employeeId}`)),
+  }
+}
