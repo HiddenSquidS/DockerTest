@@ -808,6 +808,17 @@ CREATE TABLE push_subscriptions (
 );
 CREATE INDEX push_subscriptions_employee_idx ON push_subscriptions (company_id, employee_id);
 
+-- The key of each press of a button that saved something, written in the same transaction as the change. A browser
+-- or a person may send the same press again when the answer got lost: the primary key makes the second one fail as
+-- a whole. Deleted by the worker after two days.
+CREATE TABLE saved_requests (
+  company_id  uuid NOT NULL REFERENCES companies,
+  user_id     text NOT NULL,
+  key         uuid NOT NULL,                 -- random, made by the browser
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, user_id, key)
+);
+
 -- One row per message to one person, written in the same transaction as the change it reports.
 -- One save = at most one message per person, even if several of their shifts changed.
 -- Stores values, never finished text and nothing personal. data holds only what cannot be read later:
@@ -1265,6 +1276,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON invitations, equipment_categories, equip
 GRANT SELECT, INSERT, DELETE, UPDATE (duty, response, responded_at, responded_by, asked_at, asked_because)
   ON shift_assignments TO eventapp_web;
 GRANT SELECT, INSERT, DELETE ON event_units, event_bulk_items TO eventapp_web;     -- never the copied columns
+GRANT SELECT, INSERT, DELETE ON saved_requests TO eventapp_web;
 GRANT UPDATE (own_gear_out_at, own_gear_back_at) ON event_units TO eventapp_web;
 GRANT UPDATE (own_gear_out_at, own_gear_back_at, quantity) ON event_bulk_items TO eventapp_web;
 GRANT SELECT, INSERT, UPDATE (handled_at) ON notifications TO eventapp_web;

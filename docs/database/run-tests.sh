@@ -121,6 +121,9 @@ part_races() {
   web -c "SELECT t.unit('$A',113,112), t.event('$A',190,'09:00','12:00',61), t.unit('$A',190,112), t.event('$A',191,'09:00','12:00',62), t.unit('$A',191,112)" >/dev/null
   race "two whole events moved onto the same day, checks postponed" "SELECT t.move_whole(t.a(4,113),'3 days')" "SELECT t.move_whole(t.a(4,190),'2 days')" event_units_no_double_booking
 
+  race "one press of a button arrives twice" "INSERT INTO equipment_categories(company_id,name) VALUES ('$A','Once'); INSERT INTO saved_requests(company_id,user_id,key) VALUES ('$A','ua',t.a(9,1))" \
+    "INSERT INTO equipment_categories(company_id,name) VALUES ('$A','Twice'); INSERT INTO saved_requests(company_id,user_id,key) VALUES ('$A','ua',t.a(9,1))" saved_requests_pkey
+
   echo "# 14b. The same for crew"
   web -c "SELECT t.event('$A',n,'18:00','23:00',60,'tentative'), t.shift('$A',n,n,'08:00','12:00',60) FROM generate_series(200,203) n" >/dev/null
   race "confirm vs. assigning a person" "SELECT t.status(200,'confirmed')" "SELECT t.assign('$A',200,2)" accepted

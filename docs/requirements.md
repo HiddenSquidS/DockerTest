@@ -371,6 +371,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale. Lists of names follow the Macedonian alphabet |
 | NFR-11 | Traceability | For events, shifts, bookings and answers, the system stores who changed what, and when |
 | NFR-12 | Monitoring | Health check addresses for the app and for waiting messages, so that a stopped message worker is noticed within minutes, and an error log the operator can read. Messages on all three channels leave within 2 minutes under normal conditions |
+| NFR-13 | Lost connection | Pressing a button once never saves something twice, also if the connection breaks and the browser or the person repeats it. If no answer comes within 25 seconds, the button is free again and the app says that it does not know whether it was saved. Pressing the same button again is then safe. The menu works while waiting. Someone who has left the page or closed the dialog meanwhile still gets that message |
 
 ## 6. Offline behaviour of the PWA [A]
 

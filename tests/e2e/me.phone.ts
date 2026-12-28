@@ -38,7 +38,7 @@ test('answering: accept one shift, decline another, change an answer', async ({ 
 
 test('tapping twice on one spot answers one shift only', async ({ page }) => {
   const world = makeWorld()
-  await page.route('**/api/me/answer', async (route) => {
+  await page.route('**/api/actions/me/answerShift', async (route) => {
     await new Promise((r) => setTimeout(r, 300))
     await route.continue()
   })

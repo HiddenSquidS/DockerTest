@@ -19,8 +19,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
   const [busy, setBusy] = useState(false)
 
   async function accept(password: string): Promise<string | null> {
-    const result = await acceptInvitation({ token, password }).catch(() => null)
-    if (!result) return t('failed')
+    const result = await acceptInvitation({ token, password })
     if (!result.ok && result.error !== 'invitation_invalid') return errors(result.error)
     // Also after "invalid": an earlier click may have worked although its answer never arrived. The password tells.
     const answer = await postAuth('sign-in/email', { email, password })

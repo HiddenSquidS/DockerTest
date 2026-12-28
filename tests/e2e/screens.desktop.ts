@@ -42,8 +42,7 @@ test('a busy button keeps the focus and sends nothing twice', async ({ page }) =
   const name = unique('Once only')
   await page.getByLabel('Name', { exact: true }).fill(name)
   let sent = 0
-  await page.route('**/inventory/new', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue()
+  await page.route('**/api/actions/inventory/createItem', async (route) => {
     sent++
     await new Promise((resolve) => setTimeout(resolve, 600))
     await route.continue()

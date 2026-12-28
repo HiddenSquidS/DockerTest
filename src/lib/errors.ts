@@ -2,7 +2,7 @@ import { DbError } from '@/db/errors'
 
 /** Reasons the app refuses something. Each has a text in messages/en/errors.json, with the same key. */
 export const errorCodes = [
-  'not_signed_in', 'forbidden', 'not_found', 'invalid', 'reload', 'unexpected', 'no_answer', 'app_updated',
+  'not_signed_in', 'forbidden', 'not_found', 'invalid', 'reload', 'unexpected', 'offline', 'no_answer', 'not_loaded', 'already_saved', 'app_updated',
   // gear
   'unit_double_booked', 'bulk_not_enough', 'unit_not_bookable', 'equipment_still_booked', 'line_repeated', 'own_times_order',
   'gear_back_in_past', 'event_over', 'not_enough_free', 'gear_conflicts', 'gear_is_back', 'quantity_limit',
@@ -53,6 +53,7 @@ const byConstraint: Record<string, ErrorCode> = {
   employees_phone_international: 'phone_invalid',
   companies_phone_international: 'phone_invalid',
   company_keeps_an_owner: 'last_owner',
+  saved_requests_pkey: 'already_saved',
 }
 
 /** Turns any error into a code the screens can show. */

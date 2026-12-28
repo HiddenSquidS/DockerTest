@@ -3,11 +3,11 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 375 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 377 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-This version was tested on PostgreSQL 18.7, the version planned for production: all 375 checks pass. An earlier version also passed on 16.16.
+This version was tested on PostgreSQL 18.7, the version planned for production: all 377 checks pass. An earlier version, without `saved_requests`, also passed on 16.16.
 
-**In short:** 16 business tables, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
+**In short:** 16 business tables and 1 small one against saving twice, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
 ## 1. Diagram
 
@@ -33,6 +33,7 @@ erDiagram
   employees ||--o{ notifications : receives
   notifications ||--|{ notification_deliveries : "one per channel"
   companies ||--o{ audit_log : records
+  companies ||--o{ saved_requests : "saved once"
 
   companies { uuid id PK
     text name
@@ -133,6 +134,9 @@ erDiagram
     int attempts
     timestamptz next_attempt_at
     uuid[] told_shifts "what the text said" }
+  saved_requests { text user_id PK
+    uuid key PK
+    timestamptz created_at }
 ```
 
 Every table except `companies` also has `company_id`. The diagram leaves out some columns.
@@ -157,6 +161,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `notifications` | One message about an event to one person. Stores values, not finished text, so it can be translated. Invitation and password-reset emails never go here, because the queue would then hold a usable link |
 | `notification_deliveries` | The sending queue: one row per message and channel, each with its own status, attempts and next try |
 | `audit_log` | Who changed what on events, shifts, crew, gear and people. Written by triggers; the app can only read it. This is how "who changed it, and when" (NFR-11) is kept; v1 has no screen for it |
+| `saved_requests` | The key of each press of a button that saved something, in the same transaction as the change. When the same press arrives again, its key is refused and the whole transaction with it. The worker deletes keys after two days |
 | `auth.users`, `sessions`, `accounts`, `verifications` | **Owned by the login library** (a stand-in shaped like Better Auth's tables). Generate the real ones with the library. Our tables only refer to `auth.users(id)` |
 | `auth.login_attempts` | Ours. Failed sign-ins per address, for the limit of 10 in 15 minutes |
 

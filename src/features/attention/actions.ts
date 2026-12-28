@@ -1,5 +1,4 @@
-'use server'
-import { action } from '@/lib/action'
-import * as service from './service'
+import { actionsOf } from '@/lib/send-action'
+import type * as handlers from './handlers'
 
-export const markTold = action(service.toldSchema, service.markTold)
+export const { markTold } = actionsOf<typeof handlers>('attention')

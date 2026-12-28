@@ -9,8 +9,9 @@ import { Notice } from '@/components/ui/feedback'
 import { useAction } from '@/components/use-action'
 import { cn } from '@/lib/cn'
 import { formatDay, formatRange } from '@/lib/time'
+import { answerShift } from './actions'
 import { saveCopy } from './saved-copy'
-import { sendAnswer } from './send-answer'
+import type { AnswerInput } from './schemas'
 import type { EventShift, MyAnswer, MyEvent } from './types'
 import { useOnline } from './use-online'
 
@@ -39,19 +40,21 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
   const [tapped, setTapped] = useState<'accepted' | 'declined' | null>(null)
   const other = useRef<HTMLButtonElement>(null)
   const toFocus = useRef(false)
-  const action = useAction(sendAnswer, {
+  const action = useAction(async (input: AnswerInput) => {
+    const result = await answerShift(input)
+    if (result.ok) void saveCopy() // also if they have gone to another page meanwhile
+    return result
+  }, {
     onDone: (given) => {
       toast.success(t(`answer.${given}`, { shift: shift.name, day: formatDay(new Date(shift.startsAt), timeZone) }))
       toFocus.current = true
       onAnswered?.()
-      void saveCopy()
     },
     onFail: ({ error }) => {
       // A toast, because the entry may move or disappear when the page shows the new state, and a notice inside it with it.
       const refusal = refusals.find((r) => r === error)
       if (refusal) toast.error(t(`refused.${refusal}`))
-      else if (error === 'not_signed_in' || error === 'no_answer') toast.error(te(error))
-      else if (!isOldPage(error)) toast.error(t('refused.unexpected'))
+      else if (!isOldPage(error)) toast.error(te(error), { duration: 10_000 })
       if (refusal || isOldPage(error) || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
     },
   })

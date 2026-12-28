@@ -1,3 +1,4 @@
+import { giveUp } from '@/lib/send-action'
 import { forgetCopy } from './saved-copy'
 import { stored } from './stored'
 
@@ -31,7 +32,7 @@ export async function pushState(): Promise<PushState> {
 const subscription = async () => (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()) ?? null
 
 const send = async (method: 'POST' | 'DELETE', body: unknown) => {
-  const response = await fetch('/api/push', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const response = await fetch('/api/push', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: giveUp() })
   if (!response.ok) throw new Error(`push ${response.status}`)
 }
 
@@ -86,7 +87,7 @@ export async function signOut() {
   const device = await subscription()
   const forgotten = device !== null && (await send('DELETE', { endpoint: device.endpoint }).then(() => true, () => false))
   try {
-    const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: giveUp() })
     if (!response.ok) throw new Error(`sign-out ${response.status}`)
   } catch (error) {
     if (forgotten) await send('POST', device).catch(() => {}) // otherwise repaired at the next start

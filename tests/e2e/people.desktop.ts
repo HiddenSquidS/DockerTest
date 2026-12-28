@@ -176,4 +176,5 @@ test('a forgotten password: the page never tells who has a login, and the link w
   await visitor.getByLabel('New password').fill('a third good password')
   await visitor.getByRole('button', { name: 'Save new password' }).click()
   await expect(visitor.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
+  await expect(visitor.getByText('If you have just saved a new password, sign in with it.')).toBeVisible() // the answer to the first try can get lost
 })

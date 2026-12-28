@@ -27,9 +27,10 @@ The service worker (offline reading, push) runs only in the production build, no
 ## Where things go
 
 - `src/app`: pages and route handlers. Thin: check the member, load data, render. Route groups: `(auth)`, `(manage)` for owners and managers, `(me)` for everyone.
-- `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `actions.ts` (`'use server'`, one line per action), components.
+- `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `handlers.ts` (what the browser may ask for, one line per action), `actions.ts` (the same names for the components), components.
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
 - `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.
+- An action goes from a component through `src/lib/send-action.ts` to `src/app/api/actions` and its handler. There are no Next.js Server Actions; `tech-stack.md`, section 5, says why. A new feature is added to the list in that route.
 - `src/worker` takes messages from the queue, `src/messages` writes their text, `src/channels` hands them to email, push and the SMS provider.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
 - `drizzle`: the migrations. `db/init`: the database roles. `scripts`: commands for the developer and the server. `deploy`: scripts that run on the server, see `operations.md`.
@@ -45,6 +46,7 @@ The service worker (offline reading, push) runs only in the production build, no
 6. **Times**: moments are `Date`. What people type is `LocalTime` on the event's clock (`DateTimeInput`, `readLocalTime`). Show times with `formatDateTime` and `formatRange` in the event's zone, never with the browser's own formatting; they alone decide when the year is shown. When comparing a saved time with one from a form, remember that forms have whole minutes.
 7. **All text in `messages/en`**, sentence case, plain words, no jargon. A button says what it does ("Confirm event") and the message afterwards uses the same word.
 8. **No side effects inside `withCompany()`** (email, HTTP): the transaction may run twice.
+   **One action saves in one `withCompany()`**, and anything else comes after it. The key of the press is saved in the same transaction, so a press that arrives again changes nothing; a second transaction that failed would not be made up for.
 9. Migrations are SQL, written by hand: `npx drizzle-kit generate --custom --name=...`. Never change one that has been released. Keep `docs/database/schema.sql` equal to the result.
 
 ## Design

@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
-import { failureOf, useAction } from '@/components/use-action'
+import { useAction } from '@/components/use-action'
 import { cn } from '@/lib/cn'
+import { loaded } from '@/lib/send-action'
 import { formatDateTime, formatRange } from '@/lib/time'
 import { loadReplacements, removeGear, replaceUnit, setQuantity, setTimes } from './actions'
 import { LoadError } from './load-error'
@@ -26,7 +27,7 @@ export type View =
 
 /** Starts looking for replacements at the click, so that the list is there sooner. */
 export const swapView = (event: EventInfo, line: GearLine, only?: boolean): View => ({
-  show: 'swap', ids: [line.id], only, units: loadReplacements({ eventId: event.id, lineId: line.id }).catch(failureOf),
+  show: 'swap', ids: [line.id], only, units: loaded(loadReplacements({ eventId: event.id, lineId: line.id })),
 })
 
 /** It has left and is not back yet. */

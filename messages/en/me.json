@@ -33,8 +33,7 @@
     "event_cancelled": "This event was cancelled in the meantime. You do not need to answer.",
     "shift_over": "This shift is already over, so the answer can no longer change.",
     "not_found": "You are no longer on this shift.",
-    "place_changed": "The event is now at {place}. Please answer again.",
-    "unexpected": "Your answer was not saved. Check your connection and try again."
+    "place_changed": "The event is now at {place}. Please answer again."
   },
   "offline": {
     "banner": "Offline. Last updated {when}",
