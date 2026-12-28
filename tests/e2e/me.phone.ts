@@ -275,7 +275,7 @@ test('a push message is shown, also one the app cannot read', async ({ page, con
 
 test('only devices of real push services are saved, and only for people who are signed in', async ({ page, request }) => {
   expect((await request.get('/api/me/events')).status()).toBe(401)
-  expect((await request.post('/api/push', { data: {} })).status()).toBe(401)
+  expect((await request.post('/api/push', { headers: { origin: new URL(test.info().project.use.baseURL!).origin }, data: {} })).status()).toBe(401)
   await signInAs(page, 'ana')
   const post = (endpoint: string) => page.evaluate((e) => fetch('/api/push', { method: 'POST', body: JSON.stringify({ endpoint: e, keys: { p256dh: 'k', auth: 'a' } }) }).then((r) => r.status), endpoint)
   expect(await post('https://db:5432/')).toBe(400)

@@ -38,7 +38,7 @@ The service worker (offline reading, push) runs only in the production build, no
 ## Rules
 
 1. **Business data only through `withCompany()`** (or `editEvent()`, which includes it). Never import `db/client` in a feature.
-2. **Every page and every action checks the member itself**: `managerPage()`, `memberPage()`, or `action(...)`, whose service starts with `requireManager(member)` or similar. A hidden button is not a check. The company comes from `member`, never from the browser.
+2. **Every page and every action checks the member itself**: `managerPage()`, `memberPage()`, or `action(...)`, whose service starts with `requireManager(member)` or similar. A hidden button is not a check. The company comes from `member`, never from the browser. A route handler that uses the login is wrapped in `forOwnPages()`; Server Actions have that check built in.
 3. **Every change to an event goes through `editEvent()`.** It locks, refuses cancelled and closed events, and writes the messages to the crew. Nothing else writes `notifications`, except an employee's "no" (query 5.9).
 4. **Services take `(member, input)`** and throw `AppError(code)`. Codes are in `src/lib/errors.ts`, their texts in `messages/en/errors.json`. Check first and give details; the constraints in the database are the safety net.
 5. **Nothing personal in logs, errors or addresses**: no names, emails, phone numbers, tokens or request bodies. Log only with `log` and `errorFields()`.
