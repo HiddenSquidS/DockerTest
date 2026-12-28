@@ -33,9 +33,10 @@ Certificates for HTTPS are fetched and renewed automatically, but only once this
 Do this once, in the repository on github.com.
 
 1. Create the build key on any computer with a terminal: `openssl rand -base64 32`. In the repository open **Settings → Secrets and variables → Actions → New repository secret**, name `SERVER_ACTIONS_KEY`, and paste it. Never change it later: it lets forms that are open during an update still be saved.
-2. Open **Actions**. Each change to the `main` branch is tested, and then becomes a new version. Start the last run again if it ran before the key was there. All parts must be green.
-3. On the account's **Packages** page there are now two packages: one named like the repository and one ending in `-backup`. Leave them **private**.
-4. The server needs a token to download them: **Settings (of your account) → Developer settings → Personal access tokens → Tokens (classic)**, with only `read:packages` ticked. Note when it expires: after that, updates fail until you sign in on the server with a new one.
+2. Bring the code into the `main` branch, because only that branch becomes a version. If `main` holds little more than a README, the code still waits in another branch: open **Pull requests → New pull request**, with `main` as "base" and the other branch as "compare". Create it, wait until its check is green, and choose **Merge pull request**.
+3. Open **Actions**. Each change to `main` is tested, and then becomes a new version, which usually takes less than half an hour. All parts must be green. If a run ended red because the key was missing, open it and choose **Re-run failed jobs**.
+4. On the account's **Packages** page there are now two packages: one named like the repository and one ending in `-backup`. Leave them **private**.
+5. The server needs a token to download them: **Settings (of your account) → Developer settings → Personal access tokens → Tokens (classic)**, with only `read:packages` ticked. Note when it expires: after that, updates fail until you sign in on the server with a new one.
 
 ## 4 Server
 
@@ -56,7 +57,7 @@ docker run --rm --user root --volume "$PWD:/server" ghcr.io/YOUR-ACCOUNT/YOUR-RE
 bash setup.sh ghcr.io/YOUR-ACCOUNT/YOUR-REPOSITORY
 ```
 
-`docker login` asks for a password: paste the token of step 3.4. `setup.sh` makes the settings file `.env` with random passwords and the keys for push messages, and plans the nightly backup.
+`docker login` asks for a password: paste the token of section 3, step 5. `setup.sh` makes the settings file `.env` with random passwords and the keys for push messages, and plans the nightly backup.
 
 **Every command from here on is typed in `/opt/backline`.**
 
@@ -107,7 +108,7 @@ Create the company and its first owner. The questions have a suggestion in brack
 docker compose run --rm migrate node create-company.mjs
 ```
 
-It ends with a password. Open `https://YOUR-DOMAIN`, sign in with the owner's email and this password, and change it in your profile. Then fill in the company settings, above all the contact phone: it stands in every message.
+It ends with a password. Open `https://YOUR-DOMAIN`, sign in with the owner's email and this password, and change it in your profile. Then fill in the company settings, above all the phone number for crew: it stands in every message.
 
 Two last things now, not later:
 
@@ -115,7 +116,7 @@ Two last things now, not later:
 docker compose run --rm backup
 ```
 
-It must end in `Backup done.` And test the email: sign out, choose "Forgot password", and check that the message arrives, not in spam.
+It must end in `Backup done.` And test the email: sign out, choose "Forgot your password?", and check that the message arrives, not in spam.
 
 ## 9 SMS
 
@@ -144,7 +145,7 @@ Do this with a real iPhone and a real Android phone before the crew gets the app
 | 3. Open it **from the new icon**. On an iPhone it may ask you to sign in again; that is normal | | |
 | 4. Turn on notifications in the app and allow them | | |
 | 5. In the office, confirm an event with this person. A notification appears within 2 minutes, also with the phone locked | | |
-| 6. Tap it: the right event opens. Answer "yes"; the office sees it | | |
+| 6. Tap it: the right event opens. Tap "Accept"; the office sees it | | |
 | 7. Change the shift time: a new notification with the new time; the app asks again | | |
 | 8. Airplane mode: open the app. The next events are there, with the time of the last update | | |
 | 9. Cancel the event: a notification says so | | |
@@ -165,8 +166,10 @@ Set up these three alarms. They should reach a phone, not only a mailbox: when e
 After you have corrected a setting, `/health/messages` stays at 503 until the waiting messages have left, which can take an hour. It does not see a message that was refused for good, or that a provider keeps putting off. Therefore **once a week**, and whenever someone misses a message, look at the error log. No answer is good:
 
 ```
-docker compose logs --since 168h web worker | grep '"level":50'
+docker compose logs --since 168h web worker | grep -E '"level":(40|50)|⨯'
 ```
+
+Section 14 explains the word after `"code":`. A single `email_550` is one wrong address; the same code many times is a fault. Lines without a code, or with ⨯, come from the app itself: if they come back, send them to the programmer.
 
 **Once a month:** free disk space (`df -h /`, below 80%), the SMS balance, and waiting system updates (`apt update && apt upgrade`, then `reboot` at a quiet time; the app starts by itself).
 
@@ -186,7 +189,16 @@ It makes a backup, downloads the newest version, restarts the app and waits unti
 
 ## 13 Backup and restore
 
-A backup is made every night at 03:17 server time, encrypted, and kept for 14 days. What it said last is in `backup.log`. To make one now: `docker compose run --rm backup`.
+A backup is made every night at 03:17 server time, encrypted. Kept are all backups of the last 3 days, and one a day for 14 days. What it said last is in `backup.log`. To make one now: `docker compose run --rm backup`.
+
+**If the backup failed**, read `cat backup.log`. Correct what it names, then make a backup now; it must end in `Backup done.`
+
+| What it says | What to do |
+|---|---|
+| `config file already exists` | The storage answers, but `RESTIC_PASSWORD` is not the one of these backups: put back the one from your safe |
+| `repository is already locked` | Another backup is running, or one was cut off, for example by a restart. Try again after half an hour |
+| Nothing, or an error with the address of the storage | The storage is not reached or refuses the key: check `RESTIC_REPOSITORY`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It tries for up to half an hour before it gives up |
+| `connection to server at "db"` | The database is away: section 15 |
 
 **Restore on the same server.** Everything entered since the backup is lost.
 
@@ -212,7 +224,17 @@ The third line takes the newest backup. For another one, add its id from the lis
 
 Messages that were waiting at the moment of the backup and are not older than 24 hours are sent, possibly for the second time.
 
-**Practise this on a spare server before launch and every three months**, and write down how long it took; the aim is under 4 hours. On the spare server, set `SMTP_HOST=localhost` and `SMS_PROVIDER=off` in `.env` and clear `BACKUP_PING_URL`, so that it does not write to your crew. Do not start the nightly backup there: `rm /etc/cron.d/backline`. A copy also holds the phones of the crew for push messages, so restore a backup in which nothing was waiting, or do not start the `worker`: `docker compose up -d --wait web caddy`.
+**Practise this before launch and every three months** on a spare server, and write down how long it took; the aim is under 4 hours. The copy holds the real crew and the keys to the real backups. So give it an address of its own, never start its `worker`, and never run `update.sh` or a backup there.
+
+1. Add a DNS record such as `test.example.com` for the spare server (section 2). Leave the one of the real app as it is.
+2. Do section 4, but stop before `bash setup.sh`. Create `.env` with the copy from your password safe, and change four lines before anything starts: `DOMAIN=test.example.com`, `SMTP_HOST=localhost`, `SMS_PROVIDER=off`, and `BACKUP_PING_URL=` with nothing behind it. Do not run `setup.sh`: it would plan the nightly backup.
+3. ```
+   docker compose up -d --wait db
+   docker compose run --rm backup restore.sh
+   docker compose up -d --wait web caddy
+   ```
+4. Open `https://test.example.com`, sign in and look at the newest events.
+5. Delete the spare server and its DNS record.
 
 ## 14 When messages do not leave
 
@@ -236,11 +258,11 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 | `email_535`, `email_530` | The email account refuses the user name or password | Correct `SMTP_USER` and `SMTP_PASSWORD` |
 | `email_timeout`, or a word after `email_`, such as `email_econnrefused` or `email_enotfound` | The email server cannot be reached | Check `SMTP_HOST` and `SMTP_PORT`. Does the server host block email ports? |
 | The same with `sms_` or `push_` | The server cannot reach the provider | Wait. If it lasts, check `SMS_BASE_URL` and the internet connection of the server |
-| `email_550` and other numbers from 500 | This address does not exist or refuses us | Correct the person's email. If it is everyone: check SPF and DKIM, or a limit at the provider |
+| `email_550` and other numbers from 500, `email_address` | This address does not exist or refuses us | Correct the person's email. If it is everyone: check SPF and DKIM, or a limit at the provider |
 | `sms_401`, `sms_403` | Wrong SMS key, or it may not send | New key in `SMS_API_KEY` |
 | `sms_refused`, `sms_400` | The provider does not accept this SMS | Balance? Country allowed? Sender name registered? Number correct? |
 | `sms_undelivered` | The phone was off for hours, or the number is wrong | Call the person |
-| `sms_429`, `sms_500` to `sms_599`, and the same with `push_` | The provider is busy or has a fault | Wait: it is tried again |
+| `sms_429`, `sms_500` to `sms_599`, the same with `push_`, and `email_` with a number from 400 to 499 | The provider is busy or has a fault | Wait: it is tried again |
 | `push_401`, `push_403` | The push keys do not fit | Put back the `VAPID` keys from your safe |
 | `..._unknown` | The provider did not answer. It was tried once more | Nothing, if it is rare |
 | `..._internal` | A fault in the app | Send the log to the programmer |
@@ -261,7 +283,7 @@ Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 
 | `required variable ... is missing a value` | This setting is empty in `.env` |
 | `migrate` stopped with an error during an update | The old data is untouched. Go back to the earlier version (section 12) and send the log to the programmer |
 | `password authentication failed` | The database keeps the passwords from its first start. After changing them in `.env`: `docker compose up -d --wait db`, then `docker compose exec db bash /docker-entrypoint-initdb.d/01-roles.sh`, then `docker compose up -d --wait` |
-| `denied` when downloading | The GitHub token has expired: new token (section 3.4), `docker login` again |
+| `denied` when downloading | The GitHub token has expired: new token (section 3, step 5), `docker login` again |
 | The disk is full | `docker system prune --force`. **Never** add `--volumes`: that can delete the database |
 | Everything is odd | `docker compose down`, then `docker compose up -d --wait`. **Never** `down -v`: `-v` deletes the database |
 

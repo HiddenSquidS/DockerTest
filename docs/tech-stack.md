@@ -256,7 +256,7 @@ flowchart LR
 - Set a fixed `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` as a CI build secret from the first release. It makes it less likely that a form left open during an update fails to save. If one still does, keep what was typed and ask the person to reload.
 - Every service gets log rotation (`max-size: 10m`, `max-file: 5`) and a memory limit.
 - Local development runs only `db` in Docker, plus Mailpit to catch emails. SMS uses the `log` provider. Push works on `localhost` in a desktop browser; a phone needs an HTTPS address.
-- **Backups:** keep 14 daily (as the requirements say). Alert if one is missed. Do a real restore before launch and every 3 months.
+- **Backups:** keep 14 daily (as the requirements say) and everything from the last 3 days, so that a second backup on one day does not remove the first. Alert if one is missed. Do a real restore before launch and every 3 months.
 
 ## 9. Repo layout
 
