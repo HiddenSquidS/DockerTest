@@ -309,7 +309,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Travel time between two places is not included. The manager has to judge it, or make the shift longer.
 
 **BR-12 Deactivating a person.**
-- The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms.
+- The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms. Messages go only to active people, so if the person had been asked, the page tells the manager to call them.
 - Those shifts become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Shifts that have ended are unchanged; if one is later moved ahead or made longer, it becomes declined then.
 - Their sign-in, push messages and any unused invitation link stop working at once, and all sessions end. The record and history are kept. Reactivating does not bring old answers back.
 - A company always keeps at least one active owner with a login. Deactivating or demoting the last one is refused.

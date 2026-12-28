@@ -46,6 +46,14 @@ test('add a person, invite them, and they sign in; then deactivate them', async 
   const dialog = page.getByRole('dialog', { name: `Deactivate ${name}?` })
   await expect(dialog.getByText('This shift will be declined for them')).toBeVisible()
   await expect(dialog.getByRole('link', { name: event })).toBeVisible()
+  await expect(dialog.getByText('tell them yourself')).toHaveCount(0) // nobody has heard of the plan
+  await dialog.getByRole('button', { name: 'Go back' }).click()
+
+  await query(`update events set status = 'confirmed' where name = $1`, [event])
+  await page.reload()
+  await page.getByRole('button', { name: 'Deactivate' }).click()
+  await expect(dialog.getByText('tell them yourself')).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Call +389 70 123 456' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Deactivate' }).click()
   await expect(page.getByText(`${name} is inactive`)).toBeVisible()
   await expect(page.getByText('Declined', { exact: true })).toBeVisible()

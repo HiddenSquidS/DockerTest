@@ -102,6 +102,8 @@
     "self": "This is you. You are signed out right away, and only another owner can let you back in.",
     "noShifts": "They have no shifts ahead.",
     "shifts": "{count, plural, one {This shift will be declined for them, so you need someone else:} other {These # shifts will be declined for them, so you need someone else:}}",
+    "tellThem": "They get no message about these shifts, so tell them yourself that they do not have to come.",
+    "call": "Call {phone}",
     "button": "Deactivate",
     "done": "{name} deactivated",
     "changed": "The shifts of this person have just changed. Check the list again before you go on."
