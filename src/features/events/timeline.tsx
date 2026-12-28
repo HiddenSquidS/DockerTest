@@ -37,6 +37,10 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
     if (status === 'tentative') return t('notAsked', { count: answers.length })
     return ORDER.map((a) => ({ a, count: answers.filter((x) => x === a).length })).filter((x) => x.count).map((x) => t(x.a, { count: x.count })).join(', ')
   }
+  const namesOf = (items: { name: string; quantity: number }[]) => {
+    const names = items.map((i) => (i.quantity > 1 ? t('times', { name: i.name, quantity: i.quantity }) : i.name))
+    return names.length > 3 ? t('more', { names: names.slice(0, 2).join(', '), count: names.length - 2 }) : names.join(', ')
+  }
   const row = (key: string, name: ReactNode, span: Span, bar: ReactNode, note?: string) => (
     <li key={key} className="border-t border-line py-2.5 lg:grid lg:grid-cols-[17rem_1fr] lg:py-0">
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 lg:mb-0 lg:block lg:py-2 lg:pr-4">
@@ -71,7 +75,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
         {row('show', t('show'), show, strip('bg-congo', 'h-7'))}
         {gear && row('gear', t('gear'), gear, strip('bg-gear', 'h-3'))}
         {shifts.map((s) => row(s.id, s.name, s, <ShiftBar status={status} answers={s.answers} />, s.answers && answersText(s.answers)))}
-        {lines.map((l) => row(`${l.from.getTime()}-${l.to.getTime()}`, l.items.map((i) => (i.quantity > 1 ? t('times', { name: i.name, quantity: i.quantity }) : i.name)).join(', '), l, strip('bg-gear', 'h-3'), t('gearOwn')))}
+        {lines.map((l) => row(`${l.from.getTime()}-${l.to.getTime()}`, namesOf(l.items), l, strip('bg-gear', 'h-3'), t('gearOwn')))}
       </ul>
       {nowAt !== null && (
         <div aria-hidden className="relative h-5 font-condensed text-base leading-5 font-semibold max-lg:mx-3 lg:ml-[17rem]">

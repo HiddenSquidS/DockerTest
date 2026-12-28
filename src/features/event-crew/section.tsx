@@ -3,17 +3,19 @@ import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { Empty, Tag } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'
-import { ZoneNote } from '@/components/zone-note'
 import type { Member } from '@/lib/permissions'
 import { formatDateTime, formatRange } from '@/lib/time'
 import { AddPeopleButton, AddPersonButton } from './assign-dialogs'
 import { countCrew, CrewStrip } from './crew-strip'
+import { FoldedList } from './folded-list'
 import { overlapText } from './overlap-text'
 import { AllowOverlapButton, PersonButton } from './person-dialog'
 import { getCrew, type CrewMember, type CrewShift, type Undelivered } from './queries'
 import { AddShiftButton, EditShiftButton, type CrewEvent } from './shift-dialog'
 
 type T = Awaited<ReturnType<typeof getTranslations<'crew'>>>
+
+const PEOPLE_AT_FIRST = 8
 
 /** The crew part of the event page. Reads its own data. */
 export async function CrewSection({ member, eventId }: { member: Member; eventId: string }) {
@@ -34,7 +36,6 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
       >
         {intro}
       </SectionHeader>
-      <ZoneNote timeZone={event.timeZone} at={event.startsAt} />
       {!shifts.length && (readOnly || calledOff ? <p>{t('empty.readOnly')}</p> : <Empty title={t('empty.title')} action={<AddShiftButton event={event} first />}>{t('empty.text')}</Empty>)}
       <ul>
         {shifts.map((shift) => (
@@ -54,9 +55,11 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
               )}
             </div>
             {shift.crew.length ? (
-              <ul className="divide-y divide-line max-lg:border-t max-lg:border-line">
-                {shift.crew.map((person) => <PersonRow key={person.employeeId} t={t} event={event} shift={shift} person={person} readOnly={!!readOnly} />)}
-              </ul>
+              <FoldedList
+                className="divide-y divide-line max-lg:border-t max-lg:border-line"
+                rows={shift.crew.map((person) => <PersonRow key={person.employeeId} t={t} event={event} shift={shift} person={person} readOnly={!!readOnly} />)}
+                keep={shift.crew.map((person, i) => i < PEOPLE_AT_FIRST || person.response === 'declined' || person.overlaps.some((o) => !o.allowed))}
+              />
             ) : (
               <p className="text-soft lg:py-1">{t('shift.empty')}</p>
             )}

@@ -82,6 +82,10 @@ type EventRow = {
   closes_at: Date
   /** Called off with gear still out: it only waits for that gear (BR-7) */
   called_off: boolean
+  company_zone: string
+  /** Different people, items and single pieces on it */
+  people: number
+  items: number
   pieces: number
 }
 export type EventPage = EventRow & {
@@ -100,8 +104,11 @@ export async function eventPage(member: Member, eventId: string): Promise<EventP
   return withCompany(member.companyId, member.userId, async (tx) => {
     const [event] = await rows<EventRow>(tx, sql`
       select e.id, e.name, e.location_name as place, e.location_address as address, e.notes, e.status, e.version, e.time_zone, e.starts_at, e.ends_at, e.gear_out_at, e.gear_back_at, e.called_off_at is not null as called_off,
-             app.event_closes_at(e.id) as closes_at, (select coalesce(sum(quantity), 0)::integer from event_equipment where event_id = e.id) as pieces
-        from events e where e.id = ${eventId}`, ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'closes_at'])
+             app.event_closes_at(e.id) as closes_at, c.time_zone as company_zone,
+             (select count(distinct employee_id)::integer from shift_assignments where event_id = e.id) as people, g.items, g.pieces
+        from events e join companies c on c.id = e.company_id
+        cross join lateral (select count(distinct item_id)::integer as items, coalesce(sum(quantity), 0)::integer as pieces from event_equipment where event_id = e.id) g
+       where e.id = ${eventId}`, ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'closes_at'])
     if (!event) throw new AppError('not_found')
     const closed = event.closes_at <= new Date()
     const planning = event.status === 'tentative' && !closed

@@ -82,6 +82,29 @@ test('someone else changed the shift: nothing is overwritten, and the latest ver
   await data.close()
 })
 
+test('a big shift shows eight people and whoever declined, and the rest on request; links lead past it', async ({ page }) => {
+  const data = await crewData()
+  const people = []
+  for (let i = 10; i < 21; i++) people.push(await data.person(`Hand ${i}`))
+  const event = await data.event('Big build', 125)
+  const shift = await data.shift(event, 'Build', 0, 5, people)
+  await data.confirm(event)
+  await data.query("update shift_assignments set response = 'declined', responded_at = now(), responded_by = employee_id where shift_id = $1 and employee_id = $2", [shift, people[10]!.id])
+  await signInAs(page, 'owner')
+  await page.goto(`/events/${event.id}`)
+  const names = crewSection(page).getByText(/^Hand \d+/)
+  await expect(names).toHaveCount(9)
+  await expect(names.last()).toHaveText(people[10]!.name)
+  await crewSection(page).getByRole('button', { name: 'Show all 11' }).click()
+  await expect(names).toHaveCount(11)
+  await crewSection(page).getByRole('button', { name: 'Show fewer' }).click()
+  await expect(names).toHaveCount(9)
+  await expect(page.getByRole('link', { name: 'Crew (11)' })).toBeVisible()
+  await page.getByRole('link', { name: 'Equipment (0)' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipment' })).toBeInViewport()
+  await data.close()
+})
+
 test('links in "Needs attention" lead to the right part of the event page', async ({ page }) => {
   await signInAs(page, 'owner')
   await page.goto('/?attention=all')

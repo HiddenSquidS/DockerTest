@@ -36,6 +36,8 @@
     "deleteNobody": "Nobody has been asked for this shift, so nobody gets a message.",
     "deleteTold": "{names} {count, plural, one {is} other {are}} told that this shift is cancelled.",
     "empty": "Nobody on this shift yet.",
+    "showAll": "Show all {count, number}",
+    "showFewer": "Show fewer",
     "over": "Over",
     "outside": "Outside the gear times ({range}).",
     "outsideHint": "This is outside the event''s gear times ({range}). You can save it like this.",

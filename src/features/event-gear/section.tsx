@@ -4,7 +4,7 @@ import { Panel, SectionHeader } from '@/components/ui/page'
 import { withCompany } from '@/db/with-company'
 import { eventNow } from '@/features/events/edit-event'
 import { requireManager, type Member } from '@/lib/permissions'
-import { formatDateTime } from '@/lib/time'
+import { formatRange } from '@/lib/time'
 import { GearRow } from './gear-row'
 import { Picker } from './picker'
 import { eventGear, gearClashes } from './queries'
@@ -27,7 +27,7 @@ export async function GearSection({ member, eventId }: { member: Member; eventId
   return (
     <Panel id="gear" aria-labelledby="equipment" className="scroll-mt-4">
       <SectionHeader title={<span id="equipment">{t('title')}</span>} actions={editable && <Picker event={event} onEvent={onEvent} />}>
-        {t(groups.some((group) => group.lines.some((line) => line.ownTimes)) ? 'eventTimesMostly' : 'eventTimes', { out: formatDateTime(event.gearOutAt, event.timeZone), back: formatDateTime(event.gearBackAt, event.timeZone) })}
+        {t(groups.some((group) => group.lines.some((line) => line.ownTimes)) ? 'eventTimesMostly' : 'eventTimes', { times: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}
       </SectionHeader>
       {groups.length > 0 ? (
         <ul className="grid grid-cols-[auto_1fr_auto] divide-y divide-line border-t border-line">

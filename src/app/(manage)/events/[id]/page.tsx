@@ -1,7 +1,8 @@
-import { CalendarClock, MapPin, Pencil } from 'lucide-react'
+import { ArrowDown, CalendarClock, Pencil } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { cache } from 'react'
+import { MapLink } from '@/components/map-link'
 import { ZoneNote } from '@/components/zone-note'
 import { ButtonLink } from '@/components/ui/button'
 import { Notice, Tag } from '@/components/ui/feedback'
@@ -34,15 +35,9 @@ export default async function EventPage({ params }: Props) {
   const zone = event.time_zone
   const open = !event.closed && event.status !== 'cancelled'
   const ref: EventRef = { id: event.id, version: event.version, name: event.name, status: event.status, timeZone: zone, closesAt: event.closes_at, calledOff: event.called_off, pieces: event.pieces }
-  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([event.place, event.address].filter(Boolean).join(', '))}`
+  const where = [event.place, event.address].filter(Boolean).join(', ')
   const gear = { from: event.gear_out_at, to: event.gear_back_at }
   const show = { from: event.starts_at, to: event.ends_at }
-  const details: [string, React.ReactNode][] = [
-    [t('page.showTimes'), formatRange(show.from, show.to, zone)],
-    [t('page.gearTimes'), formatRange(gear.from, gear.to, zone)],
-    [t('page.place'), [event.place, event.address].filter(Boolean).join(', ')],
-    [t('page.timeZone'), zone.replaceAll('_', ' ')],
-  ]
 
   return (
     <>
@@ -59,12 +54,16 @@ export default async function EventPage({ params }: Props) {
       >
         <div className="mt-2 grid justify-items-start gap-1">
           <Tag look={event.status}>{status(event.closed && event.status === 'confirmed' ? 'closed' : event.status)}</Tag>
-          <p className="mt-1 font-condensed text-xl font-semibold text-ink">{formatRange(show.from, show.to, zone)}</p>
-          <ZoneNote timeZone={zone} at={event.starts_at} />
-          <a href={mapUrl} target="_blank" rel="noreferrer" aria-label={t('page.map', { place: event.place })} className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-congo underline underline-offset-2">
-            <MapPin aria-hidden className="size-5 shrink-0" />
-            {[event.place, event.address].filter(Boolean).join(', ')}
-          </a>
+          <p className="mt-1 font-condensed text-xl font-semibold text-ink">
+            {formatRange(show.from, show.to, zone)} {zone !== event.company_zone && <span className="font-normal text-soft">{zone.replaceAll('_', ' ')}</span>}
+          </p>
+          {zone === event.company_zone && <ZoneNote timeZone={zone} at={event.starts_at} />}
+          <MapLink address={where} label={t('page.map', { place: where })} className="-ml-1 px-1">{where}</MapLink>
+          <nav aria-label={t('page.parts')} className="-ml-1 flex flex-wrap gap-x-4">
+            {([['#crew', 'page.crew', event.people], ['#gear', 'page.gear', event.items]] as const).map(([href, text, count]) => (
+              <a key={href} href={href} className="inline-flex min-h-11 items-center gap-1.5 px-1 font-medium text-congo hover:underline"><ArrowDown aria-hidden className="size-4" />{t(text, { count })}</a>
+            ))}
+          </nav>
         </div>
       </PageHeader>
 
@@ -99,18 +98,6 @@ export default async function EventPage({ params }: Props) {
         <AttentionList member={member} eventId={event.id} />
         <CrewSection member={member} eventId={event.id} />
         <GearSection member={member} eventId={event.id} />
-
-        <Panel>
-          <SectionHeader title={t('page.details')} />
-          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[12rem_1fr]">
-            {details.map(([name, value]) => (
-              <div key={name} className="sm:contents">
-                <dt className="text-soft">{name}</dt>
-                <dd className="break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
       </div>
     </>
   )

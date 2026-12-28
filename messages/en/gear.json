@@ -1,7 +1,7 @@
 {
   "title": "Equipment",
-  "eventTimes": "Out {out}, back {back}",
-  "eventTimesMostly": "Out {out}, back {back}, except where own times are shown",
+  "eventTimes": "Out {times}",
+  "eventTimesMostly": "Out {times}, except where own times are shown",
   "change": "Change",
   "changeItem": "Change {item}",
   "empty": {

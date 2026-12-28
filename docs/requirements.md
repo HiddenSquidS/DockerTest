@@ -118,7 +118,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Optional: gear-out time, gear-back time, notes (labelled "Visible to crew").
 - An event can last past midnight or several days.
 
-**FR-EVT-2 Time zone [A].** Each event has its own time zone, starting from the company default. Times are always shown in the event's zone, and the zone is named if the viewer's device uses another.
+**FR-EVT-2 Time zone [A].** Each event has its own time zone, starting from the company default. Times are always shown in the event's zone, and the zone is named if the viewer's device uses another. The event page also names it if it is not the company's.
 - A local time that does not exist because clocks go forward is refused. A time that occurs twice because clocks go back asks which one is meant.
 - Changing an event's zone keeps all local times as entered (18:00 stays 18:00), for the event, its shifts and own gear times. The real moments move, so it is handled as moving the whole event.
 
@@ -384,7 +384,7 @@ The phone's system can clear saved data to free space, so offline reading is a c
 
 1. **Home**: "Needs attention", then the next events
 2. **Events**: upcoming and past lists, month view, tentative events marked
-3. **Event page**: status with **Confirm** and the list of what stands in the way; details and times, with **Move event**; shifts with their crew and answers; equipment with own times marked and a picker showing what is free; messages not delivered. Everything about one event is on this page
+3. **Event page**: status with **Confirm** and the list of what stands in the way; times and place, with **Move event**, and links to the crew and equipment further down; shifts with their crew and answers, long lists folded after eight people; equipment with own times marked and a picker showing what is free; messages not delivered. Everything about one event is on this page
 4. **Move event**: every old and new time of the event, its gear and its shifts, with conflicts, before saving
 5. **Inventory**: searchable list with group, category and quantity
 6. **Item page**: details, units or count, upcoming bookings
