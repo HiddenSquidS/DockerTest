@@ -8,6 +8,7 @@ import { signInAs } from './sign-in'
 const copySaved = (page: Page) => expect.poll(() => page.evaluate(async () => (await caches.match('/api/me/events')) !== undefined), { timeout: 15_000 }).toBe(true)
 const cameBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('online')))
 const accept = (page: Page) => page.getByRole('button', { name: /^Accept:/ }).first()
+const upcoming = (page: Page) => page.getByRole('region', { name: 'Upcoming' }).getByRole('listitem')
 const readable = async (page: Page, event: string) => {
   await expect(page.getByText(/Offline\. Last updated/)).toBeVisible({ timeout: 40_000 })
   await expect(page.getByText(event).first()).toBeVisible()
@@ -47,6 +48,43 @@ test('no answer from the server: waiting is visible and ends', async ({ page, li
   await expect(page.getByText('Loading')).toBeVisible()
   await readable(page, world.one.name)
   await expect(page.getByText('Door code of Harbour')).toBeVisible()
+})
+
+test('yes, no, and yes again, the first two without an answer: the last word counts', async ({ page, line }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  const yes = accept(page)
+  line.fail('dropped', /^\/api\/actions\//)
+  await yes.click()
+  await expect(page.getByText('No answer from the server')).toHaveCount(1)
+  await page.getByRole('button', { name: /^Decline:/ }).first().click()
+  await expect(page.getByText('No answer from the server')).toHaveCount(2)
+  line.repair()
+  await yes.click()
+  await expect(page.getByRole('heading', { name: 'Needs your answer (2)' })).toBeVisible()
+  await page.reload()
+  await expect(upcoming(page).filter({ hasText: 'Set-up' })).toContainText('Accepted')
+})
+
+test('someone who goes to another page while the answer is being saved finds it saved offline too', async ({ page, context }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  await page.route('**/api/actions/me/answerShift', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500))
+    await route.continue()
+  })
+  await accept(page).click()
+  const copied = page.waitForResponse('**/api/me/events')
+  await page.getByRole('link', { name: 'Profile' }).click()
+  await expect(page.getByText('Changes saved')).toBeVisible()
+  await (await copied).finished()
+  await page.waitForTimeout(300) // storing happens after the answer
+  await context.setOffline(true)
+  await page.goto('/me')
+  await readable(page, world.one.name)
+  await expect(upcoming(page).filter({ hasText: 'Set-up' })).toContainText('Accepted')
 })
 
 test('a page that is not ours never replaces the saved shifts', async ({ page, line, context }) => {

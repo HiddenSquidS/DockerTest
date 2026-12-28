@@ -158,7 +158,7 @@
     "resetText": "You will be signed out on all your devices.",
     "resetSubmit": "Save new password",
     "resetInvalidTitle": "This link no longer works",
-    "resetInvalidText": "It was already used, or it is older than 1 hour. Ask for a new one.",
+    "resetInvalidText": "It was already used, or it is older than 1 hour. If you have just saved a new password, sign in with it. Otherwise ask for a new link.",
     "resetAgain": "Send a new link",
     "resetDoneTitle": "Your new password is saved",
     "resetDoneText": "Sign in again on each of your devices. Notifications on a phone come back once you have signed in there.",

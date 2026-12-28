@@ -9,14 +9,16 @@ export const KEY_HEADER = 'idempotency-key'
 /** Which build a page is from. An older page may send what the app no longer understands. */
 export const BUILD_HEADER = 'x-build'
 
-/** The keys of requests that wait for an answer or never got one, by what they ask for */
-const unanswered = new Map<string, string>()
+/** Requests that wait for an answer or never got one, by what they are about. `button`: what was pressed */
+const unanswered = new Map<string, { body: string; key: string; button: Element | null }>()
 
 /**
- * After something was saved, the page shows its real state, so nobody is unsure any more: whoever then presses the same
- * as before wants it again. For example accept without an answer, decline, accept.
+ * After something was saved, the page shows its real state: whoever then opens the same again and presses, wants it
+ * again. Not if the button is still there, because the message beside it says that pressing it again is safe.
  */
-export const forgetUnanswered = () => unanswered.clear()
+export function forgetUnanswered() {
+  for (const [about, { button }] of unanswered) if (!button?.isConnected) unanswered.delete(about)
+}
 
 type Actions<H> = { [K in keyof H]: H[K] extends (input: infer I, key: string) => infer R ? (input: I) => R : never }
 
@@ -31,26 +33,28 @@ export const actionsOf = <H>(area: string) =>
  */
 async function send(path: string, input: unknown): Promise<ActionResult<unknown>> {
   const body = toJson(input)
-  const request = `${path} ${body}`
-  const before = unanswered.get(request)
-  const key = before ?? crypto.randomUUID()
+  // One per action and the ids in it. Yes, no and yes again to one shift, all without an answer: the last yes is new.
+  const about = `${path} ${body.match(/[0-9a-f-]{36}/g)}`
+  const before = unanswered.get(about)?.body === body ? unanswered.get(about) : undefined
+  const mine = { body, key: before?.key ?? crypto.randomUUID(), button: document.activeElement }
   const offline = !navigator.onLine
-  unanswered.set(request, key)
+  unanswered.set(about, mine)
+  const answered = () => unanswered.get(about) === mine && unanswered.delete(about)
   try {
-    const headers = { 'content-type': 'application/json', [KEY_HEADER]: key, [BUILD_HEADER]: process.env.BUILD! }
+    const headers = { 'content-type': 'application/json', [KEY_HEADER]: mine.key, [BUILD_HEADER]: process.env.BUILD! }
     const response = await fetch(path, { method: 'POST', headers, body, signal: giveUp() })
     if (response.status !== 200) throw new Error(`action ${response.status}`)
     const result = fromJson(await response.text()) as ActionResult<unknown>
     if (typeof result.ok !== 'boolean') throw new Error('not our answer')
-    if (result.ok || result.error !== 'unexpected') unanswered.delete(request)
+    if (result.ok || result.error !== 'unexpected') answered()
     // A browser repeats a request by itself when the connection breaks. That is not worth a word.
     return result.ok ? { ...result, repeated: result.repeated && before !== undefined } : result
   } catch {
     if (!before && offline && !navigator.onLine) {
-      unanswered.delete(request)
+      answered()
       return { ok: false, error: 'offline' }
     }
-    unanswered.set(request, key)
+    if (!unanswered.has(about)) unanswered.set(about, mine) // forgotten while it was under way
     return { ok: false, error: 'no_answer' }
   }
 }

@@ -149,3 +149,60 @@ test('without a connection nothing is sent, and the page says so', async ({ page
   await isOnPageOf(page, name)
   expect(await count('events', name)).toBe(1)
 })
+
+test('two items without an answer: adding the second does not make the first one count as new', async ({ page, line }) => {
+  const [one, two] = [await data.pieces('Lost one', 60), await data.pieces('Lost two', 60)]
+  await page.goto(`/events/${await data.event('Two rows gig', 'confirmed', 1700, 1704)}`)
+  await page.getByRole('region', { name: 'Equipment' }).getByRole('button', { name: 'Add equipment' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  await dialog.getByRole('searchbox').fill(`Lost ${data.tag}`)
+  const add = (item: { name: string }) => dialog.getByRole('button', { name: `Add ${item.name}` })
+  line.fail('dropped', ACTIONS)
+  await add(one).click()
+  await expect(dialog.getByText(unknown)).toHaveCount(1)
+  line.repair()
+  await add(two).click()
+  await expect(dialog.getByText(`Added 1 × ${two.name}`)).toBeVisible()
+  await expect(dialog.getByText(unknown)).toHaveCount(1) // still there, and it says that pressing again is safe
+  await add(one).click()
+  await expect(dialog.getByText(`Added 1 × ${one.name}`)).toBeVisible()
+  expect(await planned(one.item)).toBe(1)
+})
+
+/** Every action waits until the returned function is called, and then fails. */
+async function hold(page: Page) {
+  let end = () => {}
+  const ended = new Promise<void>((resolve) => { end = resolve })
+  await page.route('**/api/actions/**', async (route) => {
+    await ended
+    await route.abort()
+  })
+  return end
+}
+
+test('a dialog that was closed while waiting: the person still hears that no answer came', async ({ page }) => {
+  await page.goto(`/events/${await data.event('Closed dialog gig', 'confirmed', 1800, 1804)}`)
+  const dialog = page.getByRole('dialog')
+
+  await page.getByRole('region', { name: 'Crew' }).getByRole('button', { name: 'Add shift' }).click()
+  await dialog.getByLabel('Name').fill(uniqueName('Closed'))
+  let end = await hold(page)
+  await dialog.getByRole('button', { name: 'Add shift' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  end()
+  await expect(page.getByText(unknown)).toBeVisible()
+  await page.unrouteAll()
+
+  // This one keeps its message for a dialog that is not there any more.
+  await page.reload()
+  await page.getByRole('button', { name: 'Cancel event' }).click()
+  const cancel = dialog.getByRole('button', { name: 'Cancel event' })
+  await expect(cancel).toBeVisible()
+  end = await hold(page)
+  await cancel.click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  end()
+  await expect(page.getByText(unknown)).toBeVisible()
+})
