@@ -141,8 +141,11 @@ CREATE TABLE employees (
   deactivated_at timestamptz,
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
+  -- for a manager: sees and plans only the events and people of the teams they are in
+  sees_only_teams boolean NOT NULL DEFAULT false,
   UNIQUE (company_id, id),
-  CONSTRAINT employees_one_record_per_login UNIQUE (company_id, user_id)
+  CONSTRAINT employees_one_record_per_login UNIQUE (company_id, user_id),
+  CONSTRAINT employees_only_managers_are_limited CHECK (NOT sees_only_teams OR role = 'manager')
 );
 CREATE INDEX employees_user_idx ON employees (user_id);
 
@@ -164,7 +167,8 @@ CREATE UNIQUE INDEX invitations_one_open_per_employee ON invitations (company_id
   WHERE accepted_at IS NULL AND revoked_at IS NULL;
 
 -- Deactivating a person or changing their email or role cancels an unused link for good: whoever holds it
--- must not get a role it was not made for. Deactivating also stops push messages to their devices.
+-- must not get a role it was not made for. Deactivating also stops push messages to their devices and ends their
+-- Google calendars. The company calendar stands in the account of an owner, so it ends when they are one no more.
 CREATE FUNCTION app.close_access() RETURNS trigger LANGUAGE plpgsql
 AS $$ BEGIN
   UPDATE public.invitations SET revoked_at = now()
@@ -172,6 +176,9 @@ AS $$ BEGIN
   IF NEW.deactivated_at IS NOT NULL THEN
     DELETE FROM public.push_subscriptions WHERE company_id = NEW.company_id AND employee_id = NEW.id;
   END IF;
+  UPDATE public.calendar_connections SET ended_at = now(), shares_busy = false, next_attempt_at = now()
+   WHERE company_id = NEW.company_id AND employee_id = NEW.id AND ended_at IS NULL
+     AND (NEW.deactivated_at IS NOT NULL OR kind = 'company' AND NEW.role <> 'owner');
   RETURN NULL;
 END $$;
 CREATE TRIGGER close_access AFTER UPDATE OF deactivated_at, email, role ON employees
@@ -914,7 +921,7 @@ CREATE TABLE audit_log (
   at            timestamptz NOT NULL DEFAULT clock_timestamp(),   -- not now(): see written_at in app.tell_crew()
   actor_user_id text,                        -- no foreign key: history outlives the login
   table_name    text NOT NULL,
-  subject_id    uuid NOT NULL,               -- the record; for shifts, crew and gear lines, the event
+  subject_id    uuid NOT NULL,               -- the record; for shifts, crew, gear lines and teams of an event, the event; for a team member, the person
   action        text NOT NULL CHECK (action IN ('insert','update','delete')),
   changes       jsonb NOT NULL               -- insert/delete: the row; update: {"column": [old, new]}
 );
@@ -1115,8 +1122,8 @@ CREATE FUNCTION app.write_audit() RETURNS trigger LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  o jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) - TG_ARGV::text[] END;
-  n jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) - TG_ARGV::text[] END;
+  o jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) - coalesce(TG_ARGV::text[], '{}') END;
+  n jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) - coalesce(TG_ARGV::text[], '{}') END;
   r jsonb := coalesce(n, o);
   c jsonb := r;
 BEGIN
@@ -1127,7 +1134,7 @@ BEGIN
   END IF;
   INSERT INTO public.audit_log (company_id, actor_user_id, table_name, subject_id, action, changes)
   VALUES ((r ->> 'company_id')::uuid, app.current_user_id(), TG_TABLE_NAME,
-          coalesce(r ->> 'event_id', r ->> 'id')::uuid, lower(TG_OP), c);
+          coalesce(r ->> 'event_id', r ->> 'id', r ->> 'employee_id')::uuid, lower(TG_OP), c);
   RETURN NULL;
 END $$;
 
@@ -1149,7 +1156,122 @@ CREATE TRIGGER audit AFTER INSERT OR UPDATE OR DELETE ON employees FOR EACH ROW
   EXECUTE FUNCTION app.write_audit('created_at','updated_at','full_name','email','phone','notes');
 
 -- ============================================================================
--- 7. HOUSEKEEPING AND ACCESS
+-- 7. TEAMS
+-- ============================================================================
+-- A named group of people ("Sound crew"). A person can be in several.
+CREATE TABLE teams (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES companies,
+  name       text NOT NULL CHECK (btrim(name) <> ''),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (company_id, id)
+);
+CREATE UNIQUE INDEX teams_name_key ON teams (company_id, lower(name));
+
+-- A leader without any other right may assign this team's people and answer for them, on the events of the team.
+CREATE TABLE team_members (
+  company_id  uuid NOT NULL REFERENCES companies,
+  team_id     uuid NOT NULL,
+  employee_id uuid NOT NULL,
+  is_leader   boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (company_id, team_id, employee_id),
+  FOREIGN KEY (company_id, team_id)     REFERENCES teams (company_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
+);
+CREATE INDEX team_members_employee_idx ON team_members (company_id, employee_id);
+
+-- The teams that work on an event. Decides who sees it: leaders, and managers with sees_only_teams.
+CREATE TABLE event_teams (
+  company_id uuid NOT NULL REFERENCES companies,
+  event_id   uuid NOT NULL,
+  team_id    uuid NOT NULL,
+  PRIMARY KEY (company_id, event_id, team_id),
+  FOREIGN KEY (company_id, event_id) REFERENCES events (company_id, id),
+  FOREIGN KEY (company_id, team_id)  REFERENCES teams (company_id, id) ON DELETE CASCADE
+);
+CREATE INDEX event_teams_team_idx ON event_teams (company_id, team_id);
+
+-- ============================================================================
+-- 8. GOOGLE CALENDAR
+-- ============================================================================
+-- Permission to write into one Google account. The app makes a calendar of its own there and touches no other.
+--   personal  the shifts of this person
+--   company   all confirmed events; employee_id is the owner who connected it
+-- A connection is never deleted by the app itself: it sets ended_at, and the worker then takes what is still ahead
+-- out of the calendar, gives the permission back to Google and deletes the row.
+CREATE TABLE calendar_connections (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id      uuid NOT NULL REFERENCES companies,
+  employee_id     uuid NOT NULL,
+  kind            text NOT NULL CHECK (kind IN ('personal','company')),
+  google_sub      text NOT NULL,             -- Google's own number of the account; the address can change
+  google_email    text NOT NULL,             -- only to show which account it is
+  refresh_token   text NOT NULL,             -- encrypted by the app, see src/lib/secret-box.ts
+  shares_busy     boolean NOT NULL DEFAULT false,   -- agreed that planners see when they are busy
+  calendar_id     text,                      -- the calendar the app made; NULL until then
+  ended_at        timestamptz,
+  refused_at      timestamptz,               -- Google no longer accepts the permission: waits until it is given again
+  attempts        integer NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  last_error      text,                      -- a short code
+  synced_at       timestamptz,               -- when everything was last in place
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (company_id, id),
+  CONSTRAINT calendar_connections_busy_is_personal CHECK (kind = 'personal' OR NOT shares_busy),
+  FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
+);
+CREATE UNIQUE INDEX calendar_connections_one_per_person ON calendar_connections (company_id, employee_id)
+  WHERE kind = 'personal' AND ended_at IS NULL;
+CREATE UNIQUE INDEX calendar_connections_one_per_company ON calendar_connections (company_id)
+  WHERE kind = 'company' AND ended_at IS NULL;
+
+-- What stands in the calendar, as last sent. subject_id is the shift or, in the company calendar, the event.
+CREATE TABLE calendar_entries (
+  company_id    uuid NOT NULL REFERENCES companies,
+  connection_id uuid NOT NULL,
+  subject_id    uuid NOT NULL,
+  content_hash  text NOT NULL,
+  ends_at       timestamptz NOT NULL,
+  PRIMARY KEY (company_id, connection_id, subject_id),
+  FOREIGN KEY (company_id, connection_id) REFERENCES calendar_connections (company_id, id) ON DELETE CASCADE
+);
+
+-- The difference between what should stand in the calendars and what does. No other code has to remember to report a
+-- change, so none can be forgotten. content NULL: take it out. Entries that are over are left as they are, a record.
+CREATE FUNCTION app.calendar_changes(p_connection uuid)
+RETURNS TABLE (subject_id uuid, content jsonb, content_hash text, ends_at timestamptz, is_new boolean)
+LANGUAGE sql STABLE
+AS $$
+  WITH c AS MATERIALIZED (
+    SELECT * FROM public.calendar_connections WHERE id = p_connection
+  ), wanted AS (
+    SELECT s.id AS subject_id, s.ends_at, jsonb_build_object('event_id', e.id, 'event', e.name, 'shift', s.name, 'duty', a.duty,
+             'answered', a.response = 'accepted', 'place', e.location_name, 'address', e.location_address, 'time_zone', e.time_zone,
+             'starts_at', extract(epoch FROM s.starts_at), 'ends_at', extract(epoch FROM s.ends_at)) AS content
+      FROM c JOIN public.shift_assignments a ON a.company_id = c.company_id AND a.employee_id = c.employee_id
+                                            AND a.response <> 'declined' AND a.asked_at IS NOT NULL
+      JOIN public.event_shifts s ON s.id = a.shift_id
+      JOIN public.events e ON e.id = s.event_id AND e.status = 'confirmed'
+     WHERE c.kind = 'personal' AND c.ended_at IS NULL
+    UNION ALL
+    SELECT e.id, e.ends_at, jsonb_build_object('event_id', e.id, 'event', e.name, 'place', e.location_name, 'address', e.location_address,
+             'time_zone', e.time_zone, 'starts_at', extract(epoch FROM e.starts_at), 'ends_at', extract(epoch FROM e.ends_at))
+      FROM c JOIN public.events e ON e.company_id = c.company_id AND e.status = 'confirmed' AND e.called_off_at IS NULL
+     WHERE c.kind = 'company' AND c.ended_at IS NULL
+  )
+  SELECT coalesce(w.subject_id, x.subject_id), w.content, md5(w.content::text), coalesce(w.ends_at, x.ends_at), x.subject_id IS NULL
+    FROM wanted w FULL JOIN (SELECT n.* FROM public.calendar_entries n JOIN c ON n.company_id = c.company_id AND n.connection_id = c.id) x
+      ON x.subject_id = w.subject_id
+   WHERE greatest(w.ends_at, x.ends_at) > now() AND md5(w.content::text) IS DISTINCT FROM x.content_hash
+   ORDER BY 4, 1
+$$;
+
+CREATE TRIGGER audit AFTER INSERT OR UPDATE OR DELETE ON teams FOR EACH ROW EXECUTE FUNCTION app.write_audit('created_at');
+CREATE TRIGGER audit AFTER INSERT OR UPDATE OR DELETE ON team_members FOR EACH ROW EXECUTE FUNCTION app.write_audit();
+CREATE TRIGGER audit AFTER INSERT OR DELETE ON event_teams FOR EACH ROW EXECUTE FUNCTION app.write_audit();
+
+-- ============================================================================
+-- 9. HOUSEKEEPING AND ACCESS
 -- ============================================================================
 CREATE FUNCTION app.touch() RETURNS trigger LANGUAGE plpgsql
 AS $$ BEGIN
@@ -1218,10 +1340,13 @@ AS $$ SELECT greatest(max(now() - CASE WHEN d.last_error ~ '_(401|403|408|5\d\d|
         FROM public.notification_deliveries d JOIN public.notifications n ON n.id = d.notification_id
        WHERE d.status = 'pending' $$;
 
+-- only_teams: NULL = no limit. leads: the teams this person leads.
 CREATE FUNCTION app.companies_of_user(p_user text)
-RETURNS TABLE (company_id uuid, company_name text, employee_id uuid, role text)
+RETURNS TABLE (company_id uuid, company_name text, employee_id uuid, role text, only_teams uuid[], leads uuid[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT c.id, c.name, e.id, e.role
+AS $$ SELECT c.id, c.name, e.id, e.role,
+             CASE WHEN e.sees_only_teams THEN ARRAY(SELECT m.team_id FROM public.team_members m WHERE m.company_id = e.company_id AND m.employee_id = e.id) END,
+             ARRAY(SELECT m.team_id FROM public.team_members m WHERE m.company_id = e.company_id AND m.employee_id = e.id AND m.is_leader)
         FROM public.employees e JOIN public.companies c ON c.id = e.company_id
        WHERE e.user_id = p_user AND e.deactivated_at IS NULL $$;
 
@@ -1282,5 +1407,7 @@ GRANT UPDATE (own_gear_out_at, own_gear_back_at, quantity) ON event_bulk_items T
 GRANT SELECT, INSERT, UPDATE (handled_at) ON notifications TO eventapp_web;
 GRANT SELECT, UPDATE (status, attempts, next_attempt_at, sent_at, last_error, told_until, told_shifts, told_place) ON notification_deliveries TO eventapp_web;
 GRANT SELECT ON audit_log, event_equipment TO eventapp_web;
+GRANT SELECT, INSERT, UPDATE, DELETE ON teams, team_members, calendar_connections, calendar_entries TO eventapp_web;
+GRANT SELECT, INSERT, DELETE ON event_teams TO eventapp_web;
 
 COMMIT;

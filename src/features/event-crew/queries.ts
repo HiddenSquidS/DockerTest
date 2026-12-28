@@ -39,7 +39,7 @@ export type BusyWith = { eventId: string; name: string; startsAt: Date; endsAt: 
 export async function getCrew(member: Member, eventId: string) {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    const event = await eventNow(tx, eventId)
+    const event = await eventNow(tx, member, eventId)
     const now = new Date()
     const readOnly = event.status === 'cancelled' ? ('cancelled' as const) : event.closes_at <= now ? ('closed' as const) : null
     const crew = await crewOf(tx, eventId)

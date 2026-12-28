@@ -7,7 +7,7 @@ import { publicQuery, rows } from '@/db/with-company'
 import { auth } from './auth'
 import { AppError } from './errors'
 import { PATH_HEADER } from './next-path'
-import { isManager, type Member, type Role } from './permissions'
+import { isLeader, isManager, type Member, type Role } from './permissions'
 
 /** The login of this request and its membership; null if signed out or deactivated. Read once per request. */
 export const currentMember = cache(async (): Promise<Member | null> => {
@@ -19,9 +19,9 @@ export const currentMember = cache(async (): Promise<Member | null> => {
 
 export async function memberOf(userId: string): Promise<Member | null> {
   const [m] = await publicQuery((tx) =>
-    rows<{ company_id: string; company_name: string; employee_id: string; role: Role }>(tx, sql`select * from app.companies_of_user(${userId}) limit 1`),
+    rows<{ company_id: string; company_name: string; employee_id: string; role: Role; only_teams: string[] | null; leads: string[] }>(tx, sql`select * from app.companies_of_user(${userId}) limit 1`),
   )
-  return m ? { userId, companyId: m.company_id, companyName: m.company_name, employeeId: m.employee_id, role: m.role } : null
+  return m ? { userId, companyId: m.company_id, companyName: m.company_name, employeeId: m.employee_id, role: m.role, onlyTeams: m.only_teams, leads: m.leads } : null
 }
 
 /** For pages. A layout is not enough: it does not run again when moving between its pages. After signing in, the person comes back here. */
@@ -34,6 +34,11 @@ export async function memberPage(): Promise<Member> {
 export async function managerPage(): Promise<Member> {
   const m = await memberPage()
   return isManager(m) ? m : redirect('/me')
+}
+/** For the screens of a team leader. Managers have their own. */
+export async function leaderPage(): Promise<Member> {
+  const m = await memberPage()
+  return isManager(m) ? redirect('/') : isLeader(m) ? m : redirect('/me')
 }
 
 /** For actions and route handlers. */

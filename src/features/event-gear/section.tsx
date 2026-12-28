@@ -18,7 +18,7 @@ export async function GearSection({ member, eventId }: { member: Member; eventId
   requireManager(member)
   const t = await getTranslations('gear')
   const { event: row, editable, groups, clashes } = await withCompany(member.companyId, member.userId, async (tx) => {
-    const event = await eventNow(tx, eventId)
+    const event = await eventNow(tx, member, eventId)
     const editable = event.status !== 'cancelled' && event.closes_at > new Date()
     const clashes = editable && !event.called_off_at ? await gearClashes(tx, eventId) : []
     // A plan cannot take gear that is reserved for a confirmed event. The plan's own page says who has it.

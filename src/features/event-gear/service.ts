@@ -20,7 +20,7 @@ type Line = typeof eventEquipment.$inferSelect
 export async function stock(member: Member, input: z.output<typeof stockSchema>): Promise<{ window: Window; items: StockItem[] }> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    const window = windowOf(await eventNow(tx, input.eventId), input.times, new Date())
+    const window = windowOf(await eventNow(tx, member, input.eventId), input.times, new Date())
     return { window, items: await stockInWindow(tx, input.eventId, window) }
   })
 }
@@ -29,7 +29,7 @@ export async function stock(member: Member, input: z.output<typeof stockSchema>)
 export async function units(member: Member, input: z.output<typeof itemStockSchema>): Promise<UnitChoice[]> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    const window = windowOf(await eventNow(tx, input.eventId), input.times, new Date())
+    const window = windowOf(await eventNow(tx, member, input.eventId), input.times, new Date())
     return unitsInWindow(tx, input.eventId, input.itemId, window)
   })
 }

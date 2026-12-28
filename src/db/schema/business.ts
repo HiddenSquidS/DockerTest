@@ -34,6 +34,8 @@ export const employees = pgTable('employees', {
   deactivatedAt: at('deactivated_at'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+  /** Only for managers: they see and plan only the events and people of their teams */
+  seesOnlyTeams: boolean('sees_only_teams').notNull().default(false),
 })
 
 export const invitations = pgTable('invitations', {
@@ -174,6 +176,56 @@ export const eventEquipment = pgView('event_equipment', {
   hasOwnTimes: boolean('has_own_times').notNull(),
   needsReplacement: boolean('needs_replacement').notNull(),
 }).existing()
+
+export const teams = pgTable('teams', {
+  id: id(),
+  companyId: companyId(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+})
+
+export const teamMembers = pgTable('team_members', {
+  companyId: companyId(),
+  teamId: uuid('team_id').notNull(),
+  employeeId: uuid('employee_id').notNull(),
+  isLeader: boolean('is_leader').notNull().default(false),
+})
+
+/** The teams that work on an event: they decide who sees it */
+export const eventTeams = pgTable('event_teams', {
+  companyId: companyId(),
+  eventId: uuid('event_id').notNull(),
+  teamId: uuid('team_id').notNull(),
+})
+
+/** To disconnect, set `endedAt`: the worker empties the calendar, gives the permission back and deletes the row. */
+export const calendarConnections = pgTable('calendar_connections', {
+  id: id(),
+  companyId: companyId(),
+  employeeId: uuid('employee_id').notNull(),
+  kind: text('kind', { enum: ['personal', 'company'] }).notNull(),
+  googleSub: text('google_sub').notNull(),
+  googleEmail: text('google_email').notNull(),
+  /** Encrypted: src/lib/secret-box.ts */
+  refreshToken: text('refresh_token').notNull(),
+  sharesBusy: boolean('shares_busy').notNull().default(false),
+  calendarId: text('calendar_id'),
+  endedAt: at('ended_at'),
+  refusedAt: at('refused_at'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: at('next_attempt_at').notNull().defaultNow(),
+  lastError: text('last_error'),
+  syncedAt: at('synced_at'),
+  createdAt: createdAt(),
+})
+
+export const calendarEntries = pgTable('calendar_entries', {
+  companyId: companyId(),
+  connectionId: uuid('connection_id').notNull(),
+  subjectId: uuid('subject_id').notNull(),
+  contentHash: text('content_hash').notNull(),
+  endsAt: at('ends_at').notNull(),
+})
 
 export const pushSubscriptions = pgTable('push_subscriptions', {
   id: id(),

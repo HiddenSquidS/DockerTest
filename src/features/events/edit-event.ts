@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm'
 import { saveEvent } from '@/db/save-event'
+import { seesEvent } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import type { Phone } from '@/features/event-crew/queries'
 import { AppError } from '@/lib/errors'
-import { requireManager, type Member } from '@/lib/permissions'
+import { requireManager, requirePlanner, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
 import { smsIsOn } from '@/lib/sms'
 
@@ -20,22 +21,25 @@ export type EventNow = {
   /** When its last gear is back and its last shift is over (BR-15) */
   closes_at: Date
 }
-type Allow = { cancelled?: boolean; closed?: boolean }
+type Allow = { cancelled?: boolean; closed?: boolean; leaders?: boolean }
 type Change<T> = (tx: Tx, event: EventNow) => Promise<T>
 
-export async function eventNow(tx: Tx, eventId: string): Promise<EventNow> {
+const requireEditor = (member: Member, allow: Allow) => (allow.leaders ? requirePlanner(member) : requireManager(member))
+
+/** The event as it is now, if this person may plan it */
+export async function eventNow(tx: Tx, member: Member, eventId: string): Promise<EventNow> {
   const [event] = await rows<EventNow>(
     tx,
-    sql`select id, status, version, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, called_off_at, app.event_closes_at(id) as closes_at from events where id = ${eventId}`,
+    sql`select id, status, version, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, called_off_at, app.event_closes_at(id) as closes_at from events where id = ${eventId} and ${seesEvent(member, sql`events.id`)}`,
     ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'called_off_at', 'closes_at'],
   )
   if (!event) throw new AppError('not_found')
   return event
 }
 
-const change = <T>(tx: Tx, eventId: string, fn: Change<T>, allow: Allow) =>
+const change = <T>(tx: Tx, member: Member, eventId: string, fn: Change<T>, allow: Allow) =>
   saveEvent(tx, eventId, async () => {
-    const event = await eventNow(tx, eventId) // read after the lock
+    const event = await eventNow(tx, member, eventId) // read after the lock
     if (event.status === 'cancelled' && !allow.cancelled) throw new AppError('event_cancelled')
     if (event.closes_at <= new Date() && !allow.closed) throw new AppError('event_closed')
     return fn(tx, event)
@@ -44,13 +48,14 @@ const change = <T>(tx: Tx, eventId: string, fn: Change<T>, allow: Allow) =>
 /**
  * Every change to an event by a manager goes through here: details, times, status, gear, shifts and crew. It checks
  * the role, locks the event, refuses cancelled and closed events (BR-7, BR-15), and tells the crew what changed.
- * `allow` opens it for the few actions that are for exactly those events (restoring; notes of a closed event).
+ * `allow` opens it for the few actions that are for exactly those events (restoring; notes of a closed event),
+ * and with `leaders` for team leaders: the action must then check the person with requirePerson().
  * `told`: how many people get a message.
  */
 export async function editEvent<T>(member: Member, eventId: string, fn: Change<T>, allow: Allow = {}): Promise<{ result: T; told: number }> {
-  requireManager(member)
+  requireEditor(member, allow)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    const { result, told } = await change(tx, eventId, fn, allow)
+    const { result, told } = await change(tx, member, eventId, fn, allow)
     return { result, told: told && (await toldNow(tx, eventId)).filter((p) => p.reached).length }
   })
 }
@@ -76,10 +81,10 @@ async function toldNow(tx: Tx, eventId: string): Promise<Told[]> {
 
 /** What the same change would do: makes it, reads whom it would tell, and undoes everything. */
 export async function tryEdit<T>(member: Member, eventId: string, fn: Change<T>, allow: Allow = {}): Promise<{ result: T; told: Told[] }> {
-  requireManager(member)
+  requireEditor(member, allow)
   return preview((undo) =>
     withCompany(member.companyId, member.userId, async (tx) => {
-      const { result } = await change(tx, eventId, fn, allow)
+      const { result } = await change(tx, member, eventId, fn, allow)
       undo({ result, told: await toldNow(tx, eventId) })
     }),
   )

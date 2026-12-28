@@ -14,6 +14,10 @@ export const errorCodes = [
   'label_taken', 'category_taken', 'tracking_locked', 'has_history',
   // people
   'last_owner', 'email_needed', 'email_in_use', 'invitation_invalid', 'phone_invalid', 'mail_not_sent', 'wrong_password', 'password_short', 'too_many_attempts',
+  // teams
+  'team_taken', 'team_needed',
+  // Google
+  'google_failed', 'google_cancelled', 'google_unknown', 'google_not_linked', 'google_taken', 'google_calendar_refused', 'last_way_to_sign_in',
 ] as const
 export type ErrorCode = (typeof errorCodes)[number]
 
@@ -53,6 +57,8 @@ const byConstraint: Record<string, ErrorCode> = {
   employees_phone_international: 'phone_invalid',
   companies_phone_international: 'phone_invalid',
   company_keeps_an_owner: 'last_owner',
+  teams_name_key: 'team_taken',
+  accounts_provider_id_account_id_key: 'google_taken',
   saved_requests_pkey: 'already_saved',
 }
 
