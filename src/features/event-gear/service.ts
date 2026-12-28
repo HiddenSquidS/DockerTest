@@ -162,7 +162,7 @@ async function requireBookable(tx: Tx, event: EventNow, unitIds: string[]): Prom
   if (found.length !== new Set(unitIds).size) throw new AppError('not_found')
   if (found.some((unit) => unit.itemId !== found[0]!.itemId)) throw new AppError('invalid')
   const bad = found.find((unit) => unit.archivedAt || unit.status === 'retired' || (event.status === 'confirmed' && unit.status !== 'in_service'))
-  if (bad) throw new AppError('unit_not_bookable', { itemName: bad.itemName, assetLabel: bad.assetLabel })
+  if (bad) throw new AppError('unit_not_bookable', { itemName: bad.itemName, assetLabel: bad.assetLabel, state: bad.archivedAt ? 'archived' : bad.status })
   return found[0]!.itemId
 }
 

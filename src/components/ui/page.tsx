@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
-import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import Link from '../link'
 
 /** Top of every page: where it belongs, its name, what can be done. */
 export function PageHeader({ title, back, children, actions }: {

@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import { Tag } from '@/components/ui/feedback'
 import { ZoneNote } from '@/components/zone-note'
 import { formatRange } from '@/lib/time'

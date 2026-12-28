@@ -40,6 +40,7 @@
     "notes": "Notes",
     "notesHint": "Only owners and managers see this.",
     "create": "Add person",
+    "createAnother": "Add and enter another",
     "added": "{name} added"
   },
   "problems": {
@@ -48,7 +49,8 @@
     "tooLong": "This is too long.",
     "companyName": "Enter the name of your company.",
     "contactPhone": "Enter a phone number: crew without a login are asked to call it.",
-    "number": "Enter a whole number in the range given."
+    "minutes": "Enter 0 to 10080 minutes (7 days).",
+    "hours": "Enter 0 to 720 hours (30 days)."
   },
   "person": {
     "details": "Details",

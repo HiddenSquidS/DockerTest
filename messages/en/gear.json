@@ -14,19 +14,22 @@
     "outside": "outside the event’s times",
     "alreadyBack": "already back",
     "backSince": "Back since {time}",
-    "needsReplacement": "Needs replacement",
-    "replace": "Replace"
+    "out_of_service": "Out of service",
+    "retired": "Retired",
+    "archived": "Archived"
   },
   "clash": {
     "booked": "{who} {count, plural, one {is} other {are}} booked for <event></event>, {times}.",
     "twice": "{who} {count, plural, one {is} other {are}} on this event twice at the same time.",
-    "notInService": "{who} {count, plural, one {is} other {are}} not in service.",
-    "notInServicePlan": "{who} {count, plural, one {is not in service. Swap it} other {are not in service. Swap them}} before you confirm.",
-    "tooFew": "{left, number} of {stock, number} left at the busiest moment, this event needs {planned, number}.",
-    "has": "<event></event> has {quantity, number}, {times}.",
+    "notInService": "Swap {who} for another unit.",
+    "notInServicePlan": "Swap {who} for another unit before you confirm.",
+    "state": "{who} {count, plural, one {is} other {are}} {state, select, archived {archived} retired {retired} other {out of service}}.",
+    "archived": "Take it off this event and add another item.",
+    "tooFew": "{who, select, none {} other {{who}: }}{left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}, you planned {planned, number}.",
+    "alsoBooked": "<event></event> has {quantity, number}, {times}.",
     "wanted": "{who} {count, plural, one {is} other {are}} also planned for <event></event> (tentative), {times}.",
-    "wantedPieces": "If every plan goes ahead, {left, number} of {stock, number} are left at the busiest moment. This event needs {planned, number}.",
-    "plans": "<event></event> (tentative) plans {quantity, number}, {times}."
+    "wantedPieces": "{who, select, none {} other {{who}: }}If every plan goes ahead, {left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}. You planned {planned, number}.",
+    "alsoPlanned": "{quantity, number} also planned for <event></event> (tentative), {times}."
   },
   "refused": {
     "title": "Not available at these times. Nothing was changed.",
@@ -34,7 +37,7 @@
     "nextPieces": "Choose a smaller number or other times.",
     "notEnough": "{item}: {free, plural, =0 {none free at these times.} other {only # free at these times, not {wanted, number}.}}",
     "notEnoughNext": "Open “Choose units” to see who has them, or change the times.",
-    "notBookable": "{unit} ({item}) is not in service, so a confirmed event cannot have it. Choose another unit."
+    "notBookable": "{unit} ({item}) is {state, select, retired {retired} archived {archived} other {out of service}}. Choose another unit."
   },
   "times": {
     "out": "Gear out",
@@ -47,7 +50,6 @@
     "maybeOut": "This gear may already be out. Until {time} it will count as free.",
     "order": "Gear back must be after gear out.",
     "past": "Gear back cannot be set to a time that has passed.",
-    "incomplete": "Choose a date and a time.",
     "saved": "Times saved"
   },
   "picker": {
@@ -88,7 +90,7 @@
   },
   "unit": {
     "free": "Free",
-    "notInService": "Not in service",
+    "outOfService": "Out of service",
     "held": "{event}, {times}",
     "here": "Already on this event",
     "wanted": "Free, but also planned for {events}",
@@ -102,8 +104,8 @@
     "pieces": "{count, plural, one {# piece on this event} other {# pieces on this event}}",
     "swap": "Swap",
     "swapUnit": "Swap {unit}",
-    "replaceNow": "Replace from now",
-    "replaceUnitNow": "Replace {unit} from now",
+    "swapNow": "Swap from now",
+    "swapUnitNow": "Swap {unit} from now",
     "times": "Times",
     "timesOf": "Times of {unit}",
     "remove": "Remove",
@@ -115,10 +117,10 @@
     "saveQuantity": "Save",
     "quantitySaved": "Quantity saved",
     "swapText": "Choose the unit that goes instead.",
-    "replaceText": "{unit} is entered as back now. The other unit is booked from now until {time}.",
+    "swapNowText": "{unit} is entered as back now. The other unit is booked from now until {time}.",
     "noReplacement": "No other unit is free at that time. Free one on another event, or add a different item.",
     "swapConfirm": "{unit, select, none {Choose a unit} other {Use {unit}}}",
-    "swapped": "{old} replaced by {unit}",
+    "swapped": "{old} swapped for {unit}",
     "removeTitle": "Remove {what}?",
     "removeAllText": "This takes it off the event. It is free for others at once.",
     "removeOutText": "This gear left on {time}. Once removed it counts as free, even if it is not back yet. If it came back early, set its gear-back time to now instead."

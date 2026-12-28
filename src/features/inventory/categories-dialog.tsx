@@ -22,10 +22,10 @@ function CategoryRow({ category }: { category: Category }) {
   if (mode === 'rename')
     return (
       <form className="grid gap-2 py-3" onSubmit={(e) => { e.preventDefault(); rename.submit({ id: category.id, name }) }}>
-        <Field label={t('renameLabel', { name: category.name })} error={rename.message}>{(p) => <Input {...p} autoFocus required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label={t('renameLabel', { name: category.name })} error={rename.message}>{(p) => <Input {...p} autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         <div className="flex gap-2">
           <Button type="submit" size="small" busy={rename.busy} disabled={!name.trim()}>{t('rename')}</Button>
-          <Button size="small" variant="quiet" onClick={() => { rename.clear(); close() }}>{common('cancel')}</Button>
+          <Button size="small" variant="quiet" onClick={() => { rename.clear(); close() }}>{common('keep')}</Button>
         </div>
       </form>
     )

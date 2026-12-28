@@ -22,7 +22,7 @@
     "neverConfirmed": "Never confirmed",
     "gearProblem": "Gear problem",
     "accepted": "{count} accepted",
-    "waiting": "{count} waiting",
+    "waiting": "{count} without an answer",
     "notAsked": "{count} not asked yet",
     "declined": "{count} declined",
     "noCrew": "No crew yet",
@@ -119,7 +119,7 @@
     "blocked": "Not ready to confirm",
     "blockedText": "{count, plural, one {One item is not available at these times. Swap or remove it} other {# items are not available at these times. Swap or remove them}}, or move the event.",
     "overlaps": "On two shifts at once",
-    "wanted": "Other tentative events want the same gear",
+    "wanted": "Also planned for other tentative events",
     "wantedText": "The first event to be confirmed gets it."
   },
   "told": {
@@ -230,7 +230,7 @@
     "nobody": "Nobody yet",
     "notAsked": "{count, plural, one {# person, not asked yet} other {# people, not asked yet}}",
     "accepted": "{count} accepted",
-    "pending": "{count} no answer yet",
+    "pending": "{count} without an answer",
     "declined": "{count} declined"
   }
 }

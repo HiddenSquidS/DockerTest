@@ -15,10 +15,10 @@ export function sameTimes<T extends { outAt: Date; backAt: Date; ownTimes: boole
 export const stopsConfirming = ({ problem }: Pick<Clash, 'problem'>) => problem !== 'also_tentative'
 export const stopsMoving = ({ problem }: Pick<Clash, 'problem'>) => problem === 'booked' || problem === 'too_few'
 
-export type ClashGroup = Pick<Clash, 'problem' | 'itemName' | 'needed' | 'stock' | 'planned'> & {
+export type ClashGroup = Pick<Clash, 'problem' | 'itemName' | 'state' | 'planned' | 'left' | 'stock'> & {
   key: string
   labels: string[]
-  others: { id: string; name: string; outAt: Date; backAt: Date; quantity: number | null }[]
+  others: { id: string; name: string; quantity: number | null; outAt: Date; backAt: Date }[]
 }
 
 /**
@@ -30,13 +30,14 @@ export function groupClashes(clashes: Clash[]): ClashGroup[] {
   const groups = new Map<string, ClashGroup>()
   for (const c of clashes) {
     if (broken.has(c.lineId) && c.problem === 'also_tentative') continue
-    const key = [c.problem, c.itemName, ...(c.assetLabel ? [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()] : ['pieces'])].join('|')
+    const key = [c.problem, c.state, c.itemName, ...(c.assetLabel ? [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()] : ['pieces'])].join('|')
     let group = groups.get(key)
-    if (!group) groups.set(key, (group = { key, problem: c.problem, itemName: c.itemName, labels: [], needed: c.needed, stock: c.stock, planned: c.planned, others: [] }))
+    if (!group) groups.set(key, (group = { key, problem: c.problem, itemName: c.itemName, labels: [], state: c.state, planned: c.planned, left: c.left, stock: c.stock, others: [] }))
     if (c.assetLabel && !group.labels.includes(c.assetLabel)) group.labels.push(c.assetLabel)
-    if ((c.needed ?? 0) > (group.needed ?? 0)) Object.assign(group, { needed: c.needed, planned: c.planned }) // two lines of one item: the worst moment
+    // Of several lines of one item, the one that is short of most
+    if (c.planned! - c.left! > group.planned! - group.left!) Object.assign(group, { planned: c.planned, left: c.left })
     if (c.otherEventId && !group.others.some((o) => o.id === c.otherEventId && +o.outAt === +c.otherOutAt! && +o.backAt === +c.otherBackAt!))
-      group.others.push({ id: c.otherEventId, name: c.otherEventName!, outAt: c.otherOutAt!, backAt: c.otherBackAt!, quantity: c.otherQuantity })
+      group.others.push({ id: c.otherEventId, name: c.otherEventName!, quantity: c.otherQuantity, outAt: c.otherOutAt!, backAt: c.otherBackAt! })
   }
   return [...groups.values()]
 }

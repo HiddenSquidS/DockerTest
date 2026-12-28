@@ -9,14 +9,14 @@ import { useProblem } from './use-problem'
 export const emptyDetails: ItemDetailsInput = { name: '', itemGroup: 'musical', categoryId: '', newCategory: '', brand: '', model: '', notes: '' }
 
 /** The details of an item, for a new one and for editing. Used inside a FormProvider. */
-export function ItemFields({ categories }: { categories: { id: string; name: string }[] }) {
+export function ItemFields({ categories, autoFocus }: { categories: { id: string; name: string }[]; autoFocus?: boolean }) {
   const t = useTranslations('inventory')
   const optional = useTranslations('common')('optional')
   const problem = useProblem()
   const { register, formState: { errors } } = useFormContext<ItemDetailsInput>()
   return (
     <>
-      <Field label={t('form.name')} hint={t('form.nameHint')} error={problem(errors.name)}>{(p) => <Input {...p} {...register('name')} />}</Field>
+      <Field label={t('form.name')} hint={t('form.nameHint')} error={problem(errors.name)}>{(p) => <Input {...p} autoFocus={autoFocus} {...register('name')} />}</Field>
       <fieldset>
         <legend className="mb-1.5 font-semibold">{t('form.group')}</legend>
         <div className="flex flex-wrap gap-x-6">

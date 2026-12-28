@@ -10,5 +10,15 @@ export function normalizePhone(input: string | null | undefined, country: string
   return phone.number
 }
 
+/** Lets a form mark a phone number before it is sent. Empty is no mistake. */
+export function isPhone(input: string, country: string): boolean {
+  try {
+    normalizePhone(input, country)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** "+389 70 123 456", for screens */
 export const formatPhone = (e164: string) => parsePhoneNumberFromString(e164)?.formatInternational() ?? e164

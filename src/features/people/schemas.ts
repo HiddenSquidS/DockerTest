@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isPhone } from '@/lib/phone'
 
 /** The messages are keys under people.problems. */
 const text = (max: number) => z.string().trim().max(max, 'tooLong')
@@ -12,6 +13,8 @@ const details = {
 }
 export const newPersonSchema = z.object(details)
 export type PersonInput = z.infer<typeof newPersonSchema>
+/** For the form, which knows the company's country: marks a wrong phone number together with the other mistakes. */
+export const personFormSchema = (country: string) => z.object({ ...details, phone: details.phone.refine((phone) => isPhone(phone, country), 'phone_invalid') })
 
 export const personSchema = z.object({ id: z.uuid() })
 export const editPersonSchema = z.object({ id: z.uuid(), ...details })

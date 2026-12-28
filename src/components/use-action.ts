@@ -7,6 +7,9 @@ import type { ActionResult } from '@/lib/action'
 
 type Failure = Extract<ActionResult<unknown>, { ok: false }>
 
+/** A Server Action without an answer: no connection, or the app was updated while this page was open (FR-PWA-4). */
+export const failureOf = (error: unknown): Failure => ({ ok: false, error: isFromOlderVersion(error) ? 'app_updated' : 'unexpected' })
+
 /**
  * Runs a Server Action from a button or form. While it runs `busy` is true. On success it shows `done` as a toast and
  * refreshes the page data. On failure `failure` holds the code and `message` its text, to be shown in a <Notice>;
@@ -25,8 +28,7 @@ export function useAction<I, T>(run: (input: I) => Promise<ActionResult<T>>, opt
       try {
         result = await run(input)
       } catch (error) {
-        // No answer: no connection, or the app was updated while this page was open (FR-PWA-4).
-        result = { ok: false, error: isFromOlderVersion(error) ? 'app_updated' : 'unexpected' }
+        result = failureOf(error)
         if (!navigator.onLine) toast.error(t('offline'))
       }
       if (result.ok) {

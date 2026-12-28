@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
 import { companies, employees } from '@/db/schema'
+import { timeZones as zonesOfEvents } from '@/features/events/service'
 import { settingsSchema } from '@/features/settings/schemas'
 import { getSettings, saveSettings } from '@/features/settings/service'
 import { toAppError } from '@/lib/errors'
@@ -35,6 +36,7 @@ test('offers real time zones and refuses made-up values', async () => {
   const a = await makeCompany()
   const { timeZones, countries } = await getSettings(a.owner)
   expect(timeZones).toEqual(expect.arrayContaining(['UTC', 'Europe/Skopje', 'America/Argentina/Buenos_Aires']))
+  expect(timeZones).toEqual(await zonesOfEvents(a.owner)) // one list for both
   expect(countries).toContain('MK')
   expect(await codeOf(saveSettings(a.owner, { ...settings, timeZone: 'UTC+3' }))).toBe('invalid')
   expect(await codeOf(saveSettings(a.owner, { ...settings, country: 'XX' }))).toBe('invalid')

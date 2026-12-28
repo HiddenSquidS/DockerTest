@@ -13,7 +13,7 @@ test('people and invitations on a phone, without sideways scrolling', async ({ p
   await fits(page)
   await page.getByRole('button', { name: 'Edit' }).click()
   await fits(page)
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('button', { name: 'Go back' }).click()
 
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 } })).newPage()
   await guest.goto(link)

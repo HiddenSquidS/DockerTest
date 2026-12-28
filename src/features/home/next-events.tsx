@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react'
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
+import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
 import { Empty, Tag } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'

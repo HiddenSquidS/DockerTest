@@ -87,7 +87,7 @@ async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
   })
   if (refused.length)
     throw new AppError('gear_conflicts', {
-      clashes: refused.map((r): Clash => ({ lineId: r.line_id, itemName: r.item_name, assetLabel: r.asset_label, problem: 'not_in_service', needed: null, stock: null, planned: null, otherEventId: null, otherEventName: null, otherOutAt: null, otherBackAt: null, otherQuantity: null })),
+      clashes: refused.map((r): Clash => ({ lineId: r.line_id, itemName: r.item_name, assetLabel: r.asset_label, problem: 'not_in_service', state: 'out_of_service', planned: null, left: null, stock: null, otherEventId: null, otherEventName: null, otherOutAt: null, otherBackAt: null, otherQuantity: null })),
     })
 }
 

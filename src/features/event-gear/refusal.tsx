@@ -37,7 +37,7 @@ export function Refusal({ of: { failure, message, clear }, event, className }: {
       </Notice>
     )
   if (failure.error === 'unit_not_bookable' && details.assetLabel)
-    return <Notice tone="error" className={className}>{t('notBookable', { unit: String(details.assetLabel), item: String(details.itemName) })}</Notice>
+    return <Notice tone="error" className={className}>{t('notBookable', { unit: String(details.assetLabel), item: String(details.itemName), state: String(details.state) })}</Notice>
 
   const outdated = failure.error === 'reload' || failure.error === 'not_found'
   return (

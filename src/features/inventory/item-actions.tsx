@@ -32,7 +32,7 @@ function EditForm({ item, categories, onClose }: { item: ItemPage; categories: C
         {save.message && <Notice tone="error">{save.message}</Notice>}
         <Actions className="mt-1">
           <Button type="submit" busy={save.busy}>{common('save')}</Button>
-          <Button variant="quiet" onClick={onClose}>{common('cancel')}</Button>
+          <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
         </Actions>
       </form>
     </FormProvider>

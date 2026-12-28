@@ -30,15 +30,26 @@
 
   --radius-control: 6px;
   --radius-panel: 10px;
+
+  --animate-late: late 0.1s 0.15s both;
+  --animate-pass: pass 1.1s ease-in-out infinite;
+  @keyframes late { from { opacity: 0; } }
+  @keyframes pass { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 }
 
+/* What is left of a phone's screen above its keyboard */
+@custom-variant short (@media (max-height: 520px));
+
 @layer base {
+  :root { --toast-bottom: calc(4.5rem + env(safe-area-inset-bottom)); } /* above the menu at the bottom of small screens */
+  @media (width >= 64rem) { :root { --toast-bottom: 1.5rem; } }
   html { color-scheme: light; -webkit-text-size-adjust: 100%; }
   body { @apply bg-floor text-ink font-sans antialiased; font-size: 1.0625rem; line-height: 1.5; }
   h1, h2, h3 { @apply font-condensed; text-wrap: balance; line-height: 1.15; }
   h1 { @apply text-[2rem] font-bold; }
   h2 { @apply text-2xl font-bold; }
   h3 { @apply text-xl font-semibold; }
+  :is(h1, h2, h3):focus { outline: none; } /* focused only by the app, see KeepFocus */
   :focus-visible { outline: 3px solid var(--color-congo); outline-offset: 2px; border-radius: 3px; }
   .on-dark :focus-visible { outline-color: var(--color-wait); }
   button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }

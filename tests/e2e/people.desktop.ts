@@ -13,8 +13,10 @@ test('add a person, invite them, and they sign in; then deactivate them', async 
   await expect(page.getByText('Enter a name.')).toBeVisible()
   await page.getByLabel('Full name').fill(name)
   await page.getByLabel('Phone').fill('12')
+  await page.getByLabel('Email').fill('not an address')
   await page.getByRole('button', { name: 'Add person' }).click()
   await expect(page.getByText('This is not a valid phone number')).toBeVisible()
+  await expect(page.getByText('Enter an email address like')).toBeVisible()
   await addPerson(page, { name, email, phone: '070 123 456' })
   await expect(page.getByRole('link', { name: '+389 70 123 456' })).toBeVisible()
 
@@ -69,6 +71,22 @@ test('add a person, invite them, and they sign in; then deactivate them', async 
   await expect(page.getByLabel('Search by name')).toHaveValue(id)
 })
 
+test('people one after the other, without leaving the form', async ({ page }) => {
+  const id = unique()
+  await signInAs(page, 'owner')
+  await page.goto('/people/new')
+  await page.getByLabel('Role').selectOption('Manager')
+  await page.getByLabel('Full name').fill(`Ivana ${id}`)
+  await page.getByRole('button', { name: 'Add and enter another' }).click()
+  await expect(page.getByText(`Ivana ${id} added`)).toBeVisible()
+  await expect(page.getByLabel('Full name')).toBeFocused()
+  await expect(page.getByLabel('Full name')).toHaveValue('')
+  await expect(page.getByLabel('Role')).toHaveValue('manager')
+  await page.keyboard.type(`Jana ${id}`)
+  await page.getByRole('button', { name: 'Add person' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `Jana ${id}` })).toBeVisible()
+})
+
 test('only an owner changes managers, roles and settings', async ({ page, browser }) => {
   const name = `Dejan ${unique()}`
   await signInAs(page, 'owner')
@@ -96,9 +114,17 @@ test('only an owner changes managers, roles and settings', async ({ page, browse
   const hours = page.getByLabel('Also send an SMS when someone is asked')
   await expect(hours).toHaveValue('48')
   await hours.fill('')
+  const [phone, preparation] = [page.getByLabel('Phone number for crew'), page.getByLabel('Preparation time in minutes')]
+  const before = [await phone.inputValue(), await preparation.inputValue()]
+  await phone.fill('12')
+  await preparation.fill('10081')
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Enter a whole number')).toBeVisible()
+  await expect(page.getByText('Enter 0 to 720 hours (30 days).')).toBeVisible()
+  await expect(page.getByText('Enter 0 to 10080 minutes (7 days).')).toBeVisible()
+  await expect(page.getByText('This is not a valid phone number')).toBeVisible()
   await hours.fill('48') // everyone shares this company: save it as it was
+  await phone.fill(before[0]!)
+  await preparation.fill(before[1]!)
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Changes saved')).toBeVisible()
 })

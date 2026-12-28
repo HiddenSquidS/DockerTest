@@ -58,7 +58,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
 
   return (
     <div>
-      <div aria-hidden className={cn('relative font-condensed text-base leading-5 max-lg:mx-3 lg:ml-[17rem]', axis.hours.length ? 'lg:h-11' : 'lg:h-6', axis.hours.some((h) => h.narrow) ? 'h-11' : 'h-6')}>
+      <div aria-hidden className={cn('relative font-condensed text-base leading-5 mx-3 lg:mr-5 lg:ml-[17rem]', axis.hours.length ? 'lg:h-11' : 'lg:h-6', axis.hours.some((h) => h.narrow) ? 'h-11' : 'h-6')}>
         {axis.days.map((d) => (
           <span key={d.at.getTime()} style={{ left: `${d.x}%` }} className={cn('absolute top-0 font-semibold whitespace-nowrap', d.x > 0 && 'pl-1.5', !d.narrow && !d.wide && 'hidden', d.narrow !== d.wide && (d.wide ? 'hidden lg:inline' : 'lg:hidden'))}>
             {formatDay(d.at, timeZone).split(' ').slice(0, 2).join(' ')}
@@ -78,7 +78,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
         {lines.map((l) => row(`${l.from.getTime()}-${l.to.getTime()}`, namesOf(l.items), l, strip('bg-gear', 'h-3'), t('gearOwn')))}
       </ul>
       {nowAt !== null && (
-        <div aria-hidden className="relative h-5 font-condensed text-base leading-5 font-semibold max-lg:mx-3 lg:ml-[17rem]">
+        <div aria-hidden className="relative h-5 font-condensed text-base leading-5 font-semibold mx-3 lg:mr-5 lg:ml-[17rem]">
           <span className={cn('absolute top-0.5 whitespace-nowrap', nowAt > 50 ? '-translate-x-full pr-1' : 'pl-1')} style={{ left: `${nowAt}%` }}>{t('now', { time: formatTime(now, timeZone) })}</span>
         </div>
       )}
@@ -108,7 +108,7 @@ function ShiftBar({ status, answers = [] }: { status: TimelineProps['status']; a
 /** One row of the picture: lines at midnight and at the hours, the time of the event as a beam behind, and now. */
 function Track({ axis, show, nowAt, children }: { axis: Axis; show: Span; nowAt: number | null; children: ReactNode }) {
   return (
-    <div aria-hidden className="relative min-h-10 max-lg:mx-3 lg:min-h-14">
+    <div aria-hidden className="relative min-h-10 mx-3 lg:mr-5 lg:ml-0 lg:min-h-14">
       <div className="absolute inset-y-0 bg-congo-pale/60" style={percent(axis.place(show))} />
       {axis.hours.map((h) => <span key={h.at.getTime()} className={cn('absolute inset-y-0 w-px bg-line', !h.narrow && 'hidden lg:block')} style={{ left: `min(${h.x}%, calc(100% - 1px))` }} />)}
       {axis.days.slice(1).map((d) => <span key={d.at.getTime()} className="absolute inset-y-0 w-px bg-field" style={{ left: `${d.x}%` }} />)}

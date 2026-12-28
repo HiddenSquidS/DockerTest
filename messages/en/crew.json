@@ -7,7 +7,7 @@
   },
   "counts": {
     "accepted": "{count} accepted",
-    "waiting": "{count} not answered",
+    "waiting": "{count} without an answer",
     "declined": "{count} declined",
     "notAsked": "{count} not asked yet",
     "nobody": "Nobody yet"
@@ -25,6 +25,7 @@
     "editTitle": "Edit {name}",
     "name": "Name",
     "wholeEvent": "Whole event",
+    "nameMissing": "Give the shift a name.",
     "nameHint": "For example Set-up, Show or Load-out",
     "start": "Starts",
     "end": "Ends",
@@ -137,7 +138,7 @@
     "tag": {
       "message": "Not reached",
       "declined": "Declined",
-      "waiting": "No answer",
+      "waiting": "No answer yet",
       "overlap": "Same time",
       "replace": "Out of service",
       "clash": "Not available"
@@ -162,7 +163,7 @@
     "addPhone": "Add a phone number"
   },
   "home": {
-    "plan": "Plan an event",
+    "plan": "New event",
     "next": "Next events",
     "all": "All events",
     "nothingPlanned": "No events ahead",

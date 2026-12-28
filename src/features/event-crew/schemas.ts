@@ -9,7 +9,7 @@ const times = { startsAt: z.date(), endsAt: z.date() }
 
 export const addShiftSchema = z.object({
   eventId: id,
-  name: z.string().trim().min(1, 'Give the shift a name.').max(100),
+  name: z.string().trim().min(1).max(100),
   start: localTimeSchema,
   end: localTimeSchema,
 })

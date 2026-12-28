@@ -102,6 +102,18 @@ describe('items', () => {
     for (const quantity of ['0', '100000']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity }).success).toBe(true)
   })
 
+  test('an item and its units are created together, or not at all', async () => {
+    const [first, taken] = [label(), label()]
+    const unit = (assetLabel: string) => ({ assetLabel, serialNumber: null })
+    const item = { ...details, name: `Kit ${first}`, tracking: 'individual' as const }
+    const { id } = await service.createItem(owner, { ...item, units: [unit(first), unit(taken)] })
+    expect((await getItem(owner, id))!.units.map((u) => u.assetLabel).sort()).toEqual([first, taken].sort())
+    const other = { ...item, name: `Other ${first}`, newCategory: `New ${first}` }
+    expect((await refusal(service.createItem(owner, { ...other, units: [unit(label()), unit(taken)] }))).code).toBe('label_taken')
+    expect((await listItems(owner, filter({ q: other.name }))).total).toBe(0)
+    expect((await listCategories(owner)).map((c) => c.name)).not.toContain(other.newCategory)
+  })
+
   test('tracking can change only without units and bookings', async () => {
     const item = await a.unitItem('Unsure', 0)
     await service.changeTracking(owner, { id: item.id, tracking: 'bulk', quantity: 7 })
@@ -213,9 +225,9 @@ describe('units', () => {
     const event = await bookedEvent(a, [unit])
     await service.takeOutOfService(owner, { id: unit, condition: 'damaged', notes: 'At the repair shop' })
     expect(await unitNow(unit)).toMatchObject({ status: 'out_of_service', condition: 'damaged', notes: 'At the repair shop' })
-    expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ eventId: event.id, needsReplacement: true }])
+    expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ eventId: event.id, state: 'out_of_service' }])
     await service.returnToService(owner, { id: unit, condition: 'good', notes: null })
-    expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ needsReplacement: false }])
+    expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ state: 'in_service' }])
     expect(await unitNow(unit)).toMatchObject({ status: 'in_service', notes: null })
   })
 

@@ -4,7 +4,7 @@ import { addLocal, localShift } from '@/lib/time'
 
 // What moves along when an event's times change (FR-EVT-4). Pure, so that the form shows exactly what is saved.
 //
-// Saved moments travel as text with microseconds, as the database gave them: "Replace from now" lines have seconds,
+// Saved moments travel as text with microseconds, as the database gave them: "Swap from now" lines have seconds,
 // forms have whole minutes, and a time nobody changed must stay exactly as it is.
 
 export type PlanItem = {

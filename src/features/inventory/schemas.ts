@@ -7,7 +7,6 @@ export const trackings = ['individual', 'bulk'] as const
 export const conditions = ['good', 'worn', 'damaged'] as const
 export const unitStatuses = ['in_service', 'out_of_service', 'retired'] as const
 export type Condition = (typeof conditions)[number]
-export type UnitStatus = (typeof unitStatuses)[number]
 
 const required = (max: number, missing: string) => z.string().trim().min(1, missing).max(max, 'tooLong')
 const optional = (max: number) => z.string().trim().max(max, 'tooLong').transform((v) => v || null)
@@ -27,8 +26,12 @@ const itemDetails = z.object({
 })
 export type ItemDetailsInput = z.input<typeof itemDetails>
 
+export const MAX_NEW_UNITS = 500
+const assetLabel = required(100, 'labelMissing')
+const newUnits = z.array(z.object({ assetLabel, serialNumber: optional(200) })).max(MAX_NEW_UNITS, 'tooManyLabels')
+
 export const newItemSchema = z.discriminatedUnion('tracking', [
-  itemDetails.extend({ tracking: z.literal('individual') }),
+  itemDetails.extend({ tracking: z.literal('individual'), units: newUnits.optional() }),
   itemDetails.extend({ tracking: z.literal('bulk'), quantity: count }),
 ])
 export const editItemSchema = itemDetails.extend(idSchema.shape)
@@ -38,12 +41,7 @@ export const changeTrackingSchema = z.discriminatedUnion('tracking', [
   idSchema.extend({ tracking: z.literal('bulk'), quantity: count }),
 ])
 
-export const MAX_NEW_UNITS = 500
-const assetLabel = required(100, 'labelMissing')
-export const addUnitsSchema = z.object({
-  itemId: z.uuid(),
-  units: z.array(z.object({ assetLabel, serialNumber: optional(200) })).min(1, 'noLabels').max(MAX_NEW_UNITS, 'tooManyLabels'),
-})
+export const addUnitsSchema = z.object({ itemId: z.uuid(), units: newUnits.min(1, 'noLabels') })
 export const editUnitSchema = idSchema.extend({ assetLabel, serialNumber: optional(200), condition: z.enum(conditions), notes: optional(5000) })
 export const outOfServiceSchema = idSchema.extend({ condition: z.enum(conditions), notes: required(5000, 'noteMissing') })
 export const returnToServiceSchema = idSchema.extend({ condition: z.enum(conditions), notes: optional(5000) })

@@ -13,6 +13,7 @@
   "search": "Search",
   "reload": "Reload",
   "more": "More",
+  "loading": "Loading",
   "nav": {
     "label": "Main menu",
     "home": "Home",
@@ -65,6 +66,7 @@
   "time": {
     "date": "Date",
     "time": "Time",
+    "incomplete": "Choose a date and a time.",
     "missing": "This time does not exist: the clocks go forward that night. Choose another time.",
     "twice": "The clocks go back that night, so this time happens twice. Which one do you mean?",
     "earlier": "The first one, before the clocks go back",

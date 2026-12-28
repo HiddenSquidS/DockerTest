@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { equipmentItems, equipmentUnits, events, eventUnits, notifications, shiftAssignments } from '@/db/schema'
 import { rows } from '@/db/with-company'
 import * as gear from '@/features/event-gear/service'
-import { crewGearList, eventGear, type Clash } from '@/features/event-gear/queries'
+import { crewGearList, eventGear, gearClashes, type Clash } from '@/features/event-gear/queries'
 import { editEvent } from '@/features/events/edit-event'
 import { toAppError } from '@/lib/errors'
 import { writeLocalTime } from '@/lib/local-time'
@@ -140,7 +140,7 @@ describe('what is free', () => {
     const { items } = await gear.stock(c.owner, { eventId: event.id, times: null })
     expect(items).toEqual([expect.objectContaining({ id: cable.id, total: 10, free: 4 })])
     const refused = await refusal(gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 5, times: null }))
-    expect(refused).toMatchObject({ code: 'gear_conflicts', clashes: [{ itemName: 'Cable', problem: 'too_few', needed: 11, stock: 10, planned: 5, otherEventName: 'Summer Stage', otherQuantity: 6 }, {}] })
+    expect(refused).toMatchObject({ code: 'gear_conflicts', clashes: [{ itemName: 'Cable', problem: 'too_few', planned: 5, left: 4, stock: 10, otherQuantity: 6, otherEventName: 'Summer Stage' }, {}] })
     expect((await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 4, times: null })).item.free).toBe(0)
     expect(await code(gear.addGear(c.owner, { eventId: event.id, itemId: archived.id, quantity: 1, times: null }))).toBe('not_found')
   })
@@ -183,7 +183,7 @@ describe('adding', () => {
     await gear.addGear(c.owner, { eventId: holder.id, itemId: cable.id, quantity: 8, times: null })
     const event = await c.event()
     expect((await gear.addUnits(c.owner, { eventId: event.id, unitIds: [item.units[0]!.id], times: null })).clashes).toMatchObject([{ problem: 'booked', otherEventId: holder.id }])
-    expect((await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 3, times: null })).clashes).toMatchObject([{ problem: 'too_few', needed: 11, stock: 10 }])
+    expect((await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 3, times: null })).clashes).toMatchObject([{ problem: 'too_few', planned: 3, left: 2, stock: 10, otherQuantity: 8 }])
     expect(await linesOf(c, event.id)).toHaveLength(2)
   })
 
@@ -195,9 +195,13 @@ describe('adding', () => {
     await setUnit(c, retired!, 'retired')
     const [plan, sure] = [await c.event(), await confirmedEvent(c)]
     const add = (eventId: string, unitId: string) => gear.addUnits(c.owner, { eventId, unitIds: [unitId], times: null })
-    expect(await refusal(add(sure.id, broken!))).toMatchObject({ code: 'unit_not_bookable', details: { itemName: 'Amp', assetLabel: item.units[0]!.assetLabel } })
-    expect((await add(plan.id, broken!)).clashes).toMatchObject([{ problem: 'not_in_service' }])
+    expect(await refusal(add(sure.id, broken!))).toMatchObject({ code: 'unit_not_bookable', details: { itemName: 'Amp', assetLabel: item.units[0]!.assetLabel, state: 'out_of_service' } })
+    expect((await add(plan.id, broken!)).clashes).toMatchObject([{ problem: 'not_in_service', state: 'out_of_service', left: null }])
     expect(await code(add(plan.id, retired!))).toBe('unit_not_bookable')
+    await setUnit(c, broken!, 'retired')
+    expect(await c.run((tx) => gearClashes(tx, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'retired' }])
+    await c.run((tx) => tx.update(equipmentItems).set({ archivedAt: new Date() }).where(eq(equipmentItems.id, item.id)))
+    expect(await c.run((tx) => gearClashes(tx, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'archived' }])
   })
 
   test('pieces with the same times join one line; other times make another line', async () => {
@@ -315,7 +319,7 @@ describe('changing lines', () => {
     const set = (quantity: number, oldQuantity: number) => gear.setQuantity(c.owner, { eventId: event.id, lineId: line!.id, quantity, oldQuantity })
     await set(10, 4)
     expect(await code(set(5, 4))).toBe('reload')
-    expect(await refusal(set(11, 10))).toMatchObject({ code: 'gear_conflicts', clashes: [{ problem: 'too_few', needed: 11, stock: 10 }] })
+    expect(await refusal(set(11, 10))).toMatchObject({ code: 'gear_conflicts', clashes: [{ problem: 'too_few', planned: 11, left: 10, stock: 10 }] })
     expect((await linesOf(c, event.id))[0]!.quantity).toBe(10)
   })
 
@@ -339,7 +343,7 @@ describe('changing lines', () => {
     expect(await code(swap(item.units[0]!.id))).toBe('not_found') // the old line is gone: a second click does no harm
   })
 
-  test('replace from now: the old line ends, the spare goes on until gear back, and was busy elsewhere until just now', async () => {
+  test('swap from now: the old line ends, the spare goes on until gear back, and was busy elsewhere until just now', async () => {
     const c = await makeCompany()
     const item = await c.unitItem('Mixer', 2)
     const [broken, spare] = item.units.map((u) => u.id)

@@ -1,6 +1,6 @@
 'use client'
 import { useFormatter, useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import { toast } from 'sonner'
 import { DateTimeInput } from '@/components/date-time-input'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
+import { focusFirstError } from '@/features/events/form-parts'
 import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { addLocal, formatRange, localShift } from '@/lib/time'
 import { addShift, changeShift, deleteShift } from './actions'
@@ -15,6 +16,7 @@ import { OverlapConfirm } from './overlap-confirm'
 import type { CrewMember, CrewShift } from './queries'
 import { afterTimeChange } from './time-change'
 import { useCrewAction } from './use-crew-action'
+import { addShiftSchema } from './schemas'
 import { useDialog } from './use-dialog'
 
 export type CrewEvent = { id: string; status: 'tentative' | 'confirmed' | 'cancelled'; timeZone: string; startsAt: Date; endsAt: Date; gearOutAt: Date; gearBackAt: Date }
@@ -63,6 +65,7 @@ function ShiftForm({ event, shift, first = false, onClose, onDelete }: { event: 
   const [name, setName] = useState(shift?.name ?? (first ? t('wholeEvent') : ''))
   const [start, setStart] = useState(() => writeLocalTime((shift ?? suggested).startsAt, zone))
   const [end, setEnd] = useState(() => writeLocalTime((shift ?? suggested).endsAt, zone))
+  const [tried, setTried] = useState(false)
   const [opened] = useState(shift) // what was on screen when editing began; the page may refresh underneath
 
   const done = (key: 'added' | 'saved') => ({ told }: { told: number }) => {
@@ -76,9 +79,13 @@ function ShiftForm({ event, shift, first = false, onClose, onDelete }: { event: 
 
   if (edit.overlaps) return <OverlapConfirm overlaps={edit.overlaps} busy={edit.busy} onAllow={edit.allow} onBack={edit.clear} />
 
-  const save = () => {
-    const input = { eventId: event.id, name, start, end }
-    if (opened) edit.submit({ ...input, shiftId: opened.id, was: { name: opened.name, startsAt: opened.startsAt, endsAt: opened.endsAt } })
+  const input = { eventId: event.id, name, start, end }
+  const wrong = tried ? (addShiftSchema.safeParse(input).error?.issues.map((i) => i.path[0]) ?? []) : []
+  const save = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setTried(true)
+    if (!addShiftSchema.safeParse(input).success) focusFirstError(e.currentTarget)
+    else if (opened) edit.submit({ ...input, shiftId: opened.id, was: { name: opened.name, startsAt: opened.startsAt, endsAt: opened.endsAt } })
     else add.submit(input)
   }
   /** Another start day takes the end day along, so a shift does not grow by a day unnoticed. */
@@ -91,21 +98,14 @@ function ShiftForm({ event, shift, first = false, onClose, onDelete }: { event: 
   const times = readTimes(start, end, zone)
   const outside = times && (times.startsAt < event.gearOutAt || times.endsAt > event.gearBackAt)
   const heard = opened && times && times.endsAt > times.startsAt ? afterTimeChange(opened.crew.filter((p) => p.active), event.status === 'confirmed', opened, times) : null
-  const fields = failure?.fields ?? {}
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save()
-      }}
-    >
-      {message && failure?.error !== 'invalid' && <Notice tone="error">{failure?.error === 'reload' ? t('failedChange') : message}</Notice>}
-      <Field label={t('name')} hint={first ? undefined : t('nameHint')} error={fields.name}>
-        {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />}
+    <form className="grid gap-5" noValidate onSubmit={save}>
+      {message && <Notice tone="error">{failure?.error === 'reload' ? t('failedChange') : message}</Notice>}
+      <Field label={t('name')} hint={first ? undefined : t('nameHint')} error={wrong.includes('name') && t('nameMissing')}>
+        {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />}
       </Field>
-      <DateTimeInput label={t('start')} value={start} onChange={changeStart} timeZone={zone} error={fields['start.local']} />
-      <DateTimeInput label={t('end')} value={end} onChange={setEnd} timeZone={zone} error={fields['end.local']} />
+      <DateTimeInput label={t('start')} value={start} onChange={changeStart} timeZone={zone} error={wrong.includes('start') && common('time.incomplete')} />
+      <DateTimeInput label={t('end')} value={end} onChange={setEnd} timeZone={zone} error={wrong.includes('end') && common('time.incomplete')} />
       {outside && <Notice>{t('outsideHint', { range: formatRange(event.gearOutAt, event.gearBackAt, zone) })}</Notice>}
       {heard && heard.askedAgain.length + heard.told.length > 0 && (
         <Notice tone="warn">

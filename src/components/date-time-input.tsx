@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl'
 import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { AppError } from '@/lib/errors'
-import type { LocalTime } from '@/lib/local-time'
+import { typedInWords, type LocalTime } from '@/lib/local-time'
 import { toInstant } from '@/lib/time'
 import { Input } from './ui/form'
 
@@ -20,7 +20,8 @@ function check(local: string, timeZone: string): 'missing' | 'twice' | null {
 
 /**
  * Date and time on the clock of `timeZone`. Asks which of two moments is meant when the clocks go back, and says so
- * when a time does not exist (FR-EVT-2). Half-filled values are passed on as typed; the schema refuses them.
+ * when a time does not exist (FR-EVT-2). The browser writes dates its own way, perhaps the month first, so what is chosen
+ * stands below in words. Half-filled values are passed on as typed; the schema refuses them.
  */
 export function DateTimeInput({ label, value, onChange, timeZone, hint, error, disabled, className }: {
   label: ReactNode
@@ -38,7 +39,8 @@ export function DateTimeInput({ label, value, onChange, timeZone, hint, error, d
   const set = (d: string, tm: string) => onChange({ local: d || tm ? `${d}T${tm}` : '' })
   const special = check(value.local, timeZone)
   const problem = error ?? (special === 'missing' ? t('missing') : null)
-  const described = [hint && `${id}-hint`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined
+  const words = typedInWords(value.local)
+  const described = [words && `${id}-words`, hint && `${id}-hint`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined
   const shared = { disabled, 'aria-invalid': problem ? (true as const) : undefined, 'aria-describedby': described }
   return (
     <fieldset className={cn('grid min-w-0 content-start gap-1.5', className)}>
@@ -47,6 +49,7 @@ export function DateTimeInput({ label, value, onChange, timeZone, hint, error, d
         <Input type="date" aria-label={t('date')} value={date} onChange={(e) => set(e.target.value, time)} {...shared} />
         <Input type="time" aria-label={t('time')} value={time} onChange={(e) => set(date, e.target.value)} {...shared} />
       </div>
+      {words && <p id={`${id}-words`} className="num text-base text-soft">{words}</p>}
       {special === 'twice' && (
         <div className="grid rounded-control bg-wait-pale px-3 py-2 text-wait-ink" role="radiogroup" aria-label={t('twice')}>
           <p>{t('twice')}</p>

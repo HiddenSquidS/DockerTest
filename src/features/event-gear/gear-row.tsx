@@ -1,8 +1,8 @@
 'use client'
 import { Clock, TriangleAlert } from 'lucide-react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/feedback'
 import { cn } from '@/lib/cn'
@@ -53,16 +53,16 @@ export function GearRow({ group, clashes, event, editable }: { group: GearGroup;
             {problems.length > 0 && (
               <ul className="col-span-3 mt-2 grid gap-1.5 sm:col-span-2 sm:col-start-2">
                 {problems.map((clash) => {
-                  const broken = clash.problem === 'not_in_service'
+                  const out = clash.problem === 'not_in_service' || clash.state === 'archived' ? clash.state : 'in_service'
                   const line = lines.find((l) => l.label === clash.labels[0])
                   const warning = clash.problem === 'also_tentative'
                   return (
                     <li key={clash.key} className={cn('flex flex-wrap items-start gap-x-3 gap-y-1 rounded-control px-3 py-2 text-base leading-6', warning ? 'bg-wait-pale text-wait-ink' : 'bg-stop-pale text-stop')}>
-                      {broken ? <Tag look="stop" className="py-0.5">{t('line.needsReplacement')}</Tag> : <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />}
-                      <span className="min-w-0 flex-1 basis-48"><ClashText clash={clash} event={event} inRow /></span>
-                      {editable && !over && line && clash.labels.length === 1 && (
-                        <Button size="small" className="sm:-my-1" variant={warning ? 'quiet' : 'secondary'} aria-label={t(isOut(line, event) ? 'dialog.replaceUnitNow' : 'dialog.swapUnit', { unit: line.label! })} onClick={() => setView(swapView(event, line, true))}>
-                          {t(isOut(line, event) ? 'line.replace' : 'dialog.swap')}
+                      {out !== 'in_service' ? <Tag look="stop" className="py-0.5">{t(`line.${out}`)}</Tag> : <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />}
+                      <span className="min-w-0 flex-1 basis-48"><ClashText clash={clash} event={event} inRow tagged={out !== 'in_service'} /></span>
+                      {editable && !over && line && clash.labels.length === 1 && out !== 'archived' && (
+                        <Button size="small" className="sm:-my-1" variant={warning ? 'quiet' : 'secondary'} aria-label={t(isOut(line, event) ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: line.label! })} onClick={() => setView(swapView(event, line, true))}>
+                          {t(isOut(line, event) ? 'dialog.swapNow' : 'dialog.swap')}
                         </Button>
                       )}
                     </li>

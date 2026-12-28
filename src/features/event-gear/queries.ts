@@ -12,15 +12,17 @@ export type Clash = {
   /** Null for a bulk item, which has the four numbers instead */
   assetLabel: string | null
   problem: 'booked' | 'too_few' | 'not_in_service' | 'also_tentative'
-  /** At the busiest moment, by all events that count */
-  needed: number | null
-  stock: number | null
-  /** By this line */
+  /** The unit or item itself; every state but 'in_service' means that it cannot go */
+  state: 'in_service' | 'out_of_service' | 'retired' | 'archived'
+  /** Pieces on this line, and how many of `stock` the other bookings leave for it at the busiest moment */
   planned: number | null
+  left: number | null
+  stock: number | null
   otherEventId: string | null
   otherEventName: string | null
   otherOutAt: Date | null
   otherBackAt: Date | null
+  /** Pieces on the other event at that time */
   otherQuantity: number | null
 }
 
@@ -28,12 +30,18 @@ const clashesOf = (tx: Tx, events: SQL) =>
   rows<Clash & { eventId: string }>(
     tx,
     sql`with e as materialized (${events})
-        select e.id as "eventId", g.line_id as "lineId", g.item_name as "itemName", g.asset_label as "assetLabel", g.problem, g.needed, g.stock, m.quantity as planned,
-               g.other_event_id as "otherEventId", g.other_event_name as "otherEventName", g.other_out_at as "otherOutAt", g.other_back_at as "otherBackAt",
-               (select sum(b.quantity)::int from event_bulk_items b
-                 where b.event_id = g.other_event_id and b.item_id = m.item_id and b.booked_window = tstzrange(g.other_out_at, g.other_back_at)) as "otherQuantity"
-          from e cross join lateral app.gear_clashes(e.id) g left join event_bulk_items m on m.id = g.line_id
-         order by g.item_name, g.asset_label, g.other_out_at`,
+        select e.id as "eventId", c.line_id as "lineId", c.item_name as "itemName", c.asset_label as "assetLabel", c.problem,
+               case when i.archived_at is not null then 'archived' else coalesce(u.status, 'in_service') end as state,
+               p.quantity as planned, case when p.id is not null then greatest(c.stock - (c.needed - p.quantity), 0) end as left, c.stock,
+               (select sum(o.quantity)::int from event_bulk_items o
+                 where o.item_id = p.item_id and o.event_id = c.other_event_id and o.booked_window = tstzrange(c.other_out_at, c.other_back_at)) as "otherQuantity",
+               c.other_event_id as "otherEventId", c.other_event_name as "otherEventName", c.other_out_at as "otherOutAt", c.other_back_at as "otherBackAt"
+          from e cross join lateral app.gear_clashes(e.id) c
+          left join event_bulk_items p on p.id = c.line_id
+          left join event_units l on l.id = c.line_id
+          left join equipment_units u on u.id = l.unit_id
+          join equipment_items i on i.id = coalesce(p.item_id, u.item_id)
+         order by c.item_name, c.asset_label, c.other_out_at`,
     ['otherOutAt', 'otherBackAt'],
   )
 

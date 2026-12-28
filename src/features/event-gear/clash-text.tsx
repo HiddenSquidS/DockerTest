@@ -1,6 +1,6 @@
 'use client'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import { cn } from '@/lib/cn'
 import { formatRange } from '@/lib/time'
 import type { ClashGroup } from './groups'
@@ -8,30 +8,37 @@ import type { EventInfo } from './section'
 
 type ClashEvent = Pick<EventInfo, 'id' | 'timeZone' | 'confirmed'>
 
-/** One problem in words: which gear, which event has it, and when. `inRow`: the item's name is already on the row. */
-export function ClashText({ clash, event, inRow }: { clash: ClashGroup; event: ClashEvent; inRow?: boolean }) {
+/**
+ * One problem in words: which gear, which event has it, and when. `inRow`: the item's name is already on the row.
+ * `tagged`: a tag beside it already says that the gear is out of service, retired or archived.
+ */
+export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; event: ClashEvent; inRow?: boolean; tagged?: boolean }) {
   const t = useTranslations('gear.clash')
   const labels = clash.labels.join(', ')
   const who = !labels ? clash.itemName : inRow ? labels : `${clash.itemName} ${labels}`
   const count = clash.labels.length
   const [other] = clash.others
   const about = (o: ClashGroup['others'][number]) => ({
+    quantity: o.quantity ?? 0,
     times: formatRange(o.outAt, o.backAt, event.timeZone),
     event: () => <Link href={`/events/${o.id}`} className="font-semibold underline underline-offset-2">{o.name}</Link>,
   })
 
-  if (clash.problem === 'not_in_service') return event.confirmed ? t('notInService', { who, count }) : t('notInServicePlan', { who, count })
+  const archived = clash.state === 'archived' && (clash.problem === 'not_in_service' || !labels)
+  if (archived || clash.problem === 'not_in_service') {
+    const state = tagged ? '' : `${t('state', { who, count: count || 1, state: clash.state })} `
+    return state + (archived ? t('archived') : t(event.confirmed ? 'notInService' : 'notInServicePlan', { who }))
+  }
   if (labels && other) {
     if (other.id === event.id) return t('twice', { who, count })
     return t.rich(clash.problem === 'booked' ? 'booked' : 'wanted', { who, count, ...about(other) })
   }
+  const amounts = { who: inRow ? 'none' : who, planned: clash.planned ?? 0, left: clash.left ?? 0, stock: clash.stock ?? 0, others: clash.others.length }
   const short = clash.problem === 'too_few'
-  const [needed, stock, planned] = [clash.needed ?? 0, clash.stock ?? 0, clash.planned ?? 0]
   return (
     <>
-      {!inRow && `${clash.itemName}: `}
-      {t(short ? 'tooFew' : 'wantedPieces', { left: Math.max(0, planned - (needed - stock)), stock, planned })}
-      {clash.others.map((o) => <span key={`${o.id}${+o.outAt}${+o.backAt}`} className="block">{t.rich(short ? 'has' : 'plans', { quantity: o.quantity ?? 0, ...about(o) })}</span>)}
+      {t(short ? 'tooFew' : 'wantedPieces', amounts)}
+      {clash.others.map((o) => <span key={`${o.id}${+o.outAt}${+o.backAt}`} className="block">{t.rich(short ? 'alsoBooked' : 'alsoPlanned', about(o))}</span>)}
     </>
   )
 }

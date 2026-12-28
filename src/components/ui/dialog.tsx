@@ -4,9 +4,14 @@ import { useTranslations } from 'next-intl'
 import { Dialog as Radix } from 'radix-ui'
 import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { focusNearest, placesAround } from '../focus'
 import { Button } from './button'
 
-/** Slides up from the bottom on phones, centred on larger screens. Focus and Escape are handled by Radix. */
+/**
+ * Slides up from the bottom on phones, centred on larger screens. Focus and Escape are handled by Radix. Once something
+ * was typed or chosen, a tap beside it no longer closes it. Not counted: search fields, filters (role="search") and
+ * lists whose rows are saved one by one (data-rows).
+ */
 export function Dialog({ open, onOpenChange, trigger, title, description, children, className }: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -17,7 +22,8 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
   className?: string
 }) {
   const t = useTranslations('common')
-  const opener = useRef<Element | null>(null)
+  const opener = useRef<{ element: Element | null; places: Element[] }>({ element: null, places: [] })
+  const changed = useRef(false)
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <Radix.Trigger asChild>{trigger}</Radix.Trigger>}
@@ -27,15 +33,24 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
           // Focus starts on the field marked data-autofocus, else on the dialog itself, and goes back to where it was.
           // (With React's autoFocus, Radix cannot tell where it was unless the dialog has a trigger.)
           onOpenAutoFocus={(e) => {
-            opener.current = document.activeElement
+            const element = document.activeElement
+            opener.current = { element, places: element ? placesAround(element) : [] }
+            changed.current = false
             e.preventDefault()
             const dialog = e.currentTarget as HTMLElement
             ;(dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus()
           }}
           onCloseAutoFocus={(e) => {
-            if (!(opener.current instanceof HTMLElement)) return
             e.preventDefault()
-            opener.current.focus()
+            const { element, places } = opener.current
+            if (element instanceof HTMLElement && element.isConnected && element !== document.body) element.focus()
+            else focusNearest([...places, ...document.querySelectorAll('main')])
+          }}
+          onChange={(e) => {
+            if (!(e.target as HTMLElement).closest('[type=search], [role=search], [data-rows]')) changed.current = true
+          }}
+          onInteractOutside={(e) => {
+            if (changed.current) e.preventDefault()
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'
-import { useAction } from '@/components/use-action'
+import { failureOf, useAction } from '@/components/use-action'
 import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
 import { ClashList } from '@/features/event-gear/clash-text'
@@ -51,7 +51,7 @@ export function useSaveTimes<I extends object>({ eventId, clock, input, look, sa
     if (!key) return
     let stale = false
     const timer = setTimeout(async () => {
-      const result = await look({ ...(JSON.parse(key) as I), allowed: [], asOf: new Date() }).catch(() => ({ ok: false as const, error: 'unexpected' as const }))
+      const result = await look({ ...(JSON.parse(key) as I), allowed: [], asOf: new Date() }).catch(failureOf)
       if (stale) return
       setSeen({ key, result })
       if (result.ok) setNow(result.data.now)

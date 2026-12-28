@@ -45,7 +45,7 @@ function CountForm({ value, label, hint, submit, done, run, onClose }: {
       ) : save.message && !save.failure?.fields && <Notice tone="error">{save.message}</Notice>}
       <Actions className="mt-1">
         <Button type="submit" busy={save.busy}>{submit}</Button>
-        <Button variant="quiet" onClick={onClose}>{common('cancel')}</Button>
+        <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
       </Actions>
     </form>
   )

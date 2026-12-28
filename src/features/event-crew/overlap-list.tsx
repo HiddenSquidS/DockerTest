@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/link'
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/cn'
 import { formatRange } from '@/lib/time'

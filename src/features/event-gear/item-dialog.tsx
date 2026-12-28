@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
-import { useAction } from '@/components/use-action'
+import { failureOf, useAction } from '@/components/use-action'
 import { cn } from '@/lib/cn'
 import { formatDateTime, formatRange } from '@/lib/time'
 import { loadReplacements, removeGear, replaceUnit, setQuantity, setTimes } from './actions'
+import { LoadError } from './load-error'
 import type { GearGroup, GearLine } from './queries'
 import { Refusal } from './refusal'
 import type { EventInfo } from './section'
@@ -25,7 +26,7 @@ export type View =
 
 /** Starts looking for replacements at the click, so that the list is there sooner. */
 export const swapView = (event: EventInfo, line: GearLine, only?: boolean): View => ({
-  show: 'swap', ids: [line.id], only, units: loadReplacements({ eventId: event.id, lineId: line.id }).catch(() => ({ ok: false, error: 'unexpected' }) as const),
+  show: 'swap', ids: [line.id], only, units: loadReplacements({ eventId: event.id, lineId: line.id }).catch(failureOf),
 })
 
 /** It has left and is not back yet. */
@@ -50,7 +51,7 @@ export function ItemDialog({ group, event, view, onView, trigger }: { group: Gea
     times: [t('timesOf', { unit: name }), chosen.length === 1 && first?.label && itemName],
     remove: [t('removeTitle', { what: name }), chosen.length === 1 && first?.label && itemName],
     swap: running
-      ? [t('replaceUnitNow', { unit: name }), t('replaceText', { unit: name, time: formatDateTime(first.backAt, event.timeZone) })]
+      ? [t('swapUnitNow', { unit: name }), t('swapNowText', { unit: name, time: formatDateTime(first.backAt, event.timeZone) })]
       : [t('swapUnit', { unit: name }), t('swapText')],
   }
   const [title, description] = texts[show ?? 'lines']
@@ -77,7 +78,7 @@ function Lines({ group: { itemName, lines }, event, onView }: { group: GearGroup
   const retimed = lines.filter((line) => line.unitId && line.backAt > event.now).map((line) => line.id)
   return (
     <>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul data-rows className="divide-y divide-line border-y border-line">
         {lines.map((line) => {
           const over = line.backAt <= event.now
           const name = line.label ?? itemName
@@ -96,8 +97,8 @@ function Lines({ group: { itemName, lines }, event, onView }: { group: GearGroup
               {!line.unitId && <Quantity key={line.quantity} line={line} event={event} />}
               <div className="-mx-3 flex flex-wrap">
                 {line.unitId && !over && (
-                  <Button variant="quiet" size="small" aria-label={t(isOut(line, event) ? 'dialog.replaceUnitNow' : 'dialog.swapUnit', { unit: name })} onClick={() => onView(swapView(event, line))}>
-                    {t(isOut(line, event) ? 'dialog.replaceNow' : 'dialog.swap')}
+                  <Button variant="quiet" size="small" aria-label={t(isOut(line, event) ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: name })} onClick={() => onView(swapView(event, line))}>
+                    {t(isOut(line, event) ? 'dialog.swapNow' : 'dialog.swap')}
                   </Button>
                 )}
                 <Button variant="quiet" size="small" aria-label={t('dialog.timesOf', { unit: name })} onClick={() => onView({ show: 'times', ids: [line.id] })}>{t('dialog.times')}</Button>
@@ -176,13 +177,12 @@ function Times({ lines, event, onDone }: { lines: GearLine[]; event: EventInfo; 
 
 function Swap({ line, units, running, event, onDone }: { line: GearLine; units: ReturnType<typeof loadReplacements>; running: boolean; event: EventInfo; onDone: () => void }) {
   const t = useTranslations('gear')
-  const errors = useTranslations('errors')
   const found = use(units)
   const [chosen, setChosen] = useState<string>()
   const unit = found.ok ? found.data.find((u) => u.id === chosen)?.label : undefined
   const save = useAction(replaceUnit, { onDone: () => { toast.success(t('dialog.swapped', { old: line.label!, unit: unit! })); onDone() } })
-  const label = t(running ? 'dialog.replaceUnitNow' : 'dialog.swapUnit', { unit: line.label! })
-  if (!found.ok) return <Notice tone="error">{errors(found.error)}</Notice>
+  const label = t(running ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: line.label! })
+  if (!found.ok) return <LoadError error={found.error} />
   const possible = found.data.some((u) => !event.confirmed || (u.inService && !u.heldBy))
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (chosen) save.submit({ eventId: event.id, lineId: line.id, unitId: chosen }) }}>
