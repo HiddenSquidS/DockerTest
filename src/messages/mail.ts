@@ -1,8 +1,8 @@
 import { notificationKinds, type NotificationKind } from '@/db/schema'
 import { formatPhone } from '@/lib/phone'
-import { formatRange } from '@/lib/time'
+import { formatRange, formatRangeWithZone } from '@/lib/time'
 import { messageLink } from './links'
-import { eventIsOff, headline, oneLine, timesOf, type Change, type Message, type Place, type Times } from './message'
+import { headline, oneLine, placeText, timesOf, wording, type Change, type Message, type Times } from './message'
 import { translator } from './translator'
 
 type Shift = { name: string; lines: string[]; colour: string }
@@ -21,7 +21,7 @@ type Content = {
 /** Yellow waits for an answer, red is off, blue is a promise: as in the app (globals.css). */
 const colourOf = (change: Change) => (change.needsAnswer ? '#ffd21f' : ['cancelled', 'removed', 'declined'].includes(change.kind) ? '#b3202c' : '#3520a5')
 
-/** The email about one message: everything that changed, with old and new times on the event's clock. */
+/** The email about one message: everything that changed, with old and new times on the clock each of them was meant for. */
 export function eventMail(message: Message): { subject: string; text: string; html: string } {
   const content = describe(message)
   return { subject: content.subject, text: asText(content), html: asHtml(content) }
@@ -33,22 +33,23 @@ function describe(message: Message): Content {
   const { kind, first, needsAnswer } = headline(message)
   const declined = kind === 'declined'
   const who = { person: oneLine(message.declinedBy ?? '') }
-  const when = (times: Times) => formatRange(times.startsAt, times.endsAt, event.timeZone)
+  const when = ({ startsAt, endsAt, oldTimeZone }: Times) => (oldTimeZone ? formatRangeWithZone(startsAt, endsAt, oldTimeZone) : formatRange(startsAt, endsAt, event.timeZone))
 
   const shift = (change: Change): Shift => {
     const { was, now, duty } = change
-    const moved = change.kind === 'times_changed' && now && was && when(was) !== when(now)
+    const newTime = now && (was?.oldTimeZone ? formatRangeWithZone(now.startsAt, now.endsAt, event.timeZone) : when(now))
+    const moved = change.kind === 'times_changed' && newTime && was && when(was) !== newTime
     return {
       name: change.name,
       colour: colourOf(change),
       lines: [
-        ...(moved ? [t('email.newTime', { when: when(now) }), t('email.oldTime', { when: when(was) })] : [when(timesOf(change))]),
+        ...(moved ? [t('email.newTime', { when: newTime }), t('email.oldTime', { when: when(was) })] : [when(timesOf(change))]),
         ...(duty && !declined ? [t('email.duty', { duty })] : []),
       ],
     }
   }
   const intro = (of: NotificationKind, group: Change[]) =>
-    t(`email.intro.${group.some(eventIsOff) ? 'event_cancelled' : of}`, { count: group.length, ...who })
+    t(`email.intro.${group.map(wording).find((w) => w !== of) ?? of}`, { count: group.length, ...who })
   const sections = notificationKinds.flatMap((of) => {
     const group = changes.filter((c) => c.kind === of)
     return group.length ? [{ intro: intro(of, group), shifts: group.map(shift) }] : []
@@ -58,7 +59,7 @@ function describe(message: Message): Content {
   const place = placeText(event.place)
   const oldPlace = message.oldPlace && changes.some((c) => c.kind === 'location_changed' || c.kind === 'times_changed') ? placeText(message.oldPlace) : place
   return {
-    subject: t(`email.subject.${eventIsOff(first) ? 'event_cancelled' : kind}`, { event: oneLine(event.name), ...who }),
+    subject: t(`email.subject.${wording(first)}`, { event: oneLine(event.name), ...who }),
     heading: oneLine(event.name),
     hello: t('email.hello', { name: person.name }),
     sections,
@@ -74,8 +75,6 @@ function describe(message: Message): Content {
     footer: t('email.clock', { zone: event.timeZone }),
   }
 }
-
-const placeText = ({ name, address }: Place) => [name, address].filter(Boolean).join(', ')
 
 function asText(c: Content): string {
   const sections = c.sections.map((s) => [s.intro, ...s.shifts.map((shift) => [`- ${shift.name}`, ...shift.lines.map((l) => `  ${l}`)].join('\n'))].join('\n\n'))

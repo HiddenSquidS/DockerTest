@@ -216,7 +216,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
 - **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
 - **One save sends at most one message per person.** It lists everything that changed for them. If several rows of the table apply, the first one decides the title and whether SMS is used, so an urgent change is never hidden behind a small one.
-- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others.
+- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others. If the place changed together with the times, they name the new place too, so that nobody drives to the old one.
+- An event that was cancelled, restored and confirmed again is asked with "the event takes place after all". After a move to another time zone, old times are shown as they were told, and old and new times name their clock.
 - Changes to the event's own times without a shift change, to the gear list or to notes, and acceptances, send nothing. They are visible in the app.
 - A person without a login gets the details and is asked to call the company's contact phone, not a link to a page they cannot open.
 

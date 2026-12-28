@@ -6,7 +6,7 @@ import { requireManager, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
 
 type Shift = { id: string; name: string; startsAt: Date; endsAt: Date }
-export type MessageChange = { change: Exclude<NotificationKind, 'declined'>; shift: Shift; old: { startsAt: Date; endsAt: Date } | null }
+export type MessageChange = { change: Exclude<NotificationKind, 'declined'>; shift: Shift; old: { startsAt: Date; endsAt: Date; timeZone: string | null } | null }
 
 /** What needs a manager (FR-EVT-7). One entry per thing to solve. */
 export type Cause =
@@ -49,7 +49,7 @@ type Found = { event: string; cause: Cause }[]
 async function messages(tx: Tx, eventId: string | null): Promise<Found> {
   type Row = {
     id: string; employee_id: string; event_id: string; full_name: string; phone: string | null; retrying: boolean; change: MessageChange['change']
-    shift_id: string; name: string; starts_at: Date; ends_at: Date; old_starts_at: Date | null; old_ends_at: Date | null
+    shift_id: string; name: string; starts_at: Date; ends_at: Date; old_starts_at: Date | null; old_ends_at: Date | null; old_time_zone: string | null
   }
   const found = await rows<Row>(tx, sql`
     with unsent as materialized (
@@ -67,7 +67,8 @@ async function messages(tx: Tx, eventId: string | null): Promise<Found> {
     select t.id, t.employee_id, t.event_id, t.full_name, t.phone, t.retrying, t.entry ->> 'change' as change, t.shift_id,
            coalesce(s.name, t.entry ->> 'name') as name, coalesce(s.starts_at, (t.entry ->> 'old_starts_at')::timestamptz) as starts_at,
            coalesce(s.ends_at, (t.entry ->> 'old_ends_at')::timestamptz) as ends_at,
-           (t.entry ->> 'old_starts_at')::timestamptz as old_starts_at, (t.entry ->> 'old_ends_at')::timestamptz as old_ends_at
+           (t.entry ->> 'old_starts_at')::timestamptz as old_starts_at, (t.entry ->> 'old_ends_at')::timestamptz as old_ends_at,
+           t.entry ->> 'old_time_zone' as old_time_zone
       from told t
       left join event_shifts s on s.id = t.shift_id
      where not exists (select from shift_assignments a where a.shift_id = t.shift_id and a.employee_id = t.employee_id and a.responded_at >= t.created_at)
@@ -79,7 +80,7 @@ async function messages(tx: Tx, eventId: string | null): Promise<Found> {
       cause: {
         kind: 'message', notificationId: first.id, employeeId: first.employee_id, name: first.full_name, retrying: first.retrying,
         phone: first.phone ? { number: first.phone, text: formatPhone(first.phone) } : null,
-        changes: group.map((r) => ({ change: r.change, shift: shiftOf(r), old: r.old_starts_at && r.old_ends_at ? { startsAt: r.old_starts_at, endsAt: r.old_ends_at } : null })),
+        changes: group.map((r) => ({ change: r.change, shift: shiftOf(r), old: r.old_starts_at && r.old_ends_at ? { startsAt: r.old_starts_at, endsAt: r.old_ends_at, timeZone: r.old_time_zone } : null })),
       },
     }
   })

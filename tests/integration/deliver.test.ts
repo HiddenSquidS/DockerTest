@@ -343,6 +343,7 @@ describe('only what is still true is sent (FR-NOT-2)', () => {
     }
     expect((await w.states(a.id))[1]).toMatchObject({ kind: 'cancelled', email: 'sent:1', sms: 'sent:2' })
     expect(await w.states(b.id)).toMatchObject([{ kind: 'assigned' }, { kind: 'cancelled', email: 'skipped:outdated:0', sms: 'skipped:outdated:1' }, { kind: 'asked_again', email: 'sent:1' }])
+    expect(mails().at(-1)).toContain('The event takes place after all. Can you work on this shift?')
   })
 
   test('a request after the person has answered or was taken off', async () => {
@@ -370,7 +371,22 @@ describe('only what is still true is sent (FR-NOT-2)', () => {
     await w.deliverAll()
     const text = Buffer.from(mails()[0]!, 'latin1').toString()
     for (const part of ['Subject: Shift time changed: Winter Stage', 'New: Thu 13 Mar 2031 18:00–23:00', 'Old: Wed 12 Mar 2031 18:00–23:00', 'New place: City Hall', 'Old place: City Park']) expect(text).toContain(part)
-    expect(smsTexts()[0]).toBe('Shift time changed for Winter Stage: now Thu 13 Mar 2031 18:00-23:00. Please call Vardar Sound: +38970123456')
+    expect(smsTexts()[0]).toBe('Shift time changed for Winter Stage: now Thu 13 Mar 2031 18:00-23:00. New place: City Hall. Please call Vardar Sound: +38970123456')
+  })
+
+  test('another time zone: old times stay as they were told', async () => {
+    const w = await world()
+    const person = await w.person()
+    const { event, shift } = await w.confirmed([person], { startsAt: new Date('2031-03-12T17:00Z'), endsAt: new Date('2031-03-12T22:00Z') })
+    await w.deliverAll()
+    mail.received.length = 0
+    await w.save(event.id, async (tx) => {
+      await tx.update(events).set({ timeZone: 'Europe/London' }).where(eq(events.id, event.id))
+      await tx.update(eventShifts).set({ startsAt: new Date('2031-03-12T18:00Z'), endsAt: new Date('2031-03-12T23:00Z') }).where(eq(eventShifts.id, shift.id))
+    })
+    await w.deliverAll()
+    const text = Buffer.from(mails()[0]!, 'latin1').toString()
+    for (const part of ['New: Wed 12 Mar 2031 18:00–23:00 (London time)', 'Old: Wed 12 Mar 2031 18:00–23:00 (Skopje time)']) expect(text).toContain(part)
   })
 
   test('a deleted shift is named after what it was', async () => {

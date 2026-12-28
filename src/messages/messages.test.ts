@@ -48,6 +48,31 @@ describe('SMS', () => {
     expect(smsText(message([change('location_changed'), change('cancelled', { was: skopje('14', '09:00', '10:00'), now: undefined })]))).toMatch(/^Shift cancelled at Summer Stage: Sun 14 Mar 09:00-10:00, \+ 1 more\./)
   })
 
+  test('new times and a new place: both are said, and the place is cut before it is dropped', () => {
+    const moved = (place: string, over: Over = {}, old: Message['oldPlace'] = { name: 'City Park', address: null }) => {
+      const text = smsText(message([change('times_changed'), change('location_changed')], { oldPlace: old, ...over, event: { place: { name: place, address: 'Main street 1' }, ...over.event } }))
+      const { basic, parts } = smsParts(text)
+      expect([text, parts]).toEqual([text, basic ? 1 : 2])
+      return text
+    }
+    expect(moved('City Hall')).toBe('Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00. New place: City Hall. Please answer again: https://crew.example.com/me')
+    expect(moved('City Hall', { event: { name: longLatin } })).toMatch(/^Shift time changed for Intern.*\.\.\.: now Fri 12 Mar 18:00-23:00\. New place: City Hall\. Please answer again: /)
+    expect(moved(longLatin)).toMatch(/^Shift time changed: now Fri 12 Mar 18:00-23:00\. New place: Internation.*\.\.\.\. Please answer again: https:\/\/crew\.example\.com\/me$/)
+    expect(moved('Градски парк')).toContain('New place: Градски парк.')
+    expect(moved('City Hall', {}, { name: 'City Hall', address: null })).toContain('New place: City Hall, Main street 1.') // only the address is new
+    expect(smsText(message([change('times_changed'), change('assigned')], { oldPlace: { name: 'City Hall', address: null }, event: { place: { name: 'Fort', address: null } } }))).toContain(', + 1 more. New place: Fort. ')
+    vi.stubEnv('APP_URL', `https://${'a'.repeat(60)}.example.com`)
+    expect(moved('City Hall')).toMatch(/^Shift time changed: now Fri 12 Mar 18:00-23:00\.( New place: City H.*)? Please answer again: https:/)
+    vi.stubEnv('APP_URL', 'https://crew.example.com')
+  })
+
+  test('an event that takes place after all says so', () => {
+    const back = [change('asked_again', { restored: true })]
+    expect(smsText(message(back))).toBe('Summer Stage takes place after all. Can you work Fri 12 Mar 18:00-23:00? Please answer: https://crew.example.com/me')
+    expect(pushPayload(message(back)).notification.title).toBe('Event takes place after all: can you work?')
+    expect(eventMail(message(back))).toMatchObject({ subject: 'Takes place after all: Summer Stage', text: expect.stringContaining('The event takes place after all. Can you work on this shift?') })
+  })
+
   test('a shift that only gets longer while it runs needs no answer', () => {
     expect(smsText(message([change('times_changed', { needsAnswer: false })]))).toMatch(/\. See https:\/\/crew\.example\.com\/me$/)
   })
@@ -101,6 +126,10 @@ describe('push', () => {
     expect(pushPayload(message([change('removed')], { seesEvent: false })).notification.navigate).toBe('https://crew.example.com/me')
     const declined = pushPayload(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' })).notification
     expect(declined).toMatchObject({ title: 'Filip Dimov declined', body: 'Summer Stage: Fri 12 Mar 18:00–23:00', navigate: 'https://crew.example.com/events/e1' })
+  })
+  test('new times do not hide a new place', () => {
+    const moved = message([change('times_changed'), change('location_changed'), change('assigned')], { oldPlace: { name: 'City Hall', address: null } })
+    expect(pushPayload(moved).notification.body).toBe('Summer Stage: now Fri 12 Mar 18:00–23:00, + 1 more. New place: City Park. Please answer again.')
   })
   test('a new place names the place', () => {
     expect(pushPayload(message([change('location_changed')])).notification).toMatchObject({ title: 'New place', body: 'Summer Stage is now at City Park' })
@@ -169,6 +198,14 @@ Times are local time at the event (Europe/Skopje).
   })
   test('times are on the clock of the event', () => {
     expect(eventMail(message([change('assigned')], { event: { timeZone: 'Asia/Tokyo' } })).text).toMatch(/Sat 13 Mar 02:00–07:00[^]*\(Asia\/Tokyo\)/)
+  })
+  test('after a move to another time zone, old and new times each name their clock', () => {
+    const was = { ...skopje('12', '18:00', '23:00'), oldTimeZone: 'Europe/Skopje' }
+    const now = { startsAt: new Date('2027-03-12T18:00Z'), endsAt: new Date('2027-03-12T23:00Z') }
+    const event = { event: { timeZone: 'Europe/London' } }
+    expect(eventMail(message([change('times_changed', { was, now })], event)).text).toContain('New: Fri 12 Mar 18:00–23:00 (London time)\n  Old: Fri 12 Mar 18:00–23:00 (Skopje time)')
+    expect(eventMail(message([change('removed', { was, now: undefined })], event)).text).toContain('Fri 12 Mar 18:00–23:00 (Skopje time)')
+    expect(smsText(message([change('cancelled', { was, now: undefined })], event))).toContain('Shift cancelled at Summer Stage: Fri 12 Mar 18:00-23:00.')
   })
   test('to a manager: who said no, and what can be done', () => {
     const { subject, text } = eventMail(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' }))

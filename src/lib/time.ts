@@ -75,3 +75,9 @@ export function formatRange(from: Date, to: Date, timeZone: string, locale = LOC
   const sameDay = toLocal(from, timeZone).slice(0, 10) === toLocal(to, timeZone).slice(0, 10)
   return `${formatDateTime(from, timeZone, locale)}–${sameDay ? formatTime(to, timeZone, locale) : ` ${formatDateTime(to, timeZone, locale)}`}`.replace('– ', ' – ')
 }
+
+/** "Europe/Skopje" to "Skopje time" */
+export const zoneName = (timeZone: string) => `${timeZone.split('/').at(-1)!.replaceAll('_', ' ')} time`
+
+/** "Fri 12 Mar 18:00–23:00 (Skopje time)", where more than one clock is in play */
+export const formatRangeWithZone = (from: Date, to: Date, timeZone: string) => `${formatRange(from, to, timeZone)} (${zoneName(timeZone)})`

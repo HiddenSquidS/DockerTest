@@ -170,6 +170,18 @@ describe('answering a shift', () => {
     expect((await myEvent(ana.member, event.id)).event.shifts[0]!.mine).toMatchObject({ answer: 'accepted', again: null, oldStartsAt: null })
   })
 
+  test('after a move to another time zone, the old times come with their old clock', async () => {
+    const { event, shift } = await planned(c, [ana])
+    const mine = async () => (await myEvent(ana.member, event.id)).event.shifts[0]!.mine
+    await moveShift(c, shift, 2)
+    expect(await mine()).toMatchObject({ oldStartsAt: shift.startsAt.toISOString(), oldTimeZone: null })
+    await c.run((tx) => saveEvent(tx, event.id, async () => {
+      await tx.update(events).set({ timeZone: 'Europe/London' }).where(eq(events.id, event.id))
+      await tx.update(eventShifts).set({ startsAt: later(shift.startsAt, 3), endsAt: later(shift.endsAt, 3) }).where(eq(eventShifts.id, shift.id))
+    }))
+    expect(await mine()).toMatchObject({ oldStartsAt: later(shift.startsAt, 2).toISOString(), oldTimeZone: 'Europe/Skopje' })
+  })
+
   test('an answer and a time change at the same moment: a yes never counts for the new times', async () => {
     for (let i = 0; i < 12; i++) {
       const { shift } = await planned(c, [ana])

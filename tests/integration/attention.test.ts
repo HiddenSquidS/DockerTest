@@ -209,10 +209,23 @@ describe('messages that reached nobody', () => {
     await writtenMinutesAgo(message.id, 9)
     expect(await messages(w)).toEqual([])
     await writtenMinutesAgo(message.id, 11)
-    expect(await messages(w)).toMatchObject([{ retrying: true, changes: [{ change: 'times_changed', old: { startsAt: w.shift.startsAt } }] }])
+    expect(await messages(w)).toMatchObject([{ retrying: true, changes: [{ change: 'times_changed', old: { startsAt: w.shift.startsAt, timeZone: null } }] }])
     // any answer means someone has spoken with her, or she has seen it
     await crew.recordAnswer(w.a.owner, { ...w.place, response: 'accepted', was: { startsAt: plus(w.shift.startsAt, 1), endsAt: w.shift.endsAt }, allowed: [] })
     expect(await w.causes()).toEqual([])
+  })
+
+  test('after a move to another time zone, the old times come with their old clock', async () => {
+    const w = await world()
+    await w.confirm(w.event.id)
+    await w.assign(w.shift, [w.ana])
+    await w.reached()
+    await w.a.run((tx) => saveEvent(tx, w.event.id, async () => {
+      await tx.update(events).set({ timeZone: 'Europe/London' }).where(eq(events.id, w.event.id))
+      await tx.update(eventShifts).set({ startsAt: plus(w.shift.startsAt, 1), endsAt: plus(w.shift.endsAt, 1) }).where(eq(eventShifts.id, w.shift.id))
+    }))
+    await w.delivered(w.ana.id, 'failed')
+    expect(await messages(w)).toMatchObject([{ changes: [{ old: { startsAt: w.shift.startsAt, timeZone: 'Europe/Skopje' } }] }])
   })
 
   test('an answer given before the message does not hide it', async () => {

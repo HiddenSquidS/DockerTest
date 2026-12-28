@@ -1,7 +1,7 @@
 import { Check, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Tag } from '@/components/ui/feedback'
-import { formatRange } from '@/lib/time'
+import { formatRange, formatRangeWithZone, zoneName } from '@/lib/time'
 import type { MyAnswer, MyEvent } from './types'
 
 /** Tape on the left edge of a row, in the colour of its state. The tag beside it says the same in a word. */
@@ -20,10 +20,16 @@ export function AnswerTag({ mine, cancelled }: { mine: MyAnswer; cancelled: bool
 export function AskedAgain({ mine, event }: { mine: MyAnswer; event: MyEvent }) {
   const t = useTranslations('me')
   if (!mine.again) return null
+  const { oldStartsAt, oldEndsAt, oldTimeZone } = mine
+  const old = oldStartsAt && oldEndsAt && ([new Date(oldStartsAt), new Date(oldEndsAt)] as const)
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Tag look="wait">{t(`again.${mine.again}`)}</Tag>
-      {mine.oldStartsAt && mine.oldEndsAt && <span className="text-soft">{t('before', { times: formatRange(new Date(mine.oldStartsAt), new Date(mine.oldEndsAt), event.timeZone) })}</span>}
+      {old && (
+        <span className="text-soft">
+          {oldTimeZone ? t('beforeElsewhere', { times: formatRangeWithZone(...old, oldTimeZone), zone: zoneName(event.timeZone) }) : t('before', { times: formatRange(...old, event.timeZone) })}
+        </span>
+      )}
     </p>
   )
 }

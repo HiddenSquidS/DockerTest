@@ -64,7 +64,7 @@ async function load(tx: Tx, member: Member, ids: string[]): Promise<MyEvent[]> {
     if (!a || (cancelled && !a.askedAt)) return null
     const again = a.response !== 'pending' || a.askedBecause === 'assigned' ? null : a.askedBecause === 'times_changed' ? 'times_changed' : 'asked_again'
     const before = again === 'times_changed' ? old.get(shiftId) : undefined
-    return { answer: a.response, duty: a.duty, again, oldStartsAt: before?.starts.toISOString() ?? null, oldEndsAt: before?.ends.toISOString() ?? null }
+    return { answer: a.response, duty: a.duty, again, oldStartsAt: before?.starts.toISOString() ?? null, oldEndsAt: before?.ends.toISOString() ?? null, oldTimeZone: before?.time_zone ?? null }
   }
 
   return found.map((e) => ({
@@ -93,10 +93,10 @@ async function load(tx: Tx, member: Member, ids: string[]): Promise<MyEvent[]> {
 
 /** Times before the latest change the person was told about, per shift. */
 async function oldTimes(tx: Tx, member: Member, eventIds: string[]) {
-  const found = await rows<{ shift_id: string; starts: Date; ends: Date }>(
+  const found = await rows<{ shift_id: string; starts: Date; ends: Date; time_zone: string | null }>(
     tx,
-    sql`select distinct on (x.shift_id) x.shift_id, x.old_starts_at as starts, x.old_ends_at as ends
-        from notifications n, jsonb_to_recordset(n.data -> 'changes') as x(shift_id uuid, change text, old_starts_at timestamptz, old_ends_at timestamptz)
+    sql`select distinct on (x.shift_id) x.shift_id, x.old_starts_at as starts, x.old_ends_at as ends, x.old_time_zone as time_zone
+        from notifications n, jsonb_to_recordset(n.data -> 'changes') as x(shift_id uuid, change text, old_starts_at timestamptz, old_ends_at timestamptz, old_time_zone text)
         where ${inArray(sql`n.event_id`, eventIds)} and n.employee_id = ${member.employeeId} and x.change = 'times_changed'
         order by x.shift_id, n.created_at desc`,
     ['starts', 'ends'],
