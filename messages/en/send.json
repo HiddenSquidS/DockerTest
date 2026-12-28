@@ -2,5 +2,84 @@
   "reset": {
     "subject": "Set a new password",
     "text": "Someone asked for a new password for this email address. To choose one, open this link within 1 hour:\n\n{link}\n\nIf this was not you, ignore this email. Your password stays as it is."
-  }
+  },
+  "email": {
+    "subject": {
+      "event_cancelled": "Cancelled: {event}",
+      "cancelled": "Shift cancelled: {event}",
+      "times_changed": "Shift time changed: {event}",
+      "assigned": "New shift: {event}",
+      "asked_again": "We ask again: {event}",
+      "removed": "You are off a shift: {event}",
+      "location_changed": "New place: {event}",
+      "declined": "{person} declined: {event}"
+    },
+    "hello": "Hello {name},",
+    "intro": {
+      "event_cancelled": "This event is cancelled. You do not have to come to {count, plural, one {this shift} other {these shifts}}:",
+      "cancelled": "{count, plural, one {This shift is} other {These shifts are}} cancelled. You do not have to come:",
+      "times_changed": "The time of {count, plural, one {this shift} other {these shifts}} has changed:",
+      "assigned": "You are asked to work on {count, plural, one {this shift} other {these shifts}}:",
+      "asked_again": "We ask you again to work on {count, plural, one {this shift} other {these shifts}}:",
+      "removed": "You are no longer on {count, plural, one {this shift} other {these shifts}}:",
+      "location_changed": "The event has a new place. The time of {count, plural, one {this shift} other {these shifts}} stays the same:",
+      "declined": "{person} cannot work on {count, plural, one {this shift} other {these shifts}}:"
+    },
+    "newTime": "New: {when}",
+    "oldTime": "Old: {when}",
+    "duty": "Your job: {duty}",
+    "place": "Place",
+    "newPlace": "New place",
+    "oldPlace": "Old place",
+    "eventTimes": "Event",
+    "answer": "Answer in the app",
+    "openEvent": "Open the event",
+    "openShifts": "Open my shifts",
+    "answerAgain": "An earlier yes does not count for a new time, so please answer again.",
+    "answerByPhone": "Please call {company} to say yes or no: {phone}",
+    "questions": "Questions? Call {company}: {phone}",
+    "declinedNext": "On the event page you can put someone else on the shift or ask again.",
+    "clock": "Times are local time at the event ({zone})."
+  },
+  "push": {
+    "title": {
+      "event_cancelled": "Event cancelled",
+      "cancelled": "Shift cancelled",
+      "times_changed": "Shift time changed",
+      "assigned": "New shift: can you work?",
+      "asked_again": "We ask again: can you work?",
+      "removed": "You are off a shift",
+      "location_changed": "New place",
+      "declined": "{person} declined"
+    },
+    "body": "{event}: {when}{more}",
+    "bodyTimesChanged": "{event}: now {when}{more}",
+    "bodyPlace": "{event} is now at {place}",
+    "answerAgain": "{text}. Please answer again."
+  },
+  "sms": {
+    "event_cancelled": "Cancelled: {event}. You do not have to come {when}{more}. {next}",
+    "cancelled": "Shift cancelled at {event}: {when}{more}. {next}",
+    "times_changed": "Shift time changed for {event}: now {when}{more}. {next}",
+    "assigned": "Can you work at {event}, {when}{more}? {next}",
+    "asked_again": "We ask again: can you work at {event}, {when}{more}? {next}",
+    "short": {
+      "event_cancelled": "Event cancelled. You do not have to come {when}{more}. {next}",
+      "cancelled": "Shift cancelled: {when}{more}. {next}",
+      "times_changed": "Shift time changed: now {when}{more}. {next}",
+      "assigned": "Can you work {when}{more}? {next}",
+      "asked_again": "We ask again: can you work {when}{more}? {next}"
+    },
+    "shortest": "Your shifts have changed. {next}",
+    "next": {
+      "answerLink": "Please answer: {link}",
+      "answerAgainLink": "Please answer again: {link}",
+      "answerCall": "Please call {phone}",
+      "answerCallCompany": "Please call {company}: {phone}",
+      "seeLink": "See {link}",
+      "seeCall": "Questions? {phone}",
+      "seeCallCompany": "Questions? Call {company}: {phone}"
+    }
+  },
+  "more": ", + {count} more"
 }

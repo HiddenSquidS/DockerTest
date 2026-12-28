@@ -1,0 +1,185 @@
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import type { NotificationKind } from '@/db/schema'
+import { eventMail } from './mail'
+import type { Change, Message } from './message'
+import { pushPayload } from './push'
+import { smsText } from './sms'
+import { plain, smsParts } from './sms-length'
+
+beforeAll(() => {
+  vi.stubEnv('APP_URL', 'https://crew.example.com')
+  vi.setSystemTime('2027-01-10T12:00:00Z')
+})
+
+const skopje = (day: string, from: string, to: string) => ({ startsAt: new Date(`2027-03-${day}T${from}:00+01:00`), endsAt: new Date(`2027-03-${day}T${to}:00+01:00`) })
+const asks: NotificationKind[] = ['times_changed', 'assigned', 'asked_again']
+
+const change = (kind: NotificationKind, over: Partial<Change> = {}): Change => ({
+  kind, name: 'Set-up', duty: null, was: skopje('12', '08:00', '12:00'), now: skopje('12', '18:00', '23:00'), needsAnswer: asks.includes(kind), ...over,
+})
+type Over = Partial<Omit<Message, 'person' | 'event' | 'company'>> & { person?: Partial<Message['person']>; event?: Partial<Message['event']>; company?: Partial<Message['company']> }
+const message = (changes: Change[], { person, event, company, ...over }: Over = {}): Message => ({
+  id: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', companyId: 'c', isUrgent: true, changes, seesEvent: true,
+  person: { name: 'Ana Ilievska', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
+  event: { id: 'e1', name: 'Summer Stage', place: { name: 'City Park', address: null }, timeZone: 'Europe/Skopje', ...skopje('12', '20:00', '23:00'), ...event },
+  company: { name: 'Company A', phone: '+38970123456', contactEmail: null, timeZone: 'Europe/Skopje', ...company },
+  ...over,
+})
+const noLogin = { person: { hasLogin: false } }
+const longLatin = 'International Summer Stage Festival of Wind Orchestras and Friends from Everywhere, tenth edition 2027'
+const longCyrillic = 'Меѓународен летен фестивал на дувачки оркестри и пријатели од сите страни, десетто издание 2027'
+
+describe('SMS', () => {
+  test('the examples of the tech stack document', () => {
+    expect(smsText(message([change('times_changed')]))).toBe('Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00. Please answer again: https://crew.example.com/me')
+    expect(smsText(message([change('times_changed'), change('times_changed'), change('times_changed')], noLogin))).toBe(
+      'Shift time changed for Summer Stage: now Fri 12 Mar 18:00-23:00, + 2 more. Please call Company A: +38970123456',
+    )
+  })
+
+  test('each kind, with the times that matter', () => {
+    expect(smsText(message([change('cancelled')]))).toBe('Cancelled: Summer Stage. You do not have to come Fri 12 Mar 08:00-12:00. See https://crew.example.com/me')
+    expect(smsText(message([change('cancelled', { now: undefined })], noLogin))).toBe('Shift cancelled at Summer Stage: Fri 12 Mar 08:00-12:00. Questions? Call Company A: +38970123456')
+    expect(smsText(message([change('assigned', { was: undefined })]))).toBe('Can you work at Summer Stage, Fri 12 Mar 18:00-23:00? Please answer: https://crew.example.com/me')
+    expect(smsText(message([change('asked_again')], noLogin))).toBe('We ask again: can you work at Summer Stage, Fri 12 Mar 18:00-23:00? Please call Company A: +38970123456')
+  })
+
+  test('the most important change comes first, whatever its place in the list', () => {
+    expect(smsText(message([change('location_changed'), change('cancelled', { was: skopje('14', '09:00', '10:00'), now: undefined })]))).toMatch(/^Shift cancelled at Summer Stage: Sun 14 Mar 09:00-10:00, \+ 1 more\./)
+  })
+
+  test('a shift that only gets longer while it runs needs no answer', () => {
+    expect(smsText(message([change('times_changed', { needsAnswer: false })]))).toMatch(/\. See https:\/\/crew\.example\.com\/me$/)
+  })
+
+  const names = ['X', 'Summer Stage', longLatin, 'Šabački “Čivijaški” vašar – Đorđe’s “big” night, open air at the old fortress', 'Летен фестивал', longCyrillic, 'Ѓорѓи Ќосев – концерт', 'Tools {event} & <b>'.repeat(5), '€[]{}~'.repeat(20)]
+  const companies = [{}, { name: 'International Event Equipment and Services Company of Skopje' }, { name: 'Вардар Саунд' }]
+  test('always fits: one part, or two if the name is Cyrillic; times and the way to answer are never cut', () => {
+    for (const name of names)
+      for (const company of companies)
+        for (const hasLogin of [true, false])
+          for (const kind of ['cancelled', 'times_changed', 'assigned', 'asked_again'] as const)
+            for (const timeZone of ['Europe/Skopje', 'America/Argentina/Buenos_Aires']) {
+              const text = smsText(message([change(kind), change('assigned'), change('assigned')], { event: { name, timeZone }, person: { hasLogin }, company }))
+              const { basic, parts } = smsParts(text)
+              expect([text, parts]).toEqual([text, basic ? 1 : expect.toSatisfy((n: number) => n <= 2)])
+              if (!/\p{Script=Cyrillic}/u.test(name)) expect([text, basic]).toEqual([text, true])
+              expect(text).toMatch(/Fri 12 Mar \d\d:00-\d\d:00/)
+              expect(text.endsWith(hasLogin ? 'https://crew.example.com/me' : '+38970123456')).toBe(true)
+            }
+  })
+  test('Cyrillic names stay as typed when they fit', () => {
+    expect(smsText(message([change('assigned')], { event: { name: 'Ѓорѓи Ќосев – концерт' } }))).toContain('Ѓорѓи Ќосев - концерт')
+  })
+  test('a very long server address: shorter texts, never an error', () => {
+    vi.stubEnv('APP_URL', `https://${'a'.repeat(90)}.example.com`)
+    expect(smsText(message([change('times_changed')]))).toMatch(/^Your shifts have changed\. Please answer again: https:.*\/me$/)
+    vi.stubEnv('APP_URL', `https://${'a'.repeat(60)}.example.com`)
+    expect(smsText(message([change('times_changed')], { event: { name: longLatin } }))).toMatch(/^Shift time changed: now Fri 12 Mar 18:00-23:00\. Please answer again: https:/)
+    vi.stubEnv('APP_URL', 'https://crew.example.com')
+  })
+  test('plain() replaces what would halve the length and keeps the rest', () => {
+    expect(plain('Žeđ, “Café” – 18:00–23:00…\u202f€')).toBe('Zed, "Café" - 18:00-23:00... €')
+    expect(plain('Ѐ Ѓ Ќ й ѝ')).toBe('Ѐ Ѓ Ќ й ѝ')
+  })
+  test('another time zone than the company is named', () => {
+    expect(smsText(message([change('assigned')], { event: { timeZone: 'Europe/London' } }))).toContain('Fri 12 Mar 17:00-22:00 (London time)')
+  })
+})
+
+describe('push', () => {
+  test('title, short text, tag and full address', () => {
+    expect(pushPayload(message([change('times_changed'), change('assigned')]))).toEqual({
+      web_push: 8030,
+      notification: {
+        title: 'Shift time changed', body: 'Summer Stage: now Fri 12 Mar 18:00–23:00, + 1 more. Please answer again.',
+        tag: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', navigate: 'https://crew.example.com/me/events/e1',
+      },
+    })
+  })
+  test('addresses: My shifts when no longer on the event; the event page for managers', () => {
+    expect(pushPayload(message([change('removed')], { seesEvent: false })).notification.navigate).toBe('https://crew.example.com/me')
+    const declined = pushPayload(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' })).notification
+    expect(declined).toMatchObject({ title: 'Filip Dimov declined', body: 'Summer Stage: Fri 12 Mar 18:00–23:00', navigate: 'https://crew.example.com/events/e1' })
+  })
+  test('a new place names the place', () => {
+    expect(pushPayload(message([change('location_changed')])).notification).toMatchObject({ title: 'New place', body: 'Summer Stage is now at City Park' })
+  })
+  test('never longer than a push service takes', () => {
+    const payload = pushPayload(message([change('times_changed')], { event: { name: longCyrillic.repeat(50) } }))
+    expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(3993)
+  })
+})
+
+describe('email', () => {
+  test('lists everything that changed, with old and new times and places', () => {
+    const { subject, text, html } = eventMail(
+      message([change('times_changed', { duty: 'Sound' }), change('times_changed', { name: 'Show' }), change('assigned', { name: 'Load-out', was: undefined }), change('removed', { name: 'Drive' })], {
+        event: { place: { name: 'City Hall', address: 'Main street 1' } }, oldPlace: { name: 'City Park', address: null },
+      }),
+    )
+    expect(subject).toBe('Shift time changed: Summer Stage')
+    expect(text).toBe(`Summer Stage
+
+Hello Ana Ilievska,
+
+The time of these shifts has changed:
+
+- Set-up
+  New: Fri 12 Mar 18:00–23:00
+  Old: Fri 12 Mar 08:00–12:00
+  Your job: Sound
+
+- Show
+  New: Fri 12 Mar 18:00–23:00
+  Old: Fri 12 Mar 08:00–12:00
+
+You are asked to work on this shift:
+
+- Load-out
+  Fri 12 Mar 18:00–23:00
+
+You are no longer on this shift:
+
+- Drive
+  Fri 12 Mar 08:00–12:00
+
+Event: Fri 12 Mar 20:00–23:00
+New place: City Hall, Main street 1
+Old place: City Park
+
+An earlier yes does not count for a new time, so please answer again.
+
+Answer in the app: https://crew.example.com/me/events/e1
+
+Questions? Call Company A: +389 70 123 456
+
+Times are local time at the event (Europe/Skopje).
+`)
+    for (const line of ['Load-out', 'New: Fri 12 Mar 18:00–23:00', 'City Park', 'https://crew.example.com/me/events/e1']) expect(html).toContain(line)
+  })
+  test('without a login: no link, but the phone number', () => {
+    const { text, html } = eventMail(message([change('assigned')], noLogin))
+    expect(text).toContain('Please call Company A to say yes or no: +389 70 123 456')
+    expect(text + html).not.toMatch(/href|crew\.example\.com/)
+  })
+  test('a cancelled event and a cancelled shift read differently', () => {
+    expect(eventMail(message([change('cancelled')]))).toMatchObject({ subject: 'Cancelled: Summer Stage', text: expect.stringContaining('This event is cancelled.') })
+    expect(eventMail(message([change('cancelled', { now: undefined })]))).toMatchObject({ subject: 'Shift cancelled: Summer Stage', text: expect.stringContaining('This shift is cancelled.') })
+  })
+  test('times are on the clock of the event', () => {
+    expect(eventMail(message([change('assigned')], { event: { timeZone: 'Asia/Tokyo' } })).text).toMatch(/Sat 13 Mar 02:00–07:00[^]*\(Asia\/Tokyo\)/)
+  })
+  test('to a manager: who said no, and what can be done', () => {
+    const { subject, text } = eventMail(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' }))
+    expect(subject).toBe('Filip Dimov declined: Summer Stage')
+    expect(text).toContain('Open the event: https://crew.example.com/events/e1')
+    expect(text).not.toContain('Questions?')
+  })
+  test('what people typed is text, not HTML, and a subject is one line', () => {
+    const { subject, html } = eventMail(message([change('assigned', { name: '<img src=x onerror=alert(1)>' })], { event: { name: 'A\r\nBcc: x@example.com <b>&"' } }))
+    expect(html).not.toMatch(/<img|<b>/)
+    expect(html).toContain('&#60;img')
+    expect(subject).toBe('New shift: A Bcc: x@example.com <b>&"')
+  })
+})
