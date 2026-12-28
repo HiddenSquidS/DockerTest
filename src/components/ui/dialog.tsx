@@ -2,7 +2,7 @@
 import { X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Dialog as Radix } from 'radix-ui'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { Button } from './button'
 
@@ -17,15 +17,29 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
   className?: string
 }) {
   const t = useTranslations('common')
+  const opener = useRef<Element | null>(null)
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <Radix.Trigger asChild>{trigger}</Radix.Trigger>}
       <Radix.Portal>
         <Radix.Overlay className="fixed inset-0 z-40 bg-congo-deep/50" />
         <Radix.Content
+          // Focus starts on the field marked data-autofocus, else on the dialog itself, and goes back to where it was.
+          // (With React's autoFocus, Radix cannot tell where it was unless the dialog has a trigger.)
+          onOpenAutoFocus={(e) => {
+            opener.current = document.activeElement
+            e.preventDefault()
+            const dialog = e.currentTarget as HTMLElement
+            ;(dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus()
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!(opener.current instanceof HTMLElement)) return
+            e.preventDefault()
+            opener.current.focus()
+          }}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-paper p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-paper p-5 outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]',
             'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-panel sm:p-6',
             className,
           )}
