@@ -77,7 +77,8 @@ export function proposeMove(plan: EventPlan, start: LocalTime, timeZone: string,
 
 /**
  * Edit times: gear out follows the start, unless the gear is out; gear back follows the end. Shifts and own gear times
- * stay, except those that were equal to a gear time that changes. `follow` are those, whether wanted or not.
+ * stay, except those that were equal to a gear time that changes and is still ahead of them. `follow` are those,
+ * whether wanted or not.
  */
 export function proposeEdit(
   plan: EventPlan,
@@ -96,7 +97,9 @@ export function proposeEdit(
   const items: Record<string, Span> = {}
   const follow: string[] = []
   for (const item of plan.items) {
-    const [from, to] = [changes.get(item.from), changes.get(item.to)]
+    const state = happened(item, now)
+    const from = state ? undefined : changes.get(item.from)
+    const to = state === 'over' ? undefined : changes.get(item.to)
     if (from || to) follow.push(item.key)
     const along = !left.has(item.key)
     items[item.key] = { from: (along && from) || old(item.from), to: (along && to) || old(item.to) }

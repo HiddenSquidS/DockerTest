@@ -106,6 +106,20 @@ describe('edit times', () => {
     expect(proposeEdit(p, { ...typed, start: l('2027-06-12T18:00') }, during, none).gearOut.local).toBe('2027-06-11T08:00')
     expect(proposeEdit(p, { ...typed, gearBack: l('2027-06-15T10:00') }, before, none)).toMatchObject({ gearBack: l('2027-06-15T10:00'), follow: ['shift-whole', 'spare'] })
   })
+  test('what has already happened stays: a shift that is over is not listed, one that runs only ends later', () => {
+    const p = plan({
+      items: [
+        item('shift-over', '2027-06-11T08:00', '2027-06-11T10:00'), item('shift-running', '2027-06-11T08:00', '2027-06-14T10:00'),
+        item('line-over', '2027-06-11T08:00', '2027-06-11T20:00'), item('line-out', '2027-06-11T08:00', '2027-06-14T10:00'),
+      ],
+    })
+    const t = proposeEdit(p, { ...typed, gearOut: l('2027-06-11T11:00'), end: l('2027-06-14T01:00') }, during, none)
+    expect(t.follow).toEqual(['shift-running', 'line-out'])
+    expect(spans(t, 'shift-over')).toEqual(['2027-06-11T08:00', '2027-06-11T10:00'])
+    expect(spans(t, 'shift-running')).toEqual(['2027-06-11T08:00', '2027-06-14T12:00'])
+    expect(spans(t, 'line-out')).toEqual(['2027-06-11T08:00', '2027-06-14T12:00'])
+    expect(proposeEdit(p, { ...typed, gearOut: l('2027-06-11T11:00') }, before, none).follow).toHaveLength(4)
+  })
   test('nothing changed: nothing follows, and a half-typed time moves nothing', () => {
     expect(proposeEdit(p, typed, before, none).follow).toEqual([])
     expect(proposeEdit(p, { ...typed, start: l('T18:00') }, before, none).follow).toEqual([])
