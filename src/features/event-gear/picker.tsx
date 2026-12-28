@@ -6,6 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Select } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
+import { useDialog } from '@/features/event-crew/use-dialog'
 import { cn } from '@/lib/cn'
 import { writeLocalTime } from '@/lib/local-time'
 import { formatRange } from '@/lib/time'
@@ -29,7 +30,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
   const t = useTranslations('gear.picker')
   const timesText = useTranslations('gear.times')
   const stock = useLoad(loadStock)
-  const [open, setOpen] = useState(false)
+  const { open, onOpenChange, close } = useDialog()
   const [times, setTimes] = useState<GearTimes>(null)
   const [choosingTimes, setChoosingTimes] = useState(false)
   const [last, setLast] = useState<{ item: StockItem; result: Added } | null>(null)
@@ -78,7 +79,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => { if (next) start(); setOpen(next) }}
+      onOpenChange={(next) => { if (next) start(); onOpenChange(next) }}
       trigger={<Button><Plus aria-hidden />{t('title')}</Button>}
       title={t('title')}
       className={cn('flex max-h-none flex-col overflow-hidden pb-0 sm:w-[min(52rem,calc(100vw-2rem))] sm:pb-0 short:block short:overflow-y-auto [&>div:first-child]:mb-1', !choosingTimes && 'h-[92dvh] sm:h-[min(52rem,90dvh)]')}
@@ -148,7 +149,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
             <p role="status" className="min-w-0 text-base leading-5">
               {last ? <LastAdded {...last} /> : matches && <span className="text-soft">{t('count', { count: matches.length })}</span>}
             </p>
-            <Button variant={last ? 'primary' : 'secondary'} onClick={() => setOpen(false)}>{t('done')}</Button>
+            <Button variant={last ? 'primary' : 'secondary'} onClick={close}>{t('done')}</Button>
           </div>
         </>
       )}

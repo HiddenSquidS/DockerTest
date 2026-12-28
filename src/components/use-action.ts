@@ -30,16 +30,18 @@ export function useAction<I, T>(run: (input: I) => Promise<ActionResult<T>>, opt
     const result = await run(input)
     setSending(false)
     const here = location.pathname === page
+    const seen = here && pressed?.isConnected // else the place of `message` is gone too
     if (result.ok) {
       forgetUnanswered()
       setFailure(null)
-      const done = result.repeated ? t('already_saved') : (options.done ?? (here ? null : common('saved')))
+      // Opened again meanwhile: `onDone` would close that dialog and lose what was typed in it.
+      const goOn = seen || (here && !document.querySelector('[role=dialog]'))
+      const done = result.repeated ? t('already_saved') : (options.done ?? (goOn ? null : common('saved')))
       if (done) toast.success(done)
-      if (here) options.onDone?.(result.data)
+      if (goOn) options.onDone?.(result.data)
       refresh()
     } else {
       setFailure(result)
-      const seen = here && pressed?.isConnected // else the place of `message` is gone too
       if (seen) options.onFail?.(result)
       if (!seen || options.toastErrors) toast.error(t(result.error), { duration: 10_000 })
       if (result.error === 'already_saved') refresh()
