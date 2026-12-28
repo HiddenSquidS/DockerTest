@@ -11,7 +11,7 @@ import { memberOf } from '@/lib/session'
 import { makeCompany } from './world'
 
 const signIn = (email: string, password: string) =>
-  POST(new Request('http://localhost:3000/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' }, body: JSON.stringify({ email, password }) }))
+  POST(new Request('http://localhost:3000/api/auth/sign-in/email', { method: 'POST', headers: { 'user-agent': 'Some browser', 'x-forwarded-for': '192.0.2.7', 'content-type': 'application/json', origin: 'http://localhost:3000' }, body: JSON.stringify({ email, password }) }))
 
 describe('database access', () => {
   test('one company never sees or changes another', async () => {
@@ -84,6 +84,7 @@ describe('sign-in', () => {
     const ok = await signIn(a.email.toUpperCase(), a.password)
     expect(ok.status).toBe(200)
     expect(ok.headers.get('set-cookie')).toMatch(/backline\.session_token=.*HttpOnly/i)
+    expect(await publicQuery((tx) => rows(tx, sql`select ip_address, user_agent from auth.sessions where user_id = ${a.owner.userId}`))).toEqual([{ ip_address: null, user_agent: null }])
     expect(await memberOf(a.owner.userId)).toMatchObject({ role: 'owner', companyName: 'Right one' })
   })
 

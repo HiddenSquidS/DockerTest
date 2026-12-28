@@ -353,7 +353,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | NFR-4 | Uptime | Target 99.5% a month (about 3.6 hours down). An update may cause up to 5 minutes of downtime |
 | NFR-5 | Backup | Automatic daily database backup, a copy kept off the server, 14 days retained. At most 24 hours of data lost; restored within 4 hours. A test restore passes before launch |
 | NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords at least 12 characters and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
-| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
+| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. No IP address or browser is kept with a sign-in, and ended sessions are deleted daily. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
 | NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
 | NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale |

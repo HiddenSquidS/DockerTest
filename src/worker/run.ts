@@ -10,10 +10,11 @@ const channels: Channel[] = ['email', 'push', 'sms']
 /** So that one company with many messages does not hold up the others */
 const AT_ONCE = 20
 
-/** Sends due messages until `stop`. Each channel has its own loop: a hanging mail server does not hold up an SMS. */
+/** Sends due messages until `stop`, and cleans up once a day. Each channel has its own loop: a hanging mail server does not hold up an SMS. */
 export async function runWorker(senders: Senders, stop: AbortSignal, pauseMs = 2_000) {
-  await Promise.all(
-    channels.map(async (channel) => {
+  await Promise.all([
+    cleanUpDaily(stop),
+    ...channels.map(async (channel) => {
       while (!stop.aborted) {
         const found = await visitCompanies(channel, senders, stop).catch((error: unknown) => {
           log.error({ channel, ...errorFields(error) }, 'cannot read the queue')
@@ -22,7 +23,19 @@ export async function runWorker(senders: Senders, stop: AbortSignal, pauseMs = 2
         if (!found) await sleep(pauseMs, undefined, { signal: stop }).catch(() => {}) // a stop ends the pause
       }
     }),
-  )
+  ])
+}
+
+/** Sessions, reset links and counted sign-ins hold personal data, and nobody needs them once they have ended (NFR-7). */
+async function cleanUpDaily(stop: AbortSignal) {
+  while (!stop.aborted) {
+    await publicQuery(async (tx) => {
+      await tx.execute(sql`delete from auth.sessions where expires_at < now()`)
+      await tx.execute(sql`delete from auth.verifications where expires_at < now()`)
+      await tx.execute(sql`delete from auth.login_attempts where window_started_at < now() - interval '15 minutes'`)
+    }).catch((error: unknown) => log.error(errorFields(error), 'could not delete ended sessions'))
+    await sleep(24 * 60 * 60 * 1000, undefined, { signal: stop }).catch(() => {})
+  }
 }
 
 /** One round over all companies. An error in one of them does not stop the others. */

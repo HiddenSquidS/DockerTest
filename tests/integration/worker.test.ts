@@ -165,6 +165,19 @@ test('a normal stop finishes the message being sent', async () => {
   expect(await count("channel = 'sms' and status = 'sent'")).toBe(1)
 })
 
+test('what has ended is deleted: sessions, reset links and counted sign-ins', async () => {
+  const { userId } = (await app.world.makeCompany()).owner
+  for (const [name, until] of [['ended', '-1 minute'], ['open', '1 hour']] as const) {
+    await admin.query("insert into auth.sessions (id, user_id, token, expires_at) values ($1, $2, $1, now() + $3::interval)", [name, userId, until])
+    await admin.query("insert into auth.verifications (id, identifier, value, expires_at) values ($1, $1, $2, now() + $3::interval)", [name, userId, until])
+  }
+  await admin.query("insert into auth.login_attempts (email, window_started_at) values ('ended', now() - interval '16 minutes'), ('open', now() - interval '14 minutes')")
+  startWorker()
+  const left = async () => (await admin.query('select id from auth.sessions union all select id from auth.verifications union all select email from auth.login_attempts')).rows.map((r) => r.id)
+  await until(async () => (await left()).length === 3, 'the worker has cleaned up')
+  expect(await left()).toEqual(['open', 'open', 'open'])
+})
+
 test('/health/messages reports a stopped worker, and is well again once it runs', async () => {
   const health = async () => {
     const response = await app.health.GET()

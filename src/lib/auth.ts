@@ -75,6 +75,8 @@ const options = (allowSignUp: boolean) =>
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    // Nothing reads the address and browser of a sign-in, so they are not kept (NFR-7).
+    databaseHooks: { session: { create: { before: async () => ({ data: { ipAddress: null, userAgent: null } }) } } },
     // By address. The limit per account is in login-limit.ts.
     rateLimit: {
       enabled: process.env.NODE_ENV === 'production' && process.env.AUTH_RATE_LIMIT !== 'off',
