@@ -78,11 +78,12 @@ export function addUnits(member: Member, { eventId, unitIds, times }: z.output<t
  * Another unit takes over a line. If the gear has already left, the old unit's line ends now and the new one has own
  * times from now until the old gear-back time (BR-9). If not, the new unit simply takes its place.
  */
-export function replaceUnit(member: Member, { eventId, lineId, unitId }: z.output<typeof replaceUnitSchema>): Promise<{ clashes: Clash[] }> {
+export function replaceUnit(member: Member, { eventId, lineId, unitId, asOf }: z.output<typeof replaceUnitSchema>): Promise<{ clashes: Clash[] }> {
   return editGear(member, eventId, async (tx, event) => {
     const now = new Date()
     const line = await unitLine(tx, eventId, lineId)
     const { running, window } = takeover(line, now)
+    requireSeenLeaving(line, asOf, now)
     if ((await requireBookable(tx, event, [unitId])) !== line.itemId) throw new AppError('invalid')
     if (running) await tx.update(eventUnits).set({ ownGearOutAt: line.gearOutAt, ownGearBackAt: now }).where(eq(eventUnits.id, lineId))
     else await tx.delete(eventUnits).where(eq(eventUnits.id, lineId))

@@ -18,7 +18,7 @@ export const lineSchema = z.object({ eventId, lineId: z.uuid() })
 
 export const addGearSchema = z.object({ eventId, itemId: z.uuid(), quantity, times })
 export const addUnitsSchema = z.object({ eventId, unitIds: z.array(z.uuid()).min(1), times })
-export const replaceUnitSchema = z.object({ eventId, lineId: z.uuid(), unitId: z.uuid() })
+export const replaceUnitSchema = z.object({ eventId, lineId: z.uuid(), unitId: z.uuid(), asOf })
 export const setQuantitySchema = z.object({ eventId, lineId: z.uuid(), quantity, oldQuantity: z.number().int() })
 export const setTimesSchema = z.object({
   eventId,

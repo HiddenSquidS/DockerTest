@@ -34,6 +34,7 @@
     "alsoPlanned": "{quantity, number} also planned for <event></event> (tentative), {times}."
   },
   "refused": {
+    "justLeft": "This gear was due to leave while the page was open, so nothing was changed yet. If it is still right, press the button again.",
     "title": "Not available at these times. Nothing was changed.",
     "nextUnits": "Choose another unit or other times.",
     "nextPieces": "Choose a smaller number or other times.",
@@ -124,7 +125,6 @@
     "swapConfirm": "{unit, select, none {Choose a unit} other {Use {unit}}}",
     "swapped": "{old} swapped for {unit}",
     "removeTitle": "Remove {what}?",
-    "justLeft": "It was due to leave while this page was open, so nothing was removed yet.",
     "removeAllText": "This takes it off the event. It is free for others at once.",
     "removeOutText": "This gear left on {time}. Once removed it counts as free, even if it is not back yet. If it came back early, set its gear-back time to now instead."
   }

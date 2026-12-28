@@ -43,7 +43,7 @@ describe('who may do it', () => {
       gear.replacements(member, { eventId: event.id, lineId: id }),
       gear.addGear(member, { eventId: event.id, itemId: item.id, quantity: 1, times: null }),
       gear.addUnits(member, { eventId: event.id, unitIds: [item.units[0]!.id], times: null }),
-      gear.replaceUnit(member, { eventId: event.id, lineId: id, unitId: item.units[0]!.id }),
+      gear.replaceUnit(member, { eventId: event.id, lineId: id, unitId: item.units[0]!.id, asOf: new Date() }),
       gear.setQuantity(member, { eventId: event.id, lineId: id, quantity: 1, oldQuantity: 1 }),
       gear.setTimes(member, { eventId: event.id, lines: [{ id, old: null }], times: null, asOf: new Date() }),
       gear.removeGear(member, { eventId: event.id, lineIds: [id], asOf: new Date() }),
@@ -71,8 +71,8 @@ describe('who may do it', () => {
       gear.addGear(member, { eventId, itemId: theirBulk.id, quantity: 1, times: null }),
       gear.addUnits(member, { eventId, unitIds: [unitId], times: null }),
       gear.replacements(member, { eventId, lineId: theirUnitLine!.id }),
-      gear.replaceUnit(member, { eventId, lineId: mine!.id, unitId }),
-      gear.replaceUnit(member, { eventId, lineId: theirUnitLine!.id, unitId: item.units[1]!.id }),
+      gear.replaceUnit(member, { eventId, lineId: mine!.id, unitId, asOf: new Date() }),
+      gear.replaceUnit(member, { eventId, lineId: theirUnitLine!.id, unitId: item.units[1]!.id, asOf: new Date() }),
       gear.setQuantity(member, { eventId, lineId: theirPieces!.id, quantity: 1, oldQuantity: 5 }),
       gear.setTimes(member, { eventId, lines: [{ id: theirUnitLine!.id, old: null }], times: null, asOf: new Date() }),
       gear.removeGear(member, { eventId, lineIds: [theirUnitLine!.id], asOf: new Date() }),
@@ -334,7 +334,7 @@ describe('changing lines', () => {
     await setUnit(c, item.units[0]!.id, 'out_of_service')
     await setUnit(c, item.units[2]!.id, 'out_of_service')
     expect((await linesOf(c, event.id))[0]!.needsReplacement).toBe(true)
-    const swap = (unitId: string) => gear.replaceUnit(c.owner, { eventId: event.id, lineId: line!.id, unitId })
+    const swap = (unitId: string) => gear.replaceUnit(c.owner, { eventId: event.id, lineId: line!.id, unitId, asOf: new Date() })
     expect((await gear.replacements(c.owner, { eventId: event.id, lineId: line!.id })).map((u) => [u.id, u.inService])).toEqual(expect.arrayContaining([[item.units[1]!.id, true], [item.units[2]!.id, false]]))
     expect(await code(swap(other.units[0]!.id))).toBe('invalid')
     expect(await code(swap(item.units[2]!.id))).toBe('unit_not_bookable')
@@ -354,7 +354,7 @@ describe('changing lines', () => {
     const [line] = await linesOf(c, festival.id)
     await setUnit(c, broken!, 'out_of_service')
 
-    const replace = () => gear.replaceUnit(c.owner, { eventId: festival.id, lineId: line!.id, unitId: spare! })
+    const replace = () => gear.replaceUnit(c.owner, { eventId: festival.id, lineId: line!.id, unitId: spare!, asOf: new Date() })
     expect(await refusal(replace())).toMatchObject({ code: 'gear_conflicts', clashes: [{ otherEventId: job.id }] })
     // The other job brings it back early.
     const [spareLine] = await linesOf(c, job.id)
@@ -366,7 +366,7 @@ describe('changing lines', () => {
     expect(second).toMatchObject({ unitId: spare, ownTimes: true, outAt: first!.backAt, backAt: festival.gearBackAt })
     expect(Math.abs(+first!.backAt - Date.now())).toBeLessThan(5000)
     await setUnit(c, broken!, 'retired') // its booking is over
-    expect(await code(gear.replaceUnit(c.owner, { eventId: festival.id, lineId: first!.id, unitId: spare! }))).toBe('gear_is_back')
+    expect(await code(gear.replaceUnit(c.owner, { eventId: festival.id, lineId: first!.id, unitId: spare!, asOf: new Date() }))).toBe('gear_is_back')
 
     // A form shows 14:05 for 14:05:33; saving only the gear back must not look like a change by someone else, nor move the start.
     const earlier = after(festival.gearBackAt, -1)
@@ -376,7 +376,7 @@ describe('changing lines', () => {
 
   test('gear that left while the page was open is not freed unseen: the server goes by its own clock', async () => {
     const c = await makeCompany()
-    const item = await c.unitItem('Desk', 2)
+    const item = await c.unitItem('Desk', 3)
     const leaves = hoursFromNow(-0.05)
     const event = await confirmedEvent(c, { inHours: 3, gearOutAt: leaves })
     await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 2, times: null })
@@ -386,6 +386,9 @@ describe('changing lines', () => {
     const remove = (asOf: Date) => gear.removeGear(c.owner, { eventId: event.id, lineIds: [lines[1]!.id], asOf })
     expect(await refusal(later(opened))).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date) } })
     expect(await refusal(remove(opened))).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date), lineId: lines[1]!.id } })
+    // A swap would enter the old unit as back.
+    const swap = gear.replaceUnit(c.owner, { eventId: event.id, lineId: lines[0]!.id, unitId: item.units.find((u) => !lines.some((l) => l.unitId === u.id))!.id, asOf: opened })
+    expect(await refusal(swap)).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date) } })
     expect(await linesOf(c, event.id)).toEqual(lines)
     // Bringing it back sooner does not free it while it is away.
     await gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: lines[0]!.id, old: null }], times: own(event.gearOutAt, event.startsAt), asOf: opened })
@@ -517,7 +520,7 @@ describe('at the same moment (FR-EQP-5)', () => {
         return editEvent(c.owner, eventId, (tx, e) => tx.update(events).set({ startsAt: after(e.starts_at, by), endsAt: after(e.ends_at, by), gearOutAt: after(e.gear_out_at, by), gearBackAt: after(e.gear_back_at, by) }).where(eq(events.id, eventId)))
       }
       if (!line) return
-      if (choice === 6 && line.unitId) return gear.replaceUnit(c.owner, { eventId, lineId: line.id, unitId: pick(item.units).id })
+      if (choice === 6 && line.unitId) return gear.replaceUnit(c.owner, { eventId, lineId: line.id, unitId: pick(item.units).id, asOf: new Date() })
       if (Math.random() < 0.2) return gear.removeGear(c.owner, { eventId, lineIds: [line.id], asOf: new Date() })
       return gear.setTimes(c.owner, { eventId, lines: [{ id: line.id, old: line.ownTimes ? { out: line.outAt, back: line.backAt } : null }], times, asOf: new Date() })
     }

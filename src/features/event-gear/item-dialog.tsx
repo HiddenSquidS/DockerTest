@@ -1,5 +1,6 @@
 'use client'
 import { ArrowLeft, Clock } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Suspense, use, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -7,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
-import { failureOf, useAction } from '@/components/use-action'
+import { failureOf, useAction, type Failure } from '@/components/use-action'
 import { cn } from '@/lib/cn'
 import { formatDateTime, formatRange } from '@/lib/time'
 import { loadReplacements, removeGear, replaceUnit, setQuantity, setTimes } from './actions'
@@ -25,6 +26,10 @@ export type View =
   | { show: 'swap'; ids: string[]; units: ReturnType<typeof loadReplacements>; only?: boolean }
 
 type OnClock = (now: Date) => void
+/** The server's clock decides what has left. It answers with its time if gear left while the page was open. */
+const goBy = (onClock: OnClock) => ({ error, details }: Failure) => {
+  if (error === 'gear_just_left') onClock(details!.now as Date)
+}
 
 /** Starts looking for replacements at the click, so that the list is there sooner. */
 export const swapView = (event: EventInfo, line: GearLine, only?: boolean): View => ({
@@ -37,8 +42,10 @@ export const isOut = (line: GearLine, event: EventInfo) => line.outAt < event.no
 /** Everything that can be changed about one item on the event: its lines, and for one or all of them the times. */
 export function ItemDialog({ group, event: given, view, onView, trigger }: { group: GearGroup; event: EventInfo; view: View | null; onView: (view: View | null) => void; trigger: ReactNode }) {
   const t = useTranslations('gear.dialog')
-  // The server's clock decides what has left. It answers with its time if gear left while the page was open.
+  const router = useRouter()
   const [clock, setClock] = useState(given.now)
+  // Refreshed too, because someone else may have changed when it leaves.
+  const onClock = (now: Date) => { setClock(now); router.refresh() }
   const event = clock > given.now ? { ...given, now: clock } : given
   const { itemName, lines } = group
   const chosen = view && view.show !== 'lines' ? lines.filter((line) => view.ids.includes(line.id)) : []
@@ -63,12 +70,12 @@ export function ItemDialog({ group, event: given, view, onView, trigger }: { gro
 
   return (
     <Dialog open={view !== null} onOpenChange={(open) => onView(open ? { show: 'lines' } : null)} trigger={trigger} title={title} description={description} className="sm:w-[min(48rem,calc(100vw-2rem))]">
-      {show === 'lines' && <Lines group={group} event={event} onView={onView} onClock={setClock} />}
-      {show === 'times' && <Times key={chosen.map((line) => +line.outAt + +line.backAt).join()} lines={chosen} event={event} onDone={finish} onClock={setClock} />}
-      {show === 'remove' && <Remove lines={chosen} event={event} onDone={finish} onClock={setClock} />}
+      {show === 'lines' && <Lines group={group} event={event} onView={onView} onClock={onClock} />}
+      {show === 'times' && <Times key={chosen.map((line) => +line.outAt + +line.backAt).join()} lines={chosen} event={event} onDone={finish} onClock={onClock} />}
+      {show === 'remove' && <Remove lines={chosen} event={event} onDone={finish} onClock={onClock} />}
       {view?.show === 'swap' && first && (
         <Suspense fallback={<p role="status" className="text-soft">{t('loading')}</p>}>
-          <Swap line={first} units={view.units} running={running} event={event} onDone={finish} />
+          <Swap line={first} units={view.units} running={running} event={event} onDone={finish} onClock={onClock} />
         </Suspense>
       )}
       {show !== 'lines' && !single && <Button variant="quiet" className="mt-2 -ml-5" onClick={() => onView({ show: 'lines' })}><ArrowLeft aria-hidden />{t('back')}</Button>}
@@ -138,12 +145,12 @@ function Lines({ group: { itemName, lines }, event, onView, onClock }: { group: 
 /** Asked for several lines at once, and for gear that may still be away (it would count as free). */
 function Remove({ lines, event, onDone, onClock }: { lines: GearLine[]; event: EventInfo; onDone: () => void; onClock: OnClock }) {
   const t = useTranslations('gear.dialog')
-  const remove = useAction(removeGear, { onDone, onFail: ({ error, details }) => { if (error === 'gear_just_left') onClock(details!.now as Date) } })
+  const remove = useAction(removeGear, { onDone, onFail: goBy(onClock) })
   const out = event.confirmed && lines.find((line) => isOut(line, event))
   return (
     <>
       <p>{out ? t('removeOutText', { time: formatDateTime(out.outAt, event.timeZone) }) : t('removeAllText')}</p>
-      {remove.failure?.error === 'gear_just_left' ? <Notice tone="warn" className="mt-4">{t('justLeft')}</Notice> : <Refusal of={remove} event={event} className="mt-4" />}
+      <Refusal of={remove} event={event} className="mt-4" />
       <Actions><Button variant="danger" busy={remove.busy} onClick={() => remove.submit({ eventId: event.id, lineIds: lines.map((line) => line.id), asOf: event.now })}>{t('remove')}</Button></Actions>
     </>
   )
@@ -174,7 +181,7 @@ function Quantity({ line, event }: { line: GearLine; event: EventInfo }) {
 
 function Times({ lines, event, onDone, onClock }: { lines: GearLine[]; event: EventInfo; onDone: () => void; onClock: OnClock }) {
   const t = useTranslations('gear.times')
-  const save = useAction(setTimes, { done: t('saved'), onDone, onFail: ({ error, details }) => { if (error === 'gear_just_left') onClock(details!.now as Date) } })
+  const save = useAction(setTimes, { done: t('saved'), onDone, onFail: goBy(onClock) })
   const old = lines.map((line) => ({ id: line.id, old: line.ownTimes ? { out: line.outAt, back: line.backAt } : null }))
   return (
     <TimesForm
@@ -186,17 +193,20 @@ function Times({ lines, event, onDone, onClock }: { lines: GearLine[]; event: Ev
   )
 }
 
-function Swap({ line, units, running, event, onDone }: { line: GearLine; units: ReturnType<typeof loadReplacements>; running: boolean; event: EventInfo; onDone: () => void }) {
+function Swap({ line, units, running, event, onDone, onClock }: { line: GearLine; units: ReturnType<typeof loadReplacements>; running: boolean; event: EventInfo; onDone: () => void; onClock: OnClock }) {
   const t = useTranslations('gear')
   const found = use(units)
   const [chosen, setChosen] = useState<string>()
   const unit = found.ok ? found.data.find((u) => u.id === chosen)?.label : undefined
-  const save = useAction(replaceUnit, { onDone: () => { toast.success(t('dialog.swapped', { old: line.label!, unit: unit! })); onDone() } })
+  const save = useAction(replaceUnit, {
+    onDone: () => { toast.success(t('dialog.swapped', { old: line.label!, unit: unit! })); onDone() },
+    onFail: goBy(onClock),
+  })
   const label = t(running ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: line.label! })
   if (!found.ok) return <LoadError error={found.error} />
   const possible = found.data.some((u) => !event.confirmed || (u.inService && !u.heldBy))
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (chosen) save.submit({ eventId: event.id, lineId: line.id, unitId: chosen }) }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (chosen) save.submit({ eventId: event.id, lineId: line.id, unitId: chosen, asOf: event.now }) }}>
       {!possible && <Notice tone="warn" className="mb-3">{t('dialog.noReplacement')}</Notice>}
       <UnitOptions units={found.data} event={event} type="radio" chosen={chosen ? [chosen] : []} onChange={([id]) => setChosen(id)} label={label} />
       <Refusal of={save} event={event} className="mt-4" />

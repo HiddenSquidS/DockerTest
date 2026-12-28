@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import type { ActionResult } from '@/lib/action'
 
-type Failure = Extract<ActionResult<unknown>, { ok: false }>
+export type Failure = Extract<ActionResult<unknown>, { ok: false }>
 
 /** A Server Action without an answer: no connection, or the app was updated while this page was open (FR-PWA-4). */
 export const failureOf = (error: unknown): Failure => ({ ok: false, error: isFromOlderVersion(error) ? 'app_updated' : 'unexpected' })

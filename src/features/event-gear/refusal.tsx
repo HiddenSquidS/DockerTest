@@ -49,7 +49,7 @@ function Reason({ of: { failure, message, clear }, event }: { of: Failed; event:
   const outdated = failure.error === 'reload' || failure.error === 'not_found'
   return (
     <Notice tone="error" action={outdated && <Button size="small" variant="secondary" onClick={() => { clear(); router.refresh() }}>{common('reload')}</Button>}>
-      {message}
+      {failure.error === 'gear_just_left' ? t('justLeft') : message}
     </Notice>
   )
 }

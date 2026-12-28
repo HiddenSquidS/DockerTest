@@ -178,7 +178,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
     'add a certain unit': [3, (by, s) => gear.addUnits(by, { eventId: pickEvent(s).id, unitIds: [pick(pick(unitItems).units!).id], times: null })],
     'replace a unit': [2, (by, s) => {
       const line = pickRow(s, s.gear.filter((g) => g.unitId))
-      return line && gear.replaceUnit(by, { eventId: line.eventId, lineId: line.lineId, unitId: pick(unitItems.find((i) => i.id === line.itemId)!.units!).id })
+      return line && gear.replaceUnit(by, { eventId: line.eventId, lineId: line.lineId, unitId: pick(unitItems.find((i) => i.id === line.itemId)!.units!).id, asOf: new Date() })
     }],
     'change a quantity': [1, (by, s) => {
       const line = pickRow(s, s.gear.filter((g) => !g.unitId))
