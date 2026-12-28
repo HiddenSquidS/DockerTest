@@ -11,8 +11,9 @@ import { createCategory } from '@/features/inventory/handlers'
 import { invitePerson } from '@/features/people/handlers'
 import { action } from '@/lib/action'
 import { AppError, toAppError } from '@/lib/errors'
+import { fromJson, toJson } from '@/lib/json'
 import type { Member } from '@/lib/permissions'
-import { makeCompany } from './world'
+import { hoursFromNow, makeCompany } from './world'
 
 // The same press of a button can reach the app more than once. It must change things once.
 const signedIn = vi.hoisted(() => ({ member: null as Member | null }))
@@ -80,6 +81,22 @@ test('a refusal does not use up the press', async () => {
   await company.run((tx) => tx.delete(equipmentCategories))
   expect(await createCategory({ name: 'Cables' }, key)).toMatchObject({ ok: true })
   expect(await count(equipmentCategories)).toBe(1)
+})
+
+test('a refusal with a time in it reaches every one of the same press, and the next one saves', async () => {
+  const [event, item, key] = [await company.event({ inHours: -1, gearOutAt: hoursFromNow(-2) }), await company.bulkItem(), randomUUID()]
+  await addGear({ eventId: event.id, itemId: item.id, quantity: 5, times: null }, randomUUID())
+  await company.run((tx) => tx.update(events).set({ status: 'confirmed' }))
+  const [line] = await company.run((tx) => tx.select({ id: eventBulkItems.id }).from(eventBulkItems))
+  const remove = async (asOf: Date) => {
+    const request = new Request('http://localhost/api/actions/event-gear/removeGear', { method: 'POST', headers: { origin: process.env.APP_URL!, 'idempotency-key': key }, body: toJson({ eventId: event.id, lineIds: [line!.id], asOf }) })
+    return fromJson(await (await POST(request, { params: Promise.resolve({ area: 'event-gear', name: 'removeGear' }) })).text())
+  }
+  const refused = await Promise.all([1, 2].map(() => remove(hoursFromNow(-3))))
+  for (const answer of refused) expect(answer).toMatchObject({ ok: false, error: 'gear_just_left', details: { now: expect.any(Date), lineId: line!.id } })
+  const { now } = (refused[0] as { details: { now: Date } }).details
+  expect(await remove(now)).toEqual({ ok: true })
+  expect(await count(eventBulkItems)).toBe(0)
 })
 
 test('another person with the same key is another press', async () => {

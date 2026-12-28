@@ -10,7 +10,13 @@ export const KEY_HEADER = 'idempotency-key'
 export const BUILD_HEADER = 'x-build'
 
 /** Requests that wait for an answer or never got one, by what they are about. `button`: what was pressed */
-const unanswered = new Map<string, { body: string; key: string; button: Element | null }>()
+const unanswered = new Map<string, { wish: string; key: string; button: Element | null }>()
+
+/**
+ * What the person wants. Without what the page knew at that moment (its time, the overlaps it showed): it can learn
+ * more between two presses, and the second is still the same wish.
+ */
+const wishOf = (input: unknown) => toJson({ ...(input as object), asOf: undefined, allowed: undefined })
 
 /**
  * After something was saved, the page shows its real state: whoever then opens the same again and presses, wants it
@@ -32,11 +38,11 @@ export const actionsOf = <H>(area: string) =>
  * of it, the same press again sends the same key, and the server does not save it twice.
  */
 async function send(path: string, input: unknown): Promise<ActionResult<unknown>> {
-  const body = toJson(input)
+  const [body, wish] = [toJson(input), wishOf(input)]
   // One per action and the ids in it. Yes, no and yes again to one shift, all without an answer: the last yes is new.
-  const about = `${path} ${body.match(/[0-9a-f-]{36}/g)}`
-  const before = unanswered.get(about)?.body === body ? unanswered.get(about) : undefined
-  const mine = { body, key: before?.key ?? crypto.randomUUID(), button: document.activeElement }
+  const about = `${path} ${wish.match(/[0-9a-f-]{36}/g)}`
+  const before = unanswered.get(about)?.wish === wish ? unanswered.get(about) : undefined
+  const mine = { wish, key: before?.key ?? crypto.randomUUID(), button: document.activeElement }
   const offline = !navigator.onLine
   unanswered.set(about, mine)
   const answered = () => unanswered.get(about) === mine && unanswered.delete(about)
