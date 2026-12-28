@@ -5,13 +5,15 @@ How the code is organised, and the rules that keep it safe. What the app must do
 ## Start
 
 ```
-npm install                         # npm 11
+npm install                         # Node 22 or newer (CI and the image have 26) with npm 11: `npm install -g npm@11`
 docker compose -f compose.dev.yaml up -d      # PostgreSQL 18 and Mailpit, which catches all email
 cp .env.example .env                # fill in BETTER_AUTH_SECRET and the VAPID keys; the comments say how
 npm run db:migrate && npm run db:seed
 npm run dev                         # http://localhost:3000, sign in as owner@demo.example / demo-password-1
 npm run worker                      # in a second terminal: sends the messages about events. Emails are at http://localhost:8025
 ```
+
+The tests also need `bash` 4 or newer, `psql` and `pgbench`. On Ubuntu: `apt install postgresql`, then `systemctl disable --now postgresql`, because its own server takes the port 5432.
 
 | Command | What it does |
 |---|---|
