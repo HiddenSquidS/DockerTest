@@ -1,0 +1,32 @@
+import { getTranslations } from 'next-intl/server'
+import { ButtonLink } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page'
+import { AttentionList } from '@/features/attention/list'
+import { FirstSteps } from '@/features/home/first-steps'
+import { NextEvents } from '@/features/home/next-events'
+import { getSetup } from '@/features/home/queries'
+import { managerPage } from '@/lib/session'
+import { formatDay } from '@/lib/time'
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ attention?: string }> }) {
+  const member = await managerPage()
+  const { attention } = await searchParams
+  const common = await getTranslations('common')
+  const t = await getTranslations('crew.home')
+  const setup = await getSetup(member)
+  return (
+    <>
+      <PageHeader title={common('nav.home')} actions={setup.anyEvent && <ButtonLink href="/events/new">{t('plan')}</ButtonLink>}>
+        {formatDay(new Date(), setup.timeZone)}
+      </PageHeader>
+      {setup.anyEvent ? (
+        <div className="grid gap-6">
+          <AttentionList member={member} all={attention === 'all'} />
+          <NextEvents member={member} timeZone={setup.timeZone} />
+        </div>
+      ) : (
+        <FirstSteps items={setup.items} people={setup.people} />
+      )}
+    </>
+  )
+}

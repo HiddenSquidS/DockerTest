@@ -1,0 +1,56 @@
+/* FullCalendar's classic theme in our colours, instead of its own palette. */
+.month-view {
+  margin: -1px; /* its own edge under that of the card */
+  --fc-classic-primary: var(--color-blue);
+  --fc-classic-primary-foreground: #fff;
+  --fc-classic-event: var(--color-blue);
+  --fc-classic-event-contrast: #fff;
+  --fc-classic-today: color-mix(in srgb, var(--color-blue-pale) 40%, var(--color-paper));
+  --fc-classic-now: var(--color-ink);
+  --fc-classic-highlight: var(--color-blue-pale);
+  --fc-classic-background: var(--color-paper);
+  --fc-classic-faint: var(--color-paper);
+  --fc-classic-muted: var(--color-floor);
+  --fc-classic-strong: var(--color-line);
+  --fc-classic-foreground: var(--color-ink);
+  --fc-classic-faint-foreground: var(--color-soft);
+  --fc-classic-muted-foreground: var(--color-soft);
+  --fc-classic-border: var(--color-line);
+  --fc-classic-strong-border: var(--color-line);
+}
+
+/*
+  Light like their tags in the list, with a strong edge where the event starts; a plan has a dashed frame. An event that
+  goes on over the end of a week is open there. Phones show no names, only the bars, and so strong ones.
+*/
+.month-view a.confirmed, .month-view a.still-out {
+  border: solid var(--color-blue);
+  border-width: 0 0 0 3px;
+}
+.month-view a.still-out {
+  border-color: var(--color-wait);
+}
+.month-view a.tentative-fill {
+  border: 1px dashed var(--color-field);
+}
+@media (width < 40rem) {
+  .month-view a.confirmed { background: var(--color-blue); }
+  .month-view a.still-out { background: var(--color-wait); }
+  .month-view a.off { border: 1px solid var(--color-field); }
+}
+.month-view a:has([data-event]) {
+  border-radius: var(--radius-input);
+}
+.month-view a:has([data-event~='goes-on-before']) {
+  border-left-width: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.month-view a:has([data-event~='goes-on-after']) {
+  border-right-width: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.month-view a:focus-visible {
+  outline-color: var(--color-ink);
+}

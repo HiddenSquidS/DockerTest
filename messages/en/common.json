@@ -1,0 +1,78 @@
+{
+  "app": "Backline",
+  "appDescription": "Events, crew and equipment in one place",
+  "skipToContent": "Skip to content",
+  "close": "Close",
+  "keep": "Go back",
+  "cancel": "Cancel",
+  "save": "Save changes",
+  "saved": "Changes saved",
+  "edit": "Edit",
+  "remove": "Remove",
+  "optional": "optional",
+  "search": "Search",
+  "reload": "Reload",
+  "more": "More",
+  "loading": "Loading",
+  "nav": {
+    "label": "Main menu",
+    "home": "Home",
+    "events": "Events",
+    "inventory": "Inventory",
+    "people": "People",
+    "settings": "Settings",
+    "me": "My shifts",
+    "profile": "Profile",
+    "signOut": "Sign out"
+  },
+  "status": {
+    "tentative": "Tentative",
+    "confirmed": "Confirmed",
+    "cancelled": "Cancelled",
+    "closed": "Finished",
+    "gearStillOut": "Gear still out",
+    "calledOff": "Called off"
+  },
+  "response": {
+    "notAsked": "Not asked yet",
+    "pending": "No answer yet",
+    "accepted": "Accepted",
+    "declined": "Declined"
+  },
+  "role": {
+    "owner": "Owner",
+    "manager": "Manager",
+    "employee": "Employee"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "forgot": "Forgot your password?",
+    "wrong": "This email and password do not match. Check both and try again.",
+    "tooMany": "Too many attempts. Wait 15 minutes, or set a new password.",
+    "failed": "Could not reach the server. Check your connection and try again.",
+    "deactivated": "This login no longer has access. Contact your company."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "The address is wrong, or this was removed.",
+    "home": "Go to the start page"
+  },
+  "crash": {
+    "title": "This page could not be loaded",
+    "text": "Nothing was lost. Try again; if it keeps happening, tell your administrator.",
+    "retry": "Try again"
+  },
+  "time": {
+    "date": "Date",
+    "time": "Time",
+    "incomplete": "Choose a date and a time.",
+    "missing": "This time does not exist: the clocks go forward that night. Choose another time.",
+    "twice": "The clocks go back that night, so this time happens twice. Which one do you mean?",
+    "earlier": "The first one, before the clocks go back",
+    "later": "The second one, after the clocks go back",
+    "zone": "All times are local times in {zone}."
+  }
+}
