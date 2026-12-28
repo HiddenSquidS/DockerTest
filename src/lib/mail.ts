@@ -1,0 +1,27 @@
+import nodemailer, { type Transporter } from 'nodemailer'
+import { env } from './env'
+
+let transport: Transporter | undefined
+
+export function mailTransport(): Transporter {
+  if (!transport) {
+    const port = Number(process.env.SMTP_PORT ?? 587)
+    const local = ['localhost', '127.0.0.1', 'mailpit'].includes(env('SMTP_HOST'))
+    transport = nodemailer.createTransport({
+      host: env('SMTP_HOST'),
+      port,
+      secure: port === 465,
+      requireTLS: port !== 465 && !local, // never send a password or a reset link in the clear
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: env('SMTP_PASSWORD') } : undefined,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 10_000,
+    })
+  }
+  return transport
+}
+
+export type Mail = { to: string; subject: string; text: string; html?: string; replyTo?: string; messageId?: string }
+
+/** Sends now. Used directly for invitations and resets, and by the worker for everything else. */
+export const sendMail = (mail: Mail) => mailTransport().sendMail({ from: env('MAIL_FROM'), ...mail })

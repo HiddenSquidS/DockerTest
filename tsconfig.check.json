@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["global.d.ts", "src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "scripts/**/*.ts", "drizzle/*.ts", "*.config.ts", "node_modules/next/types/global.d.ts", "node_modules/next/image-types/global.d.ts"]
+}

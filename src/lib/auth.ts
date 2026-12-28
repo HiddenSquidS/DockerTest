@@ -1,0 +1,68 @@
+import { eq, sql } from 'drizzle-orm'
+import { betterAuth, type BetterAuthOptions } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { db } from '@/db/client'
+import { pushSubscriptions } from '@/db/schema'
+import * as authTables from '@/db/schema/auth'
+import { publicQuery, rows, withCompany } from '@/db/with-company'
+import { translator } from '@/messages/translator'
+import { appUrl } from './env'
+import { errorFields, log } from './log'
+import { sendMail } from './mail'
+
+export const MIN_PASSWORD_LENGTH = 12
+const building = process.env.NEXT_PHASE === 'phase-production-build'
+
+const options = (allowSignUp: boolean) =>
+  ({
+    // The image is built without settings; at run time a missing one stops the server.
+    baseURL: building ? 'http://localhost' : appUrl(),
+    secret: building ? 'only-used-while-building-the-image-0000' : process.env.BETTER_AUTH_SECRET,
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      transaction: true,
+      schema: { user: authTables.users, session: authTables.sessions, account: authTables.accounts, verification: authTables.verifications },
+    }),
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: !allowSignUp,
+      autoSignIn: false,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, token }) => {
+        const t = translator('send')
+        await sendMail({ to: user.email, subject: t('reset.subject'), text: t('reset.text', { link: `${appUrl()}/reset-password?token=${token}` }) })
+      },
+      onPasswordReset: async ({ user }) => stopPush(user.id), // a lost phone must not keep receiving messages
+    },
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    // By address. The limit per account is in login-limit.ts.
+    rateLimit: {
+      enabled: process.env.NODE_ENV === 'production' && process.env.AUTH_RATE_LIMIT !== 'off',
+      window: 60,
+      max: 200,
+      customRules: { '/sign-in/email': { window: 60, max: 30 }, '/request-password-reset': { window: 60, max: 5 }, '/get-session': false },
+    },
+    advanced: {
+      cookiePrefix: 'backline',
+      // An existing account must not answer more slowly than an unknown one, so the reset email is sent afterwards.
+      backgroundTasks: { handler: (task) => void task.catch((e) => log.error(errorFields(e), 'auth background task failed')) },
+    },
+    telemetry: { enabled: false },
+    // The library puts emails into its messages and arguments: pass on the level only.
+    logger: { log: (level) => void (level === 'error' && log.error('auth library reported an error')) },
+  }) satisfies BetterAuthOptions
+
+/** Behind /api/auth. Nobody can sign up here. */
+export const auth = betterAuth(options(false))
+
+/** Can create logins. Only for accepting an invitation and for server commands; never attach it to an address. */
+export const signUpAuth = betterAuth(options(true))
+
+async function stopPush(userId: string) {
+  const companies = await publicQuery((tx) =>
+    rows<{ company_id: string; employee_id: string }>(tx, sql`select company_id, employee_id from app.companies_of_user(${userId})`),
+  )
+  for (const c of companies) await withCompany(c.company_id, userId, (tx) => tx.delete(pushSubscriptions).where(eq(pushSubscriptions.employeeId, c.employee_id)))
+}

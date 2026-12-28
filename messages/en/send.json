@@ -1,0 +1,6 @@
+{
+  "reset": {
+    "subject": "Set a new password",
+    "text": "Someone asked for a new password for this email address. To choose one, open this link within 1 hour:\n\n{link}\n\nIf this was not you, ignore this email. Your password stays as it is."
+  }
+}

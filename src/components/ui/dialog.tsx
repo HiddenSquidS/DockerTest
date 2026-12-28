@@ -1,0 +1,75 @@
+'use client'
+import { X } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { Dialog as Radix } from 'radix-ui'
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/cn'
+import { Button } from './button'
+
+/** Slides up from the bottom on phones, centred on larger screens. Focus and Escape are handled by Radix. */
+export function Dialog({ open, onOpenChange, trigger, title, description, children, className }: {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  trigger?: ReactNode
+  title: ReactNode
+  description?: ReactNode
+  children?: ReactNode
+  className?: string
+}) {
+  const t = useTranslations('common')
+  return (
+    <Radix.Root open={open} onOpenChange={onOpenChange}>
+      {trigger && <Radix.Trigger asChild>{trigger}</Radix.Trigger>}
+      <Radix.Portal>
+        <Radix.Overlay className="fixed inset-0 z-40 bg-congo-deep/50" />
+        <Radix.Content
+          {...(description ? {} : { 'aria-describedby': undefined })}
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-paper p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-panel sm:p-6',
+            className,
+          )}
+        >
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <Radix.Title className="text-2xl">{title}</Radix.Title>
+              {description && <Radix.Description className="mt-1 text-soft">{description}</Radix.Description>}
+            </div>
+            <Radix.Close className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-control hover:bg-floor" aria-label={t('close')}>
+              <X aria-hidden className="size-5" />
+            </Radix.Close>
+          </div>
+          {children}
+        </Radix.Content>
+      </Radix.Portal>
+    </Radix.Root>
+  )
+}
+
+/** The row of buttons at the end of a form or dialog: the action first, then the way out. */
+export const Actions = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cn('mt-6 flex flex-col gap-2 sm:flex-row', className)}>{children}</div>
+)
+
+/** Asks before something that is hard to undo. The button names the action ("Cancel event"), never "OK". */
+export function ConfirmDialog({ open, onOpenChange, title, children, confirm, onConfirm, busy, danger = true }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: ReactNode
+  children?: ReactNode
+  confirm: ReactNode
+  onConfirm: () => void
+  busy?: boolean
+  danger?: boolean
+}) {
+  const t = useTranslations('common')
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={title}>
+      {children}
+      <Actions>
+        <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>{confirm}</Button>
+        <Button variant="quiet" onClick={() => onOpenChange(false)}>{t('keep')}</Button>
+      </Actions>
+    </Dialog>
+  )
+}

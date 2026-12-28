@@ -1,0 +1,56 @@
+@import 'tailwindcss';
+
+/*
+  The look comes from the stage. Congo blue is the classic deep stage-light colour. State colours are the tape on
+  the stage floor: yellow waits for someone, green is agreed, red is off. A plan is an outline, a promise is solid.
+  Sofia Sans covers Macedonian Cyrillic; its condensed cut is for headings and for times and numbers in rows.
+*/
+@theme {
+  --font-sans: 'Sofia Sans Variable', system-ui, sans-serif;
+  --font-condensed: 'Sofia Sans Condensed Variable', 'Sofia Sans Variable', system-ui, sans-serif;
+
+  --color-ink: #1c1930;
+  --color-soft: #5b5775; /* secondary text, 6.6:1 on white */
+  --color-line: #dbd8e6;
+  --color-field: #8a86a3; /* borders of inputs, 3.5:1 on white */
+  --color-floor: #f3f2f8; /* page background */
+  --color-paper: #ffffff;
+
+  --color-congo: #3520a5; /* actions, links, confirmed */
+  --color-congo-deep: #1f1168; /* navigation */
+  --color-congo-pale: #e8e4fb;
+  --color-wait: #ffd21f; /* yellow tape */
+  --color-wait-pale: #fff4c4;
+  --color-wait-ink: #5c4500;
+  --color-go: #0b7345;
+  --color-go-pale: #dcf2e6;
+  --color-stop: #b3202c;
+  --color-stop-pale: #fbe4e5;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-floor text-ink font-sans antialiased; font-size: 1.0625rem; line-height: 1.5; }
+  h1, h2, h3 { @apply font-condensed; text-wrap: balance; line-height: 1.15; }
+  h1 { @apply text-[2rem] font-bold; }
+  h2 { @apply text-2xl font-bold; }
+  h3 { @apply text-xl font-semibold; }
+  :focus-visible { outline: 3px solid var(--color-congo); outline-offset: 2px; border-radius: 3px; }
+  .on-dark :focus-visible { outline-color: var(--color-wait); }
+  button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }
+  time, .num { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* A plan that is not a promise yet: hatched, with a dashed edge. Used for tentative events in every view. */
+@utility tentative-fill {
+  background: repeating-linear-gradient(-45deg, var(--color-paper) 0 6px, var(--color-congo-pale) 6px 8px);
+  border: 1.5px dashed var(--color-congo);
+  color: var(--color-ink);
+}

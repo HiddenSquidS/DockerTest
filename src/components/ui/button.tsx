@@ -1,0 +1,29 @@
+import Link from 'next/link'
+import type { ComponentProps } from 'react'
+import { cn } from '@/lib/cn'
+
+const variants = {
+  primary: 'bg-congo text-white hover:bg-congo-deep',
+  secondary: 'bg-paper text-congo border border-congo hover:bg-congo-pale',
+  quiet: 'text-congo hover:bg-congo-pale',
+  accept: 'bg-go text-white hover:brightness-90',
+  danger: 'bg-paper text-stop border border-stop hover:bg-stop-pale',
+}
+type Look = { variant?: keyof typeof variants; size?: 'normal' | 'small' }
+
+// 44 px high on touch screens in both sizes (NFR-8).
+const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
+  cn(
+    'inline-flex items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition-colors',
+    'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-[1.15em] [&_svg]:shrink-0 pointer-coarse:min-h-11',
+    size === 'small' ? 'min-h-9 px-3 text-base' : 'min-h-11 px-5',
+    variants[variant],
+    className,
+  )
+
+export function Button({ variant, size, className, busy, disabled, type = 'button', ...props }: ComponentProps<'button'> & Look & { busy?: boolean }) {
+  return <button type={type} className={look({ variant, size }, className)} aria-busy={busy || undefined} disabled={disabled || busy} {...props} />
+}
+export function ButtonLink({ variant, size, className, ...props }: ComponentProps<typeof Link> & Look) {
+  return <Link className={look({ variant, size }, className)} {...props} />
+}
