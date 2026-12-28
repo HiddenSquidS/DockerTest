@@ -18,16 +18,16 @@ export function SettingsForm({ values, timeZones, countries }: { values: Setting
   const t = useTranslations('people.settings')
   const common = useTranslations('common')
   const problems = useTranslations('people.problems')
+  const errorText = useTranslations('errors')
   const { register, handleSubmit, formState: { errors } } = useForm<Settings>({ defaultValues: values, resolver: zodResolver(settingsSchema) })
   const save = useAction(saveSettings, { done: common('saved') })
-  const badPhone = save.failure?.error === 'phone_invalid'
   const problem = (field: keyof Settings) => errors[field]?.message && problems(errors[field].message as Problem)
   const number = { type: 'number', min: 0, inputMode: 'numeric', className: 'num max-w-32' } as const
   return (
     <form method="post" noValidate onSubmit={handleSubmit(save.submit)}>
       <Group title={t('company')}>
         <Field label={t('name')} error={problem('name')}>{(p) => <Input {...p} {...register('name')} autoComplete="organization" />}</Field>
-        <Field label={t('contactPhone')} hint={t('contactPhoneHint')} error={badPhone ? save.message : problem('contactPhone')}>{(p) => <Input {...p} {...register('contactPhone')} type="tel" />}</Field>
+        <Field label={t('contactPhone')} hint={t('contactPhoneHint')} error={errors.contactPhone?.message === 'phone_invalid' ? errorText('phone_invalid') : problem('contactPhone')}>{(p) => <Input {...p} {...register('contactPhone')} type="tel" />}</Field>
         <Field label={t('contactEmail')} optional={common('optional')} hint={t('contactEmailHint')} error={problem('contactEmail')}>{(p) => <Input {...p} {...register('contactEmail')} type="email" />}</Field>
         <Field label={t('country')} hint={t('countryHint')}>
           {(p) => <Select {...p} {...register('country')}>{countries.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select>}
@@ -42,7 +42,7 @@ export function SettingsForm({ values, timeZones, countries }: { values: Setting
         <Field label={t('urgent')} hint={t('urgentHint')} error={problem('urgentHours')}>{(p) => <Input {...p} {...register('urgentHours', { valueAsNumber: true })} {...number} max={720} />}</Field>
       </Group>
       <div className="mt-6 grid gap-4 lg:ml-[calc(40%+1.5rem)]">
-        {save.message && !badPhone && <Notice tone="error">{save.message}</Notice>}
+        {save.message && <Notice tone="error">{save.message}</Notice>}
         <Button type="submit" busy={save.busy} className="sm:justify-self-start">{common('save')}</Button>
       </div>
     </form>

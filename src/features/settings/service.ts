@@ -3,6 +3,7 @@ import { getCountries } from 'libphonenumber-js'
 import type { z } from 'zod'
 import { companies } from '@/db/schema'
 import { rows, withCompany } from '@/db/with-company'
+import { timeZones } from '@/features/events/service'
 import { AppError } from '@/lib/errors'
 import { requireOwner, type Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
@@ -10,11 +11,10 @@ import type { settingsSchema } from './schemas'
 
 export async function getSettings(member: Member) {
   requireOwner(member)
-  return withCompany(member.companyId, member.userId, async (tx) => {
-    const [company] = await tx.select().from(companies)
-    const zones = await rows<{ name: string }>(tx, sql`select name from pg_timezone_names where app.is_time_zone(name) order by name`)
-    return { company: company!, timeZones: zones.map((z) => z.name), countries: getCountries() }
-  })
+  const [company] = await withCompany(member.companyId, member.userId, (tx) => tx.select().from(companies))
+  const zones = await timeZones(member)
+  const zone = company!.timeZone // perhaps saved under an old name that the list leaves out
+  return { company: company!, timeZones: zones.includes(zone) ? zones : [zone, ...zones], countries: getCountries() }
 }
 
 /** The new times and hours count from now on: existing events and messages keep theirs, and so do saved phone numbers. */

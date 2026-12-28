@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { PageHeader, Panel } from '@/components/ui/page'
 import { NewPerson } from '@/features/people/new-person'
+import { companyCountry } from '@/features/people/queries'
 import { managerPage } from '@/lib/session'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,7 +15,7 @@ export default async function NewPersonPage() {
   return (
     <div className="max-w-xl">
       <PageHeader title={t('form.newTitle')} back={{ href: '/people', label: t('title') }} />
-      <Panel><NewPerson canSetRole={member.role === 'owner'} /></Panel>
+      <Panel><NewPerson canSetRole={member.role === 'owner'} country={await companyCountry(member)} /></Panel>
     </div>
   )
 }

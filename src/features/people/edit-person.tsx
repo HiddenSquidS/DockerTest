@@ -24,11 +24,12 @@ export function EditPerson({ person, canSetRole }: { person: Person; canSetRole:
     <Dialog open={open} onOpenChange={change} title={t('editTitle')} trigger={<Button variant="secondary"><Pencil aria-hidden />{common('edit')}</Button>}>
       <PersonForm
         values={{ fullName: person.name, role: person.role, email: person.email ?? '', phone: person.phone ? formatPhone(person.phone) : '', notes: person.notes ?? '' }}
+        country={person.company_country}
         canSetRole={canSetRole}
         emailHint={person.login === 'invited' ? t('emailInvited') : person.login_email ? t('emailActive', { email: person.login_email }) : undefined}
         submitLabel={common('save')}
         action={edit}
-        cancel={<Button variant="quiet" onClick={() => change(false)}>{common('cancel')}</Button>}
+        cancel={<Button variant="quiet" onClick={() => change(false)}>{common('keep')}</Button>}
       />
     </Dialog>
   )
