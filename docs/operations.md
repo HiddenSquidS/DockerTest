@@ -292,7 +292,7 @@ Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 
 
 | | |
 |---|---|
-| Remove a former employee's personal details; the event history stays | `docker compose run --rm migrate node erase-person.mjs` |
+| Remove a former employee's personal details; the event history stays. If their Google calendar was connected, wait a few minutes after deactivating them: the worker disconnects it first | `docker compose run --rm migrate node erase-person.mjs` |
 | Change the email address that someone signs in with | `docker compose run --rm migrate node change-login-email.mjs` |
 
 Backups still hold the removed details until they are 14 days old. After restoring an older backup, remove them again.

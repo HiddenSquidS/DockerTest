@@ -32,4 +32,12 @@ describe('what is wrong with gear, each thing once', () => {
       { itemName: 'Cable', planned: 40, left: 10, stock: 60, others: [{ name: 'Jazz', quantity: 40 }, { name: 'Fair', quantity: 25 }] },
     ])
   })
+  it('keeps events apart that the manager may not see', () => {
+    const hidden = (n: number): Partial<Clash> => ({ ...jazz, otherEventId: null, otherEventName: null, otherHidden: n })
+    expect(groupClashes([unit(1, hidden(1)), unit(2, hidden(1)), unit(3, hidden(2))])).toMatchObject([
+      { labels: ['MIC-01', 'MIC-02'], others: [{ id: null, name: null, hidden: 1 }] },
+      { labels: ['MIC-03'], others: [{ hidden: 2 }] },
+    ])
+    expect(groupClashes([short(hidden(1)), short(hidden(2)), short(hidden(2))])).toMatchObject([{ others: [{ hidden: 1 }, { hidden: 2 }] }])
+  })
 })

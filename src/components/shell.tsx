@@ -1,32 +1,24 @@
-import { CalendarDays, CircleUser, ClipboardCheck, House, Package, Settings, Users } from 'lucide-react'
+import { CalendarDays, CircleUser, ClipboardCheck, House, Package, Settings, Users, UsersRound } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
+import type { ReactNode } from 'react'
 import { DeviceSync } from '@/features/me/device-sync'
 import { env } from '@/lib/env'
-import { isManager, type Member } from '@/lib/permissions'
+import type { Member } from '@/lib/permissions'
 import { KeepFocus } from './focus'
 import { Mark } from './logo'
+import { addresses, menuOf, type MenuKey } from './menu'
 import { NavLinks, type NavItem } from './nav-links'
 
+const icons: Record<MenuKey, ReactNode> = {
+  home: <House />, events: <CalendarDays />, inventory: <Package />, people: <Users />, me: <ClipboardCheck />, team: <UsersRound />, settings: <Settings />, profile: <CircleUser />,
+}
+
 /** Frame of every signed-in page: a rail on the left on wide screens, tabs at the bottom on phones. */
-export async function Shell({ member, children }: { member: Member; children: React.ReactNode }) {
+export async function Shell({ member, children }: { member: Member; children: ReactNode }) {
   const t = await getTranslations('common')
-  const manager = isManager(member)
-  const main: NavItem[] = manager
-    ? [
-        { href: '/', label: t('nav.home'), icon: <House /> },
-        { href: '/events', label: t('nav.events'), icon: <CalendarDays /> },
-        { href: '/inventory', label: t('nav.inventory'), icon: <Package /> },
-        { href: '/people', label: t('nav.people'), icon: <Users /> },
-        { href: '/me', label: t('nav.me'), icon: <ClipboardCheck /> },
-      ]
-    : [
-        { href: '/me', label: t('nav.me'), icon: <ClipboardCheck /> },
-        { href: '/profile', label: t('nav.profile'), icon: <CircleUser /> },
-      ]
-  const side: NavItem[] = [
-    ...(member.role === 'owner' ? [{ href: '/settings', label: t('nav.settings'), icon: <Settings /> }] : []),
-    ...(manager ? [{ href: '/profile', label: t('nav.profile'), icon: <CircleUser /> }] : []),
-  ]
+  const items = (keys: MenuKey[]): NavItem[] => keys.map((key) => ({ href: addresses[key], label: t(`nav.${key}`), icon: icons[key] }))
+  const menu = menuOf(member)
+  const [main, side] = [items(menu.main), items(menu.side)]
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
       <DeviceSync person={member.employeeId} vapidKey={env('VAPID_PUBLIC_KEY')} />

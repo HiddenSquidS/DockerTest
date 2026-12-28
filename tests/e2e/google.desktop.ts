@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test'
+import { atGoogle, googleAccount } from './google-visit'
+import { accept, addPerson, invitationLink, password, query, unique } from './people'
+import { signInAs } from './sign-in'
+
+test('connect Google in the profile, sign in with it, disconnect it', async ({ page, browser }) => {
+  await signInAs(page, 'owner')
+  const tag = unique()
+  await addPerson(page, { name: `Gina ${tag}`, email: `gina-${tag}@example.com` })
+  const gina = await accept(browser, await invitationLink(page))
+  const account = googleAccount({ email: `private-${tag}@elsewhere.example` })
+
+  await atGoogle(gina, null)
+  await gina.goto('/profile')
+  await gina.getByRole('link', { name: 'Connect Google' }).click()
+  await expect(gina.getByText('Nothing was changed, because you did not finish at Google')).toBeVisible()
+  await atGoogle(gina, account)
+  await gina.getByRole('link', { name: 'Connect Google' }).click()
+  await expect(gina.getByText('Google is connected. From now on')).toBeVisible()
+  await expect(gina).toHaveURL(/\/profile$/) // said once: a reload does not repeat it
+  await gina.reload()
+  await expect(gina.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+  await expect(gina.getByText('Google is connected. From now on')).toHaveCount(0)
+
+  const other = await (await browser.newContext()).newPage()
+  await atGoogle(other, account)
+  await other.goto('/me?from=mail')
+  await other.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(other).toHaveURL(/\/me\?from=mail$/)
+  await expect(other.getByRole('heading', { level: 1, name: 'My shifts' })).toBeVisible()
+
+  await gina.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(gina.getByText('You now sign in with your password only')).toBeVisible()
+  await expect(gina.getByRole('link', { name: 'Connect Google' })).toBeVisible()
+  await other.context().clearCookies()
+  await other.goto('/sign-in')
+  await other.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(other.getByRole('alert').filter({ hasText: 'Nobody here has connected this Google account' })).toBeVisible()
+  await expect(other).toHaveURL(/\/sign-in$/)
+  await other.context().close()
+  await gina.context().close()
+})
+
+test('accept an invitation with Google, then set a first password', async ({ page, browser }) => {
+  await signInAs(page, 'owner')
+  const tag = unique()
+  const email = `greta-${tag}@example.com`
+  await addPerson(page, { name: `Greta ${tag}`, email })
+  const link = await invitationLink(page)
+  const greta = await (await browser.newContext()).newPage()
+  const account = googleAccount()
+  await atGoogle(greta, account)
+  await greta.goto(link)
+  await greta.getByRole('link', { name: 'Continue with Google' }).click()
+  await expect(greta).toHaveURL(/\/me$/)
+
+  await greta.goto('/profile')
+  await expect(greta.getByText('This is your only way to sign in')).toBeVisible()
+  await expect(greta.getByRole('button', { name: 'Disconnect' })).toHaveCount(0)
+  await expect(greta.getByLabel('Current password')).toHaveCount(0)
+  await greta.getByRole('button', { name: 'Send link' }).click()
+  await expect(greta.getByText(`A link is on its way to ${email}`)).toBeVisible()
+  const [found] = await query<{ token: string }>(`select replace(v.identifier, 'reset-password:', '') as token from auth.verifications v join auth.users u on u.id = v.value where u.email = $1`, [email])
+  await greta.goto(`/reset-password?token=${found!.token}`)
+  await greta.getByLabel('New password').fill(password)
+  await greta.getByRole('button', { name: 'Save new password' }).click()
+  await greta.getByRole('link', { name: 'Go to sign in' }).click()
+  await greta.getByLabel('Email').fill(email)
+  await greta.getByLabel('Password').fill(password)
+  await greta.getByRole('button', { name: 'Sign in' }).click()
+  await expect(greta).toHaveURL(/\/me$/)
+  await greta.goto('/profile')
+  await expect(greta.getByLabel('Current password')).toBeVisible()
+  await expect(greta.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+
+  await greta.context().clearCookies()
+  await greta.goto(link)
+  await expect(greta.getByText('If you have already accepted it with Google')).toBeVisible()
+  await greta.context().close()
+})

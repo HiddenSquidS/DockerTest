@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pickedTeamsSchema } from '@/features/teams/schemas'
 import { isPhone } from '@/lib/phone'
 
 /** The messages are keys under people.problems. */
@@ -13,11 +14,22 @@ const details = {
   email: z.union([z.literal(''), z.email('email').max(254, 'tooLong')], 'email'),
   phone: text(40),
   notes: text(2000),
+  /** For a manager, and only an owner decides it: they see only the events and people of their teams (BR-18). */
+  seesOnlyTeams: z.boolean().optional(),
+  /** Left out: their teams stay as they are. */
+  teams: pickedTeamsSchema.optional(),
 }
 export const newPersonSchema = z.object(details)
 export type PersonInput = z.infer<typeof newPersonSchema>
-/** For the form, which knows the company's country: marks a wrong phone number together with the other mistakes. */
-export const personFormSchema = (country: string) => z.object({ ...details, phone: details.phone.refine((phone) => isPhone(phone, country), 'phone_invalid') })
+/** What the form holds: there, everything about teams is present. */
+export type PersonValues = Required<PersonInput>
+/**
+ * For the form, which knows the company's country and whether a team must be ticked: marks a wrong phone number and a
+ * missing team together with the other mistakes.
+ */
+export const personFormSchema = (country: string, needsTeam: (input: PersonValues) => boolean) =>
+  z.object({ ...details, seesOnlyTeams: z.boolean(), teams: pickedTeamsSchema, phone: details.phone.refine((phone) => isPhone(phone, country), 'phone_invalid') })
+    .refine((input) => !needsTeam(input) || input.teams.chosen.length > 0, { path: ['teams'], error: 'team_needed', when: () => true })
 
 export const personSchema = z.object({ id: z.uuid() })
 export const editPersonSchema = z.object({ id: z.uuid(), ...details })

@@ -16,6 +16,7 @@ import { Planning } from '@/features/events/planning'
 import { eventPage } from '@/features/events/queries'
 import { CancelEvent, EditNotes, RestoreEvent, type EventRef } from '@/features/events/status-actions'
 import { Timeline } from '@/features/events/timeline'
+import { TeamTags } from '@/features/teams/team-fields'
 import { managerPage } from '@/lib/session'
 
 type Props = { params: Promise<{ id: string }> }
@@ -59,6 +60,7 @@ export default async function EventPage({ params }: Props) {
           </p>
           {zone === event.company_zone && <ZoneNote timeZone={zone} at={event.starts_at} />}
           <MapLink address={where} label={t('page.map', { place: where })} className="-ml-1 px-1">{where}</MapLink>
+          <TeamTags teams={event.teams} />
           <nav aria-label={t('page.parts')} className="-ml-1 flex flex-wrap gap-x-4">
             {([['#crew', 'page.crew', event.people], ['#gear', 'page.gear', event.items]] as const).map(([href, text, count]) => (
               <a key={href} href={href} className="inline-flex tap items-center gap-1.5 px-1 font-medium text-blue hover:underline"><ArrowDown aria-hidden className="size-4" />{t(text, { count })}</a>

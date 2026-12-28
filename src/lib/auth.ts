@@ -6,8 +6,10 @@ import { toSafeError } from '@/db/errors'
 import { pushSubscriptions } from '@/db/schema'
 import * as authTables from '@/db/schema/auth'
 import { publicQuery, rows, withCompany } from '@/db/with-company'
+import { googleIsOn } from '@/google/client'
+import { readIdToken } from '@/google/id-token'
 import { translator } from '@/messages/translator'
-import { appUrl } from './env'
+import { appUrl, env } from './env'
 import { errorFields, log } from './log'
 import { clearAttempts } from './login-limit'
 import { mailErrorCode, sendMail } from './mail'
@@ -74,6 +76,19 @@ const options = (allowSignUp: boolean) =>
         await endResetLinks(user.id)
       },
     },
+    // The library only makes the session for a Google account that is connected already. Who gets in, and the way to
+    // Google and back, are ours (src/google, src/features/google), so it must neither create nor connect nor store anything.
+    socialProviders: googleIsOn()
+      ? {
+          google: {
+            clientId: env('GOOGLE_CLIENT_ID'),
+            clientSecret: env('GOOGLE_CLIENT_SECRET'),
+            disableSignUp: true,
+            verifyIdToken: async (token: string, nonce?: string) => (await readIdToken(token, nonce ?? '')) !== null,
+          },
+        }
+      : {},
+    account: { accountLinking: { enabled: false }, updateAccountOnSignIn: false },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     // Nothing reads the address and browser of a sign-in, so they are not kept (NFR-7).
     databaseHooks: { session: { create: { before: async () => ({ data: { ipAddress: null, userAgent: null } }) } } },

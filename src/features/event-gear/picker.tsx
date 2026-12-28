@@ -12,6 +12,7 @@ import { writeLocalTime } from '@/lib/local-time'
 import { formatRange } from '@/lib/time'
 import { addGear, addUnits, loadStock, loadUnits } from './actions'
 import { LoadError } from './load-error'
+import { usePlanNames } from './plan-names'
 import type { StockItem } from './queries'
 import { Refusal } from './refusal'
 import type { GearTimes } from './schemas'
@@ -194,6 +195,7 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
   }
   const add = useAction(addGear, { onDone, onFail: onRefused })
   const addThese = useAction(addUnits, { onDone, onFail: onRefused })
+  const plans = usePlanNames(event.timeZone)(item)
   const about = [item.brand, item.model, item.category].filter(Boolean).join(', ')
   // A tentative event may plan more pieces than there are; units are then chosen one by one.
   const possible = item.free > 0 || (!event.confirmed && item.tracking === 'bulk')
@@ -233,10 +235,10 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
           <Button type="submit" variant="secondary" aria-label={t('addItem', { item: item.name })} busy={add.busy} disabled={!possible || !Number(quantity)}>{t('addButton')}</Button>
         </form>
       </div>
-      {item.wantedBy.length > 0 && item.free > 0 && (
+      {plans.length > 0 && item.free > 0 && (
         <p className="mt-1.5 flex items-start gap-2 text-sm leading-5 text-wait-ink">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {t('wantedBy', { events: item.wantedBy.join(', '), count: item.wantedBy.length, left: item.freeIfAll })}
+          {t('wantedBy', { events: plans.join(', '), count: plans.length, left: item.freeIfAll })}
         </p>
       )}
       <Refusal of={add} event={event} className="mt-2" />

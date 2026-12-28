@@ -8,10 +8,11 @@ import { Actions } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'
 import { useAction } from '@/components/use-action'
+import type { Team } from '@/features/teams/queries'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { formatDateTime } from '@/lib/time'
 import { createEventAction } from './actions'
-import { checkDetails, focusFirstError, NotesField, PlaceFields, useProblemText, ZoneField } from './form-parts'
+import { checkDetails, focusFirstError, NotesField, PlaceFields, TeamsField, useProblemText, ZoneField } from './form-parts'
 import { moveAlong, readNewTimes, type NewTimes } from './times'
 
 type Company = { timeZone: string; prepMinutes: number; returnMinutes: number }
@@ -21,11 +22,13 @@ const complete = (at: LocalTime) => at.local.length === 16
 const usualStart = { local: 'T20:00' }
 const usualEnd = { local: 'T23:00' }
 
-export function NewEventForm({ company, zones }: { company: Company; zones: string[] }) {
+/** `teams`: those that can be chosen. `teamNeeded`: a manager limited to teams gives the event at least one of them. */
+export function NewEventForm({ company, zones, teams, teamNeeded }: { company: Company; zones: string[]; teams: Team[]; teamNeeded: boolean }) {
   const t = useTranslations('events')
   const common = useTranslations('common')
   const router = useRouter()
   const [details, setDetails] = useState({ name: '', place: '', address: '', notes: '' })
+  const [chosen, setChosen] = useState<string[]>(teamNeeded && teams.length === 1 ? [teams[0]!.id] : [])
   const [times, setTimes] = useState<NewTimes>({ timeZone: company.timeZone, start: usualStart, end: usualEnd, gearOut: null, gearBack: null })
   const [lastStart, setLastStart] = useState<LocalTime | null>(null)
   const [tried, setTried] = useState(false)
@@ -35,6 +38,7 @@ export function NewEventForm({ company, zones }: { company: Company; zones: stri
   const { times: read, problems } = readNewTimes(times, company, now)
   const problem = useProblemText(problems, tried)
   const errors = tried ? checkDetails(details) : {}
+  const noTeam = teamNeeded && !chosen.length
 
   const changeStart = (start: LocalTime) => {
     if (!complete(start)) return setTimes({ ...times, start })
@@ -53,8 +57,8 @@ export function NewEventForm({ company, zones }: { company: Company; zones: stri
   const save = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     setTried(true)
-    if (problems.length || Object.keys(checkDetails(details)).length) return focusFirstError(e.currentTarget)
-    submit({ ...details, ...times })
+    if (problems.length || noTeam || Object.keys(checkDetails(details)).length) return focusFirstError(e.currentTarget)
+    submit({ ...details, ...times, teams: chosen })
   }
   const zone = times.timeZone
   return (
@@ -78,6 +82,7 @@ export function NewEventForm({ company, zones }: { company: Company; zones: stri
           </p>
         )}
         <ZoneField timeZone={zone} zones={zones} onChange={(timeZone) => setTimes({ ...times, timeZone })} />
+        <TeamsField teams={teams} value={chosen} onChange={setChosen} needed={teamNeeded} missing={tried && noTeam} />
         <NotesField details={details} errors={errors} onChange={(change) => setDetails({ ...details, ...change })} />
       </Panel>
       {message && <Notice tone="error" className="mt-4">{message}</Notice>}

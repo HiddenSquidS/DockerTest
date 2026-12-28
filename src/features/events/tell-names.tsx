@@ -23,7 +23,7 @@ export function TellNames({ told, summary }: { told: Told[]; summary: (count: nu
           <ul>
             {missed.map((p, i) => (
               <li key={i}>
-                {p.name}: {p.phone ? <a href={`tel:${p.phone.number}`} className="num py-1 whitespace-nowrap underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2.5">{p.phone.text}</a> : t('noPhone')}
+                {p.name}: {p.notMine ? t('notMine') : p.phone ? <a href={`tel:${p.phone.number}`} className="num py-1 whitespace-nowrap underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2.5">{p.phone.text}</a> : t('noPhone')}
               </li>
             ))}
           </ul>

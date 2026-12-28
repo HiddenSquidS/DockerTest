@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page'
+import { NoTeam } from '@/features/events/no-team'
 import { AttentionList } from '@/features/attention/list'
 import { FirstSteps } from '@/features/home/first-steps'
 import { NextEvents } from '@/features/home/next-events'
@@ -19,7 +20,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <PageHeader title={common('nav.home')} actions={setup.anyEvent && <ButtonLink href="/events/new">{t('plan')}</ButtonLink>}>
         {formatDay(new Date(), setup.timeZone)}
       </PageHeader>
-      {setup.anyEvent ? (
+      {member.onlyTeams?.length === 0 ? (
+        <NoTeam />
+      ) : setup.anyEvent ? (
         <div className="grid gap-6">
           <AttentionList member={member} all={attention === 'all'} />
           <NextEvents member={member} timeZone={setup.timeZone} />

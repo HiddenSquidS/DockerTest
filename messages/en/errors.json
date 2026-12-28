@@ -55,10 +55,9 @@
   "too_many_attempts": "Too many wrong tries. Wait 15 minutes, then try again.",
   "team_taken": "A team with this name already exists.",
   "team_needed": "Choose at least one team.",
-  "google_failed": "Google did not answer as expected. Try again.",
+  "google_failed": "This did not work with Google. Try again.",
   "google_cancelled": "Nothing was changed, because you did not finish at Google.",
-  "google_unknown": "This Google account does not belong to anyone here. Use the one with the email address your company has, or ask your company to invite you.",
-  "google_not_linked": "For your safety, sign in with your password once and connect this Google account in your profile. After that you can use it to sign in.",
+  "google_unknown": "Nobody here has connected this Google account. Choose another one, or sign in with your password once and connect Google in your profile. No password yet? Ask your company to invite you.",
   "google_taken": "This Google account already belongs to another login.",
   "google_calendar_refused": "Google did not give the app permission for the calendar. Try again and leave the box ticked that Google shows.",
   "last_way_to_sign_in": "This is your only way to sign in. Set a password first."

@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm'
+import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { eventNow } from '@/features/events/edit-event'
-import { requireManager, type Member } from '@/lib/permissions'
+import { teamChoices, type Team } from '@/features/teams/queries'
+import { AppError } from '@/lib/errors'
+import { isManager, requirePlanner, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
 import { smsIsOn } from '@/lib/sms'
 import { findOverlaps, type Overlap } from './overlaps'
@@ -17,6 +20,8 @@ export type Reach = 'normal' | 'sms_only' | 'none'
 export type CrewMember = {
   employeeId: string
   name: string
+  /** This member may plan the person. If not, there is their name, job and answer, and nothing else to know (BR-18, BR-19). */
+  mine: boolean
   active: boolean
   phone: Phone | null
   email: string | null
@@ -32,19 +37,27 @@ export type CrewMember = {
   overlaps: Overlap[]
 }
 export type CrewShift = { id: string; name: string; startsAt: Date; endsAt: Date; over: boolean; crew: CrewMember[] }
-export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; busy: { shiftId: string; other: BusyWith }[] }
-export type BusyWith = { eventId: string; name: string; startsAt: Date; endsAt: Date; eventName: string; tentative: boolean; timeZone: string }
+export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; /** Ids, of those the member can choose from */ teams: string[]; busy: { shiftId: string; other: BusyWith }[] }
+/** Without names and id if the member may not see that event */
+export type BusyWith = { eventId: string | null; name: string | null; startsAt: Date; endsAt: Date; eventName: string | null; tentative: boolean; timeZone: string }
 
-/** Everything the crew part of the event page shows, and the people who could still be added. */
+/** A team that can be added to a shift as a whole. `onEvent`: it works on the event already */
+export type TeamChoice = Team & { onEvent: boolean }
+
+/**
+ * Everything the crew part of the event page shows, and the people and teams who could still be added. For a team
+ * leader too, as long as the event is open.
+ */
 export async function getCrew(member: Member, eventId: string) {
-  requireManager(member)
+  requirePlanner(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const event = await eventNow(tx, member, eventId)
     const now = new Date()
+    if (!isManager(member) && event.closes_at <= now) throw new AppError('not_found')
     const readOnly = event.status === 'cancelled' ? ('cancelled' as const) : event.closes_at <= now ? ('closed' as const) : null
-    const crew = await crewOf(tx, eventId)
+    const crew = await crewOf(tx, member, eventId)
     const undelivered = await undeliveredOf(tx, eventId)
-    const overlaps = await findOverlaps(tx, sql`s.event_id = ${eventId}`)
+    const overlaps = await findOverlaps(tx, member, sql`s.event_id = ${eventId}`)
     const shifts = await rows<{ id: string; name: string; starts_at: Date; ends_at: Date }>(
       tx, sql`select id, name, starts_at, ends_at from event_shifts where event_id = ${eventId} order by starts_at, ends_at, name`, ['starts_at', 'ends_at'],
     )
@@ -55,29 +68,38 @@ export async function getCrew(member: Member, eventId: string) {
       shifts: shifts.map((s): CrewShift => ({
         id: s.id, name: s.name, startsAt: s.starts_at, endsAt: s.ends_at, over: s.ends_at <= now,
         crew: crew.filter((c) => c.shift_id === s.id).map((c) => ({
-          employeeId: c.employee_id, name: c.full_name, active: c.active, phone: phoneOf(c), email: c.email, reach: reachOf(c), duty: c.duty,
+          employeeId: c.employee_id, name: c.full_name, mine: c.mine, active: c.active, duty: c.duty,
+          phone: c.mine ? phoneOf(c) : null, email: c.mine && isManager(member) ? c.email : null, reach: c.mine ? reachOf(c) : 'normal',
           response: c.response, askedAt: c.asked_at, askedBecause: c.asked_because, respondedAt: c.responded_at, recordedBy: c.recorded_by,
-          undelivered: undelivered.filter((u) => u.employee_id === c.employee_id).map((u) => ({
+          undelivered: undelivered.filter((u) => c.mine && u.employee_id === c.employee_id).map((u) => ({
             channel: u.channel, state: u.state, noAddress: { email: !c.email, push: !c.has_push, sms: !c.phone }[u.channel],
           })),
           overlaps: overlaps.filter((o) => o.shift.id === s.id && o.employeeId === c.employee_id),
         })),
       })),
-      candidates: readOnly ? [] : await candidatesFor(tx, eventId),
+      candidates: readOnly ? [] : await candidatesFor(tx, member, eventId),
+      teams: readOnly ? [] : await teamsFor(tx, member, eventId),
     }
   })
+}
+
+/** A leader cannot add a team to the event, so they get those of theirs that are on it. */
+async function teamsFor(tx: Tx, member: Member, eventId: string): Promise<TeamChoice[]> {
+  const on = await rows<{ team_id: string }>(tx, sql`select team_id from event_teams where event_id = ${eventId}`)
+  const choices = (await teamChoices(tx, member)).map((team) => ({ ...team, onEvent: on.some((x) => x.team_id === team.id) }))
+  return isManager(member) ? choices : choices.filter((team) => team.onEvent)
 }
 
 type Contact = { phone: string | null; email: string | null; has_push: boolean }
 const phoneOf = (p: Contact): Phone | null => (p.phone ? { number: p.phone, text: formatPhone(p.phone) } : null)
 const reachOf = (p: Contact): Reach => (p.email || p.has_push ? 'normal' : p.phone && smsIsOn() ? 'sms_only' : 'none')
 
-function crewOf(tx: Tx, eventId: string) {
-  type Row = Contact & Pick<CrewMember, 'active' | 'duty' | 'response'> & {
+function crewOf(tx: Tx, member: Member, eventId: string) {
+  type Row = Contact & Pick<CrewMember, 'mine' | 'active' | 'duty' | 'response'> & {
     shift_id: string; employee_id: string; full_name: string; asked_at: Date | null; asked_because: CrewMember['askedBecause']; responded_at: Date | null; recorded_by: string | null
   }
   return rows<Row>(tx, sql`
-    select a.shift_id, a.employee_id, p.full_name, p.deactivated_at is null as active, p.phone, p.email,
+    select a.shift_id, a.employee_id, p.full_name, ${seesPerson(member, sql`p.id`)} as mine, p.deactivated_at is null as active, p.phone, p.email,
            exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
            a.duty, a.response, a.asked_at, a.asked_because, a.responded_at, r.full_name as recorded_by
       from shift_assignments a
@@ -100,23 +122,29 @@ function undeliveredOf(tx: Tx, eventId: string) {
      order by channel`)
 }
 
-/** Active people, and with which other shift each is busy during the shifts of this event that are still ahead (query 5.6). */
-async function candidatesFor(tx: Tx, eventId: string): Promise<Candidate[]> {
-  const people = await rows<Contact & { id: string; full_name: string }>(tx, sql`
-    select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push
-      from employees p where p.deactivated_at is null order by p.full_name, p.id`)
-  const busy = await rows<{ shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; event_id: string; event_name: string; status: string; time_zone: string }>(tx, sql`
-    select me.id as shift_id, a.employee_id, o.name, o.starts_at, o.ends_at, e.id as event_id, e.name as event_name, e.status, e.time_zone
-      from event_shifts me
+/** Active people this member may plan, and with which other shift each is busy during the shifts of this event that are still ahead (query 5.6). */
+async function candidatesFor(tx: Tx, member: Member, eventId: string): Promise<Candidate[]> {
+  const teams = (await teamChoices(tx, member)).map((team) => team.id)
+  const people = await rows<Contact & { id: string; full_name: string; teams: string[] }>(tx, sql`
+    select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
+           array(select m.team_id from team_members m where m.employee_id = p.id and m.team_id = any (${sql.param(teams)}::uuid[])) as teams
+      from employees p where p.deactivated_at is null and ${seesPerson(member, sql`p.id`)} order by p.full_name, p.id`)
+  const busy = await rows<{ shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; event_id: string; event_name: string; seen: boolean; status: string; time_zone: string; my_time_zone: string }>(tx, sql`
+    select me.id as shift_id, a.employee_id, o.name, o.starts_at, o.ends_at, e.id as event_id, e.name as event_name, ${seesEvent(member, sql`e.id`)} as seen, e.status, e.time_zone, mine.time_zone as my_time_zone
+      from event_shifts me join events mine on mine.id = me.event_id
       join event_shifts o on o.id <> me.id and o.period && me.period and o.ends_at > now()
       join events e on e.id = o.event_id and e.status <> 'cancelled'
-      join shift_assignments a on a.shift_id = o.id and a.response <> 'declined'
+      join shift_assignments a on a.shift_id = o.id and a.response <> 'declined' and ${seesPerson(member, sql`a.employee_id`)}
      where me.event_id = ${eventId} and me.ends_at > now()
      order by o.starts_at, o.id`, ['starts_at', 'ends_at'])
   return people.map((p) => ({
-    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p),
+    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p), teams: p.teams,
     busy: busy.filter((b) => b.employee_id === p.id).map((b) => ({
-      shiftId: b.shift_id, other: { eventId: b.event_id, name: b.name, startsAt: b.starts_at, endsAt: b.ends_at, eventName: b.event_name, tentative: b.status === 'tentative', timeZone: b.time_zone },
+      shiftId: b.shift_id,
+      other: {
+        startsAt: b.starts_at, endsAt: b.ends_at, tentative: b.status === 'tentative',
+        ...(b.seen ? { eventId: b.event_id, name: b.name, eventName: b.event_name, timeZone: b.time_zone } : { eventId: null, name: null, eventName: null, timeZone: b.my_time_zone }),
+      },
     })),
   }))
 }

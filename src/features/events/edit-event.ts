@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { saveEvent } from '@/db/save-event'
-import { seesEvent } from '@/db/scope'
+import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import type { Phone } from '@/features/event-crew/queries'
 import { AppError } from '@/lib/errors'
@@ -56,25 +56,26 @@ export async function editEvent<T>(member: Member, eventId: string, fn: Change<T
   requireEditor(member, allow)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const { result, told } = await change(tx, member, eventId, fn, allow)
-    return { result, told: told && (await toldNow(tx, eventId)).filter((p) => p.reached).length }
+    return { result, told: told && (await toldNow(tx, member, eventId)).filter((p) => p.reached).length }
   })
 }
 
 /**
  * Someone a save has something to tell. `reached`: the app has a way to do so (FR-CREW-3), if not, a manager has to
- * call. `sms`: an SMS is among them.
+ * call. `sms`: an SMS is among them. `notMine`: someone whom others plan, so this member does not see their number (BR-18).
  */
-export type Told = { name: string; reached: boolean; sms: boolean; phone: Phone | null }
+export type Told = { name: string; reached: boolean; sms: boolean; phone: Phone | null; notMine?: true }
 
 /** The people this transaction has a message for */
-async function toldNow(tx: Tx, eventId: string): Promise<Told[]> {
-  const people = await rows<{ name: string; phone: string | null; direct: boolean; urgent: boolean }>(tx, sql`
-    select p.full_name as name, p.phone, n.is_urgent as urgent,
+async function toldNow(tx: Tx, member: Member, eventId: string): Promise<Told[]> {
+  const people = await rows<{ name: string; phone: string | null; direct: boolean; urgent: boolean; mine: boolean }>(tx, sql`
+    select p.full_name as name, p.phone, n.is_urgent as urgent, ${seesPerson(member, sql`p.id`)} as mine,
            p.email is not null or exists (select from push_subscriptions d where d.employee_id = p.id) as direct
       from notifications n join employees p on p.id = n.employee_id
      where n.event_id = ${eventId} and n.xmin = pg_current_xact_id()::xid order by p.full_name, p.id`)
-  return people.map(({ name, phone, direct, urgent }) => {
+  return people.map(({ name, phone, direct, urgent, mine }) => {
     const sms = urgent && phone !== null && smsIsOn()
+    if (!mine) return { name, reached: direct || sms, sms, phone: null, notMine: true }
     return { name, reached: direct || sms, sms, phone: phone ? { number: phone, text: formatPhone(phone) } : null }
   })
 }
@@ -85,7 +86,7 @@ export async function tryEdit<T>(member: Member, eventId: string, fn: Change<T>,
   return preview((undo) =>
     withCompany(member.companyId, member.userId, async (tx) => {
       const { result } = await change(tx, member, eventId, fn, allow)
-      undo({ result, told: await toldNow(tx, eventId) })
+      undo({ result, told: await toldNow(tx, member, eventId) })
     }),
   )
 }

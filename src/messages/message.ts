@@ -1,5 +1,6 @@
 import type { NotificationKind } from '@/db/schema'
 import { notificationKinds } from '@/db/schema'
+import type { Role } from '@/lib/permissions'
 import { formatRange, formatRangeWithZone } from '@/lib/time'
 
 /** `oldTimeZone`: only for old times, if the event has since moved to another clock */
@@ -33,7 +34,7 @@ export type Message = {
   isUrgent: boolean
   /** What is still true, soonest first. Empty: the message is outdated. */
   changes: Change[]
-  person: { name: string; email: string | null; phone: string | null; hasLogin: boolean; isActive: boolean; devices: Device[] }
+  person: { name: string; role: Role; email: string | null; phone: string | null; hasLogin: boolean; isActive: boolean; devices: Device[] }
   event: { id: string; name: string; place: Place; timeZone: string } & Times
   /** The place they know, only if they have to come to another one */
   oldPlace?: Place
@@ -41,7 +42,7 @@ export type Message = {
   upTo: string
   /** The person can still open the event in the app */
   seesEvent: boolean
-  /** For 'declined', which goes to a manager: who said no */
+  /** For 'declined', which goes to a manager or team leader: who said no */
   declinedBy?: string
   company: { name: string; phone: string; contactEmail: string | null; timeZone: string }
 }

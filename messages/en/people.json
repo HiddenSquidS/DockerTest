@@ -2,16 +2,25 @@
   "title": "People",
   "add": "Add person",
   "search": "Search by name, phone or email",
+  "team": "Team",
+  "allTeams": "All teams",
   "showInactive": "Show inactive ({count})",
   "count": "{count, plural, one {# person} other {# people}}",
+  "noTeam": {
+    "title": "You are not in a team yet",
+    "text": "You see the people and events of your teams. Ask an owner to add you to one."
+  },
   "nobody": {
     "title": "Only you so far",
     "text": "Add the people who work on your events. They can be put on shifts right away, also without a login."
   },
   "noMatch": {
     "title": "Nobody matches “{query}”",
+    "titleInTeam": "Nobody in {team} matches “{query}”",
+    "team": "Nobody active in {team}",
     "text": "Try part of a name, a phone number or an email address.",
-    "clear": "Clear search"
+    "clear": "Clear search",
+    "showAll": "Show all teams"
   },
   "inactive": "Inactive",
   "you": "you",
@@ -31,6 +40,18 @@
       "manager": "Runs events, inventory and employees.",
       "owner": "Can do everything, including settings, managers and other owners."
     },
+    "sees": "What they see",
+    "seesAll": "Everything",
+    "seesTeams": "Only their teams",
+    "seesHint": {
+      "all": "All events and people of the company.",
+      "teams": "Only the events and people of the teams ticked below, and all equipment. They cannot deactivate people or change teams."
+    },
+    "seesNoTeams": "To limit this manager to teams, make a team first, under People.",
+    "teams": "Teams",
+    "teamsSeen": "Tick at least one. They see the events and people of these teams.",
+    "teamsLimitedNew": "Tick at least one, so that you see this person.",
+    "teamsLimited": "Tick at least one, so that you see this person. Only your own teams are listed; any others they are in stay as they are.",
     "phone": "Phone",
     "phoneHint": "For calls and urgent changes. For example 070 123 456.",
     "email": "Email",
@@ -61,7 +82,12 @@
     "inactiveTitle": "{name} is inactive",
     "inactiveText": "They cannot sign in, get no messages and cannot be put on a shift. Everything they worked on is kept.",
     "reactivate": "Reactivate",
-    "reactivated": "{name} is active again"
+    "reactivated": "{name} is active again",
+    "teams": "Teams",
+    "leads": "Leads {teams}",
+    "seesTeams": "Sees only the events and people of these teams.",
+    "seesNothingTitle": "{name} is in no team, so they see nothing",
+    "seesNothingText": "They are limited to their teams. An owner can add them to one, or let them see everything."
   },
   "invite": {
     "title": "Login",
@@ -94,7 +120,8 @@
     "none": "No shifts ahead. To put {name} on a shift, open an event.",
     "noneInactive": "No shifts ahead.",
     "events": "Go to events",
-    "duty": "{shift} ({duty})"
+    "duty": "{shift} ({duty})",
+    "elsewhere": "Busy on another event"
   },
   "deactivate": {
     "about": "For someone who no longer works with you. Their history is kept, and you can undo this.",

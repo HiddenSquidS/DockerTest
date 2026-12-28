@@ -7,9 +7,11 @@ import { Empty, Tag } from '@/components/ui/feedback'
 import { PageHeader } from '@/components/ui/page'
 import { EventList } from '@/features/events/event-list'
 import { eventsHref as hrefOf, readFilter, shiftMonth, type EventsFilter } from '@/features/events/filter'
-import { EventSearch, FilterScope, Months, ShowCancelled, Views } from '@/features/events/filter-bar'
+import { EventSearch, FilterScope, Months, ShowCancelled, TeamFilter, Views } from '@/features/events/filter-bar'
 import { MonthView } from '@/features/events/month-view'
-import { eventsBetween, listEvents, newEventDefaults } from '@/features/events/queries'
+import { NoTeam } from '@/features/events/no-team'
+import { eventsBetween, eventTeamChoices, listEvents, newEventDefaults } from '@/features/events/queries'
+import type { Team } from '@/features/teams/queries'
 import type { Member } from '@/lib/permissions'
 import { managerPage } from '@/lib/session'
 import { toInstant, toLocal } from '@/lib/time'
@@ -20,16 +22,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const member = await managerPage()
-  const filter = readFilter(await searchParams)
   const t = await getTranslations('events')
+  if (member.onlyTeams?.length === 0) return <><PageHeader title={t('title')} /><NoTeam /></>
+  const asked = readFilter(await searchParams)
+  const teams = await eventTeamChoices(member)
+  const team = teams.length > 1 ? teams.find((one) => one.id === asked.team) : undefined
+  const filter = { ...asked, team: team?.id ?? '' }
   return (
     <FilterScope filter={filter}>
       <PageHeader title={t('title')} actions={<ButtonLink href="/events/new"><Plus aria-hidden />{t('new')}</ButtonLink>} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Views />
-        <EventSearch />
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          {teams.length > 1 && <TeamFilter teams={teams} />}
+          <EventSearch />
+        </div>
       </div>
-      {filter.view === 'month' ? <Month member={member} filter={filter} /> : <List member={member} filter={filter} view={filter.view} />}
+      {filter.view === 'month' ? <Month member={member} filter={filter} /> : <List member={member} filter={filter} team={team} view={filter.view} />}
       <p className="mt-4">
         <ShowCancelled />
       </p>
@@ -37,7 +46,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   )
 }
 
-async function List({ member, filter, view }: { member: Member; filter: EventsFilter; view: 'upcoming' | 'past' }) {
+async function List({ member, filter, team, view }: { member: Member; filter: EventsFilter; team?: Team; view: 'upcoming' | 'past' }) {
   const t = await getTranslations('events')
   const { events, more } = await listEvents(member, { ...filter, view })
   const cancelled = !events.length && filter.search && !filter.cancelled ? (await listEvents(member, { ...filter, view, cancelled: true })).events.length : 0
@@ -46,6 +55,8 @@ async function List({ member, filter, view }: { member: Member; filter: EventsFi
       <Empty title={t('list.noMatch', { search: filter.search })} action={<ButtonLink variant="secondary" href={hrefOf(filter, { search: '' })}>{t('search.clear')}</ButtonLink>}>
         {cancelled ? <CancelledMatches count={cancelled} filter={filter} /> : t('list.noMatchText')}
       </Empty>
+    ) : team ? (
+      <Empty title={t(`list.${view}TeamEmpty`, { team: team.name })} action={<ButtonLink variant="secondary" href={hrefOf(filter, { team: '' })}>{t('search.allTeams')}</ButtonLink>} />
     ) : (
       <Empty title={t(`list.${view}Empty`)} action={view === 'upcoming' && <ButtonLink href="/events/new"><Plus aria-hidden />{t('new')}</ButtonLink>}>{t(`list.${view}EmptyText`)}</Empty>
     )

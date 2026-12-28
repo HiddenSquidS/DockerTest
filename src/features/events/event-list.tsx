@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from '@/components/link'
 import { Tag } from '@/components/ui/feedback'
+import { TeamTags } from '@/features/teams/team-fields'
 import { cn } from '@/lib/cn'
 import { formatDay, formatRange, toLocal } from '@/lib/time'
 import type { CalendarEvent, ListedEvent } from './queries'
@@ -54,6 +55,7 @@ function EventRow({ event: e }: { event: Row }) {
           </p>
           <p className="tabular-nums"><span className="sr-only">{oneDay ? `${range.split(' ').slice(0, -1).join(' ')} ` : ''}</span>{oneDay ? range.split(' ').at(-1) : range}</p>
           <p className="leading-snug wrap-anywhere text-soft">{e.place}</p>
+          {e.teams.length > 0 && <div className="mt-1.5"><TeamTags teams={e.teams} /></div>}
         </div>
         {e.accepted !== undefined && <Crew event={e} />}
       </div>

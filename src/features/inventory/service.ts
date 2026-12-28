@@ -83,7 +83,7 @@ export const setCount = (member: Member, { id, quantity }: z.output<typeof s.set
       // Only bookings during which more than the new number is out
       const g = eventEquipment
       const during = sql`app.bulk_peak(${id}, tstzrange(${g.gearOutAt}, ${g.gearBackAt}) * tstzrange(now(), null)) > ${quantity}`
-      throw new AppError('bulk_not_enough', { minimum: peak!.minimum, bookings: await currentBookings(tx, and(eq(g.itemId, id), confirmed, during)) })
+      throw new AppError('bulk_not_enough', { minimum: peak!.minimum, bookings: await currentBookings(tx, member, and(eq(g.itemId, id), confirmed, during)) })
     }
     await tx.update(equipmentItems).set({ bulkQuantity: quantity }).where(eq(equipmentItems.id, id))
   })
@@ -92,7 +92,7 @@ export const setCount = (member: Member, { id, quantity }: z.output<typeof s.set
 export const archiveItem = (member: Member, { id }: Id) =>
   saveStock(member, async (tx) => {
     await itemById(tx, id)
-    const bookings = await currentBookings(tx, and(eq(eventEquipment.itemId, id), confirmed))
+    const bookings = await currentBookings(tx, member, and(eq(eventEquipment.itemId, id), confirmed))
     if (bookings.length) throw new AppError('equipment_still_booked', { bookings })
     await tx.update(equipmentItems).set({ archivedAt: new Date() }).where(eq(equipmentItems.id, id))
   })
@@ -152,7 +152,7 @@ export const returnToService = (member: Member, { id, ...unit }: z.output<typeof
 /** Refused while a confirmed event books it now or later (BR-9). */
 export const retireUnit = (member: Member, { id }: Id) =>
   saveStock(member, async (tx) => {
-    const bookings = await currentBookings(tx, and(eq(eventEquipment.unitId, id), confirmed))
+    const bookings = await currentBookings(tx, member, and(eq(eventEquipment.unitId, id), confirmed))
     if (bookings.length) throw new AppError('equipment_still_booked', { bookings })
     changed(await tx.update(equipmentUnits).set({ status: 'retired' }).where(eq(equipmentUnits.id, id)))
   })

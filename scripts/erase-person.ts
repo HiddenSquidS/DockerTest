@@ -14,11 +14,12 @@ try {
     console.error('This person is still active. Deactivate them in the app first: that also takes care of their shifts.')
     process.exitCode = 1
   } else {
-    console.log(`Name, email, phone, notes, devices and login will be deleted for good. Their past shifts stay, under the name "${PLACEHOLDER}".`)
+    console.log(`Name, email, phone, notes, teams, devices, login and Google connection will be deleted for good. Their past shifts stay, under the name "${PLACEHOLDER}".`)
     console.log('Backups still hold the details until they expire.')
     if ((await ask('Type ERASE to delete them, anything else to stop')) === 'ERASE') {
-      await erasePerson(db, person.id)
+      const { permissionLeft } = await erasePerson(db, person.id)
       console.log('Erased.')
+      if (permissionLeft) console.log('Their Google calendar could not be disconnected. Ask them to remove the app at myaccount.google.com, under third-party connections.')
     } else console.log('Nothing was changed.')
   }
 } catch (error) {

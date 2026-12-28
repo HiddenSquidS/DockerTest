@@ -199,9 +199,9 @@ describe('adding', () => {
     expect((await add(plan.id, broken!)).clashes).toMatchObject([{ problem: 'not_in_service', state: 'out_of_service', left: null }])
     expect(await code(add(plan.id, retired!))).toBe('unit_not_bookable')
     await setUnit(c, broken!, 'retired')
-    expect(await c.run((tx) => gearClashes(tx, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'retired' }])
+    expect(await c.run((tx) => gearClashes(tx, c.owner, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'retired' }])
     await c.run((tx) => tx.update(equipmentItems).set({ archivedAt: new Date() }).where(eq(equipmentItems.id, item.id)))
-    expect(await c.run((tx) => gearClashes(tx, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'archived' }])
+    expect(await c.run((tx) => gearClashes(tx, c.owner, plan.id))).toMatchObject([{ problem: 'not_in_service', state: 'archived' }])
   })
 
   test('pieces with the same times join one line; other times make another line', async () => {

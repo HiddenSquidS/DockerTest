@@ -2,9 +2,11 @@ import { compareLabels } from './labels'
 
 /** One gear line of a current or future event that is not cancelled. */
 export type BookingLine = {
-  eventId: string
-  eventName: string
-  locationName: string
+  /** This and the names are null for an event the member may not see; `hidden` then has a number for it (BR-18) */
+  eventId: string | null
+  hidden: number | null
+  eventName: string | null
+  locationName: string | null
   status: 'tentative' | 'confirmed' | 'cancelled'
   /** Called off: only its gear is still out (BR-7) */
   calledOff: boolean
@@ -20,11 +22,14 @@ export type BookingLine = {
 
 export type Booking = Omit<BookingLine, 'unitId' | 'assetLabel' | 'state'> & { key: string; labels: string[]; unusable: { state: Exclude<BookingLine['state'], 'in_service'>; labels: string[] }[] }
 
+/** Tells events apart, also hidden ones */
+const eventOf = (line: Pick<BookingLine, 'eventId' | 'hidden'>) => line.eventId ?? line.hidden
+
 /** Units of one event that go out and come back together are one row on the screen. */
 export function groupBookings(lines: BookingLine[]): Booking[] {
   const groups = new Map<string, Booking>()
   for (const { unitId: _, assetLabel, state, ...line } of lines) {
-    const key = [line.eventId, line.gearOutAt.getTime(), line.gearBackAt.getTime()].join(' ')
+    const key = [eventOf(line), line.gearOutAt.getTime(), line.gearBackAt.getTime()].join(' ')
     const group = groups.get(key) ?? { ...line, key, quantity: 0, labels: [], unusable: [] }
     groups.set(key, group)
     group.quantity += line.quantity
@@ -42,4 +47,4 @@ export function groupBookings(lines: BookingLine[]): Booking[] {
   return [...groups.values()]
 }
 
-export const eventsIn = (lines: BookingLine[]) => new Set(lines.map((l) => l.eventId)).size
+export const eventsIn = (lines: BookingLine[]) => new Set(lines.map(eventOf)).size

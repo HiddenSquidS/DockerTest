@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { equipmentItems, equipmentUnits, eventBulkItems, eventEquipment, eventUnits } from '@/db/schema'
+import { requireEvent } from '@/db/scope'
 import { withCompany, type Tx } from '@/db/with-company'
 import { editEvent, eventNow, type EventNow } from '@/features/events/edit-event'
 import { AppError } from '@/lib/errors'
@@ -14,6 +15,9 @@ import {
 
 type Line = typeof eventEquipment.$inferSelect
 
+/** How many tentative events also want a unit */
+const planned = (unit: UnitChoice) => unit.wantedBy.length + unit.hiddenPlans.length
+
 // ---- What is free -----------------------------------------------------------------------------------------------
 
 /** For the picker: every item, and what is free in the event's window or in own times (FR-EQP-1). */
@@ -21,7 +25,7 @@ export async function stock(member: Member, input: z.output<typeof stockSchema>)
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const window = windowOf(await eventNow(tx, member, input.eventId), input.times, new Date())
-    return { window, items: await stockInWindow(tx, input.eventId, window) }
+    return { window, items: await stockInWindow(tx, member, input.eventId, window) }
   })
 }
 
@@ -30,7 +34,7 @@ export async function units(member: Member, input: z.output<typeof itemStockSche
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const window = windowOf(await eventNow(tx, member, input.eventId), input.times, new Date())
-    return unitsInWindow(tx, input.eventId, input.itemId, window)
+    return unitsInWindow(tx, member, input.eventId, input.itemId, window)
   })
 }
 
@@ -38,8 +42,9 @@ export async function units(member: Member, input: z.output<typeof itemStockSche
 export async function replacements(member: Member, input: z.output<typeof lineSchema>): Promise<UnitChoice[]> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
+    await requireEvent(tx, member, input.eventId)
     const line = await unitLine(tx, input.eventId, input.lineId)
-    const all = await unitsInWindow(tx, input.eventId, line.itemId, takeover(line, new Date()).window)
+    const all = await unitsInWindow(tx, member, input.eventId, line.itemId, takeover(line, new Date()).window)
     return all.filter((unit) => unit.heldBy?.eventId !== input.eventId && unit.id !== line.unitId)
   })
 }
@@ -53,15 +58,15 @@ export type Added = { labels: string[]; quantity: number; clashes: Clash[]; item
 export function addGear(member: Member, { eventId, itemId, quantity, times }: z.output<typeof addGearSchema>): Promise<Added> {
   return editGear(member, eventId, async (tx, event) => {
     const window = windowForNew(event, times)
-    const [item] = await stockInWindow(tx, eventId, window, itemId)
+    const [item] = await stockInWindow(tx, member, eventId, window, itemId)
     if (!item) throw new AppError('not_found')
-    if (item.tracking === 'bulk') return added(tx, event, itemId, window, quantity, [await addPieces(tx, member, eventId, itemId, quantity, times && window)])
+    if (item.tracking === 'bulk') return added(tx, member, event, itemId, window, quantity, [await addPieces(tx, member, eventId, itemId, quantity, times && window)])
 
-    const free = (await unitsInWindow(tx, eventId, itemId, window)).filter((unit) => unit.inService && !unit.heldBy)
+    const free = (await unitsInWindow(tx, member, eventId, itemId, window)).filter((unit) => unit.inService && !unit.heldBy)
     if (free.length < quantity) throw new AppError('not_enough_free', { itemName: item.name, wanted: quantity, free: free.length })
     // Units that a tentative event also wants come last, so that no clash is made without need.
-    const chosen = free.sort((a, b) => a.wantedBy.length - b.wantedBy.length).slice(0, quantity)
-    return added(tx, event, itemId, window, quantity, await insertUnits(tx, member, eventId, chosen.map((unit) => unit.id), times && window))
+    const chosen = free.sort((a, b) => planned(a) - planned(b)).slice(0, quantity)
+    return added(tx, member, event, itemId, window, quantity, await insertUnits(tx, member, eventId, chosen.map((unit) => unit.id), times && window))
   })
 }
 
@@ -70,7 +75,7 @@ export function addUnits(member: Member, { eventId, unitIds, times }: z.output<t
   return editGear(member, eventId, async (tx, event) => {
     const window = windowForNew(event, times)
     const itemId = await requireBookable(tx, event, unitIds)
-    return added(tx, event, itemId, window, unitIds.length, await insertUnits(tx, member, eventId, unitIds, times && window))
+    return added(tx, member, event, itemId, window, unitIds.length, await insertUnits(tx, member, eventId, unitIds, times && window))
   })
 }
 
@@ -88,7 +93,7 @@ export function replaceUnit(member: Member, { eventId, lineId, unitId, asOf }: z
     if (running) await tx.update(eventUnits).set({ ownGearOutAt: line.gearOutAt, ownGearBackAt: now }).where(eq(eventUnits.id, lineId))
     else await tx.delete(eventUnits).where(eq(eventUnits.id, lineId))
     const lines = await insertUnits(tx, member, eventId, [unitId], running || line.hasOwnTimes ? window : null)
-    return { clashes: await requireNoConflict(tx, event, lines) }
+    return { clashes: await requireNoConflict(tx, member, event, lines) }
   })
 }
 
@@ -98,7 +103,7 @@ export function setQuantity(member: Member, { eventId, lineId, quantity, oldQuan
     if (line!.unitId) throw new AppError('invalid')
     if (line!.quantity !== oldQuantity) throw new AppError('reload')
     await tx.update(eventBulkItems).set({ quantity }).where(eq(eventBulkItems.id, lineId))
-    return { clashes: await requireNoConflict(tx, event, [lineId]) }
+    return { clashes: await requireNoConflict(tx, member, event, [lineId]) }
   })
 }
 
@@ -119,7 +124,7 @@ export function setTimes(member: Member, { eventId, lines: shown, times, asOf }:
       const table = line.unitId ? eventUnits : eventBulkItems
       await tx.update(table).set({ ownGearOutAt: times && window.out, ownGearBackAt: times && window.back }).where(eq(table.id, line.lineId))
     }
-    return { clashes: await requireNoConflict(tx, event, ids) }
+    return { clashes: await requireNoConflict(tx, member, event, ids) }
   })
 }
 
@@ -148,8 +153,8 @@ async function editGear<T>(member: Member, eventId: string, fn: (tx: Tx, event: 
 }
 
 /** What clashes on the changed lines. A confirmed event refuses it and names the event that holds the gear (FR-EQP-5). */
-async function requireNoConflict(tx: Tx, event: EventNow, changed: string[]): Promise<Clash[]> {
-  const clashes = await gearClashes(tx, event.id)
+async function requireNoConflict(tx: Tx, member: Member, event: EventNow, changed: string[]): Promise<Clash[]> {
+  const clashes = await gearClashes(tx, member, event.id)
   const serious = clashes.filter((clash) => clash.problem === 'booked' || clash.problem === 'too_few')
   if (event.status === 'confirmed' && serious.length) throw new AppError('gear_conflicts', { clashes: serious })
   return clashes.filter((clash) => changed.includes(clash.lineId))
@@ -211,10 +216,10 @@ async function addPieces(tx: Tx, member: Member, eventId: string, itemId: string
   return line.id
 }
 
-async function added(tx: Tx, event: EventNow, itemId: string, window: Window, quantity: number, lineIds: string[]): Promise<Added> {
-  const clashes = await requireNoConflict(tx, event, lineIds)
+async function added(tx: Tx, member: Member, event: EventNow, itemId: string, window: Window, quantity: number, lineIds: string[]): Promise<Added> {
+  const clashes = await requireNoConflict(tx, member, event, lineIds)
   const labels = (await linesOf(tx, event.id, lineIds)).flatMap((line) => line.assetLabel ?? []).sort()
-  const [item] = await stockInWindow(tx, event.id, window, itemId)
+  const [item] = await stockInWindow(tx, member, event.id, window, itemId)
   return { labels, quantity, clashes, item: item! }
 }
 

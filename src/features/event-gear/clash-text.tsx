@@ -21,6 +21,7 @@ export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; 
   const about = (o: ClashGroup['others'][number]) => ({
     quantity: o.quantity ?? 0,
     times: formatRange(o.outAt, o.backAt, event.timeZone),
+    seen: o.id ? 'yes' : 'no',
     event: () => <Link href={`/events/${o.id}`} className="font-medium text-blue underline underline-offset-2">{o.name}</Link>,
   })
 
@@ -38,7 +39,7 @@ export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; 
   return (
     <>
       {t(short ? 'tooFew' : 'wantedPieces', amounts)}
-      {clash.others.map((o) => <span key={`${o.id}${+o.outAt}${+o.backAt}`} className="block">{t.rich(short ? 'alsoBooked' : 'alsoPlanned', about(o))}</span>)}
+      {clash.others.map((o) => <span key={`${o.id ?? o.hidden}${+o.outAt}${+o.backAt}`} className="block">{t.rich(short ? 'alsoBooked' : 'alsoPlanned', about(o))}</span>)}
     </>
   )
 }

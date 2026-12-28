@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { Empty, Tag } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'
-import type { Member } from '@/lib/permissions'
+import { isManager, type Member } from '@/lib/permissions'
 import { formatDateTime, formatRange } from '@/lib/time'
 import { AddPeopleButton, AddPersonButton } from './assign-dialogs'
 import { countCrew, CrewStrip } from './crew-strip'
@@ -17,10 +17,11 @@ type T = Awaited<ReturnType<typeof getTranslations<'crew'>>>
 
 const PEOPLE_AT_FIRST = 8
 
-/** The crew part of the event page. Reads its own data. */
+/** The crew part of the event page. Reads its own data. A team leader plans their own people here, and nothing else (BR-19). */
 export async function CrewSection({ member, eventId }: { member: Member; eventId: string }) {
   const t = await getTranslations('crew')
-  const { event, calledOff, readOnly, shifts, candidates } = await getCrew(member, eventId)
+  const manager = isManager(member)
+  const { event, calledOff, readOnly, shifts, candidates, teams } = await getCrew(member, eventId)
   const ahead = shifts.filter((s) => !s.over)
   const intro = readOnly ? t(`intro.${readOnly}`) : event.status === 'tentative' && shifts.length ? t('intro.tentative') : null
   return (
@@ -30,27 +31,27 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
         actions={!readOnly && shifts.length > 0 && (
           <>
             {ahead.length > 1 && <AddPersonButton event={event} shifts={ahead} candidates={candidates} />}
-            {!calledOff && <AddShiftButton event={event} first={false} />}
+            {manager && !calledOff && <AddShiftButton event={event} first={false} />}
           </>
         )}
       >
         {intro}
       </SectionHeader>
-      {!shifts.length && (readOnly || calledOff ? <p>{t('empty.readOnly')}</p> : <Empty title={t('empty.title')} action={<AddShiftButton event={event} first />}>{t('empty.text')}</Empty>)}
+      {!shifts.length && (readOnly || calledOff ? <p>{t('empty.readOnly')}</p> : !manager ? <Empty title={t('empty.title')}>{t('empty.leader')}</Empty> : <Empty title={t('empty.title')} action={<AddShiftButton event={event} first />}>{t('empty.text')}</Empty>)}
       <ul>
         {shifts.map((shift) => (
           <li key={shift.id} id={`shift-${shift.id}`} className="grid scroll-mt-4 gap-x-8 gap-y-3 border-t border-line py-5 last:pb-0 lg:grid-cols-[17rem_1fr]">
             <div>
               <h3 className="wrap-anywhere">{shift.name}{shift.over && <> <Tag className="align-middle">{t('shift.over')}</Tag></>}</h3>
               <p className="num">{formatRange(shift.startsAt, shift.endsAt, event.timeZone)}</p>
-              {(shift.startsAt < event.gearOutAt || shift.endsAt > event.gearBackAt) && (
+              {manager && (shift.startsAt < event.gearOutAt || shift.endsAt > event.gearBackAt) && (
                 <p className="text-sm text-soft">{t('shift.outside', { range: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</p>
               )}
               {shift.crew.length > 0 && <CrewStrip counts={countCrew(shift.crew)} t={t} className="mt-2" />}
               {!readOnly && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {!shift.over && <AddPeopleButton event={event} shift={shift} candidates={candidates} />}
-                  <EditShiftButton event={event} shift={shift} />
+                  {!shift.over && <AddPeopleButton event={event} shift={shift} candidates={candidates} teams={teams} newPeople={manager} />}
+                  {manager && <EditShiftButton event={event} shift={shift} />}
                 </div>
               )}
             </div>
@@ -81,7 +82,7 @@ function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEve
         {!person.active && <p className="text-sm text-soft">{t('person.inactive')}</p>}
       </div>
       <Answer person={person} timeZone={event.timeZone} />
-      {readOnly ? <span /> : <div className="max-lg:col-start-2 max-lg:row-start-1 max-lg:row-span-2 -mt-1"><PersonButton event={event} shift={times} person={plain} /></div>}
+      {readOnly || !person.mine ? <span /> : <div className="max-lg:col-start-2 max-lg:row-start-1 max-lg:row-span-2 -mt-1"><PersonButton event={event} shift={times} person={plain} /></div>}
       {undelivered.length > 0 && <p className="col-span-full text-sm text-soft">{undelivered.map((u) => undeliveredText(t, u)).join('. ')}.</p>}
       {overlaps.map((o) => (
         <div key={o.key} className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-wait-ink">

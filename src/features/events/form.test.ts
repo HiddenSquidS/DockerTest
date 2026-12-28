@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFilter, shiftMonth } from './filter'
+import { eventsHref, readFilter, shiftMonth } from './filter'
 import { typedRange } from './format'
 import { readNewTimes, type NewTimes } from './times'
 
@@ -35,8 +35,13 @@ describe('times as text', () => {
 
 describe('the address of the events page', () => {
   it('falls back to the ordinary list when it makes no sense', () => {
-    expect(readFilter({ view: 'week', month: '2027-13', page: '-3', cancelled: 'yes' })).toEqual({ view: 'upcoming', search: '', cancelled: false, page: 1, month: undefined })
-    expect(readFilter({ view: 'month', month: '2027-02', q: ' jazz ', cancelled: '1' })).toEqual({ view: 'month', search: 'jazz', cancelled: true, page: 1, month: '2027-02' })
+    expect(readFilter({ view: 'week', month: '2027-13', page: '-3', cancelled: 'yes' })).toEqual({ view: 'upcoming', search: '', cancelled: false, team: '', page: 1, month: undefined })
+    expect(readFilter({ view: 'month', month: '2027-02', q: ' jazz ', cancelled: '1' })).toEqual({ view: 'month', search: 'jazz', cancelled: true, team: '', page: 1, month: '2027-02' })
+  })
+  it('keeps a team, unless that is no id', () => {
+    const team = '3f0f8f8e-6a55-4b52-9a51-0d1f7f1c2b3a'
+    expect(eventsHref(readFilter({ team }))).toBe(`/events?team=${team}`)
+    expect(readFilter({ team: "x' or 1=1" }).team).toBe('')
   })
   it('steps over the end of a year', () => {
     expect([shiftMonth('2026-12', 1), shiftMonth('2027-01', -1)]).toEqual(['2027-01', '2026-12'])

@@ -1,11 +1,13 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
-import { employees, eventShifts, shiftAssignments } from '@/db/schema'
+import { employees, eventShifts, eventTeams, shiftAssignments } from '@/db/schema'
+import { requirePerson, seesPerson } from '@/db/scope'
 import type { Tx } from '@/db/with-company'
 import { editEvent } from '@/features/events/edit-event'
+import { teamChoices } from '@/features/teams/queries'
 import { AppError } from '@/lib/errors'
 import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
-import type { Member } from '@/lib/permissions'
+import { isManager, type Member } from '@/lib/permissions'
 import { allowPair, settleOverlaps } from './overlaps'
 import type * as schemas from './schemas'
 
@@ -46,11 +48,14 @@ export async function deleteShift(member: Member, input: Input<'shiftSchema'>) {
   return { told }
 }
 
+// From here on, team leaders too (BR-19). Every action checks that the member sees the person, and so may plan them.
+
 /** Several people on one shift, or one person on several. All or nothing. */
 export async function assign(member: Member, input: Input<'assignSchema'>) {
   const { told } = await editEvent(member, input.eventId, async (tx) => {
     for (const shiftId of new Set(input.places.map((p) => p.shiftId))) requireNotOver(await findShift(tx, { eventId: input.eventId, shiftId }))
-    await requireActive(tx, input.places.map((p) => p.employeeId))
+    await requireActive(tx, member, input.places.map((p) => p.employeeId))
+    if (input.teams?.length) await addTeams(tx, member, input.eventId, input.teams)
 
     const already = await tx
       .select({ shiftId: shiftAssignments.shiftId, employeeId: shiftAssignments.employeeId, name: employees.fullName })
@@ -62,58 +67,62 @@ export async function assign(member: Member, input: Input<'assignSchema'>) {
 
     await tx.insert(shiftAssignments).values(input.places.map((p) => ({ ...p, companyId: member.companyId, eventId: input.eventId, assignedBy: member.employeeId })))
     await settleOverlaps(tx, member, input.places, input.allowed)
-  })
+  }, { leaders: true })
   return { told }
 }
 
 export async function takeOff(member: Member, input: Input<'placeSchema'>) {
   const { told } = await editEvent(member, input.eventId, async (tx) => {
+    await requirePerson(tx, member, input.employeeId)
     const { rowCount } = await tx.delete(shiftAssignments).where(at(input))
     if (!rowCount) throw new AppError('not_found')
-  })
+  }, { leaders: true })
   return { told }
 }
 
 export async function changeDuty(member: Member, input: Input<'dutySchema'>) {
   await editEvent(member, input.eventId, async (tx) => {
+    await requirePerson(tx, member, input.employeeId)
     const { rowCount } = await tx.update(shiftAssignments).set({ duty: input.duty }).where(at(input))
     if (!rowCount) throw new AppError('not_found')
-  })
+  }, { leaders: true })
 }
 
 /** Back from "no" to waiting for an answer (FR-CREW-7) */
 export async function askAgain(member: Member, input: Input<'askAgainSchema'>) {
   const { told } = await editEvent(member, input.eventId, async (tx) => {
     requireNotOver(await findShift(tx, input))
-    await requireActive(tx, [input.employeeId])
+    await requireActive(tx, member, [input.employeeId])
     const { response } = await findAssignment(tx, input)
     if (response !== 'declined') throw new AppError('reload')
     await tx.update(shiftAssignments).set({ response: 'pending', respondedAt: null, respondedBy: null }).where(at(input))
     await settleOverlaps(tx, member, [input], input.allowed)
-  })
+  }, { leaders: true })
   return { told }
 }
 
 /** For people without a login, or who answered by phone (FR-CREW-5) */
 export async function recordAnswer(member: Member, input: Input<'answerSchema'>) {
   await editEvent(member, input.eventId, async (tx, event) => {
+    await requirePerson(tx, member, input.employeeId)
     if (event.status !== 'confirmed') throw new AppError('event_not_confirmed')
     const shift = await findShift(tx, input)
     requireNotOver(shift)
     if (!sameTimes(shift, input.was)) throw new AppError('shift_changed')
-    await requireActive(tx, [input.employeeId])
+    await requireActive(tx, member, [input.employeeId])
     await findAssignment(tx, input)
     await tx.update(shiftAssignments).set({ response: input.response, respondedAt: new Date(), respondedBy: member.employeeId }).where(at(input))
     await settleOverlaps(tx, member, [input], input.allowed)
-  })
+  }, { leaders: true })
 }
 
 /** The manager accepts an overlap that is already there (BR-11) */
 export async function allowOverlap(member: Member, input: Input<'allowOverlapSchema'>) {
   await editEvent(member, input.eventId, async (tx) => {
+    await requirePerson(tx, member, input.employeeId)
     await findAssignment(tx, input)
     await allowPair(tx, member, input, input.key)
-  })
+  }, { leaders: true })
 }
 
 const at = (p: Place) => and(eq(shiftAssignments.eventId, p.eventId), eq(shiftAssignments.shiftId, p.shiftId), eq(shiftAssignments.employeeId, p.employeeId))
@@ -134,10 +143,18 @@ function requireNotOver(shift: { name: string; endsAt: Date }) {
   if (shift.endsAt <= new Date()) throw new AppError('shift_over', { shift: shift.name })
 }
 
-/** The lock makes this and a simultaneous deactivation take turns, so nobody inactive ends up on a shift. */
-async function requireActive(tx: Tx, employeeIds: string[]) {
+/** Leaders cannot add teams: they only plan events that have theirs already. */
+async function addTeams(tx: Tx, member: Member, eventId: string, teamIds: string[]) {
+  const own = await teamChoices(tx, member)
+  if (teamIds.some((id) => !own.some((team) => team.id === id))) throw new AppError('not_found')
+  const added = await tx.insert(eventTeams).values(teamIds.map((teamId) => ({ companyId: member.companyId, eventId, teamId }))).onConflictDoNothing().returning({ id: eventTeams.teamId })
+  if (added.length && !isManager(member)) throw new AppError('forbidden')
+}
+
+/** All of them people this member sees. The lock makes this and a simultaneous deactivation take turns, so nobody inactive ends up on a shift. */
+async function requireActive(tx: Tx, member: Member, employeeIds: string[]) {
   const ids = [...new Set(employeeIds)]
-  const found = await tx.select({ name: employees.fullName, deactivatedAt: employees.deactivatedAt }).from(employees).where(inArray(employees.id, ids)).orderBy(employees.id).for('share')
+  const found = await tx.select({ name: employees.fullName, deactivatedAt: employees.deactivatedAt }).from(employees).where(and(inArray(employees.id, ids), seesPerson(member, sql`employees.id`))).orderBy(employees.id).for('share')
   if (found.length < ids.length) throw new AppError('not_found')
   const inactive = found.filter((p) => p.deactivatedAt)
   if (inactive.length) throw new AppError('employee_inactive', { people: inactive.map((p) => p.name) })

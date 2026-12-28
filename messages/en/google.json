@@ -1,0 +1,29 @@
+{
+  "signIn": "Sign in with Google",
+  "or": "or",
+  "accept": "Continue with Google",
+  "acceptText": "Any Google account of yours will do. You sign in with it from then on, and can add a password later.",
+  "acceptedBefore": "If you have already accepted it with Google, choose “Sign in with Google” there.",
+  "login": {
+    "title": "Sign in with Google",
+    "off": "Connect your Google account to sign in without a password. You can keep using your password too.",
+    "on": "Connected. You can sign in with the Google account you have chosen.",
+    "onlyWay": "Connected. This is your only way to sign in, so it cannot be disconnected until you have a password.",
+    "connect": "Connect Google",
+    "change": "Use another account",
+    "disconnect": "Disconnect",
+    "disconnected": "Google disconnected. You now sign in with your password only."
+  },
+  "password": {
+    "text": "You have no password yet. We can send a link to {email}, where you choose one. You can then sign in with this address and the password as well.",
+    "send": "Send link",
+    "sent": "A link is on its way to {email}. It works once, within 1 hour. After you have saved the password, sign in again on all your devices.",
+    "again": "Send another link"
+  },
+  "done": {
+    "link": "Google is connected. From now on you can sign in with it.",
+    "calendar": "Your Google Calendar is connected.",
+    "busy": "Planners now see when you are busy.",
+    "company": "The company calendar is connected."
+  }
+}

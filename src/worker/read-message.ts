@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { pushSubscriptions, type NotificationChange, type NotificationKind } from '@/db/schema'
 import { parseTimestamp, rows, type Tx } from '@/db/with-company'
+import type { Role } from '@/lib/permissions'
 import type { Change, Message, Place } from '@/messages/message'
 
 type Row = {
@@ -12,6 +13,7 @@ type Row = {
   up_to: string
   employee_id: string
   full_name: string
+  role: Role
   email: string | null
   phone: string | null
   has_login: boolean
@@ -52,7 +54,7 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
                   from app.untold(n.employee_id, n.event_id) u) as untold,
                greatest(n.created_at, (select max(o.created_at) from notifications o where o.employee_id = n.employee_id and o.event_id = n.event_id and o.kind <> 'declined'),
                         (select max(l.at) from audit_log l where l.subject_id = n.event_id and l.table_name = 'events')) as up_to, -- a new place is not always worth a message
-               p.full_name, p.email, p.phone, p.user_id is not null as has_login, p.deactivated_at is null as is_active,
+               p.full_name, p.role, p.email, p.phone, p.user_id is not null as has_login, p.deactivated_at is null as is_active,
                coalesce(x.id, p.id) as subject_id, x.full_name as declined_by,
                e.id as event_id, e.name as event_name, e.location_name, e.location_address, e.time_zone, e.starts_at, e.ends_at,
                e.status <> 'tentative' and exists (select from shift_assignments a where a.event_id = e.id and a.employee_id = p.id and a.asked_at is not null) as sees_event,
@@ -90,7 +92,7 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
       .filter((change) => change.change !== 'location_changed' || oldPlace)
       .map((change) => readChange(change, shifts.find((s) => s.id === change.shift_id)))
       .filter(({ kind, was, now }) => !(kind === 'times_changed' && was && now && +was.startsAt === +now.startsAt && +was.endsAt === +now.endsAt)), // back at the old times
-    person: { name: n.full_name, email: n.email, phone: n.phone, hasLogin: n.has_login, isActive: n.is_active, devices },
+    person: { name: n.full_name, role: n.role, email: n.email, phone: n.phone, hasLogin: n.has_login, isActive: n.is_active, devices },
     event: { id: n.event_id, name: n.event_name, place: { name: n.location_name, address: n.location_address }, timeZone: n.time_zone, startsAt: n.starts_at, endsAt: n.ends_at },
     oldPlace,
     upTo: n.up_to,

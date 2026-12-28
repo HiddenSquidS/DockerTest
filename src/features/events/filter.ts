@@ -1,4 +1,4 @@
-export type EventsFilter = { view: 'upcoming' | 'past' | 'month'; search: string; cancelled: boolean; page: number; month?: string }
+export type EventsFilter = { view: 'upcoming' | 'past' | 'month'; search: string; cancelled: boolean; team: string; page: number; month?: string }
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? ''
 
@@ -10,6 +10,7 @@ export function readFilter(query: Record<string, string | string[] | undefined>)
     view: view === 'past' || view === 'month' ? view : 'upcoming',
     search: one(query.q).trim().slice(0, 100),
     cancelled: one(query.cancelled) === '1',
+    team: /^[0-9a-f-]{36}$/.test(one(query.team)) ? one(query.team) : '',
     page: Math.min(1000, Math.max(1, Number.parseInt(one(query.page), 10) || 1)),
     month: /^20\d{2}-(0[1-9]|1[0-2])$/.test(month) ? month : undefined,
   }
@@ -23,6 +24,7 @@ export function eventsHref(filter: EventsFilter, change: Partial<EventsFilter> =
   if (f.view === 'month' && f.month) query.set('month', f.month)
   if (f.search) query.set('q', f.search)
   if (f.cancelled) query.set('cancelled', '1')
+  if (f.team) query.set('team', f.team)
   if (f.page > 1) query.set('page', String(f.page))
   return `/events${query.size ? `?${query}` : ''}`
 }

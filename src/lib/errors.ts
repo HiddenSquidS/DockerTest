@@ -17,7 +17,7 @@ export const errorCodes = [
   // teams
   'team_taken', 'team_needed',
   // Google
-  'google_failed', 'google_cancelled', 'google_unknown', 'google_not_linked', 'google_taken', 'google_calendar_refused', 'last_way_to_sign_in',
+  'google_failed', 'google_cancelled', 'google_unknown', 'google_taken', 'google_calendar_refused', 'last_way_to_sign_in',
 ] as const
 export type ErrorCode = (typeof errorCodes)[number]
 
@@ -58,6 +58,7 @@ const byConstraint: Record<string, ErrorCode> = {
   companies_phone_international: 'phone_invalid',
   company_keeps_an_owner: 'last_owner',
   teams_name_key: 'team_taken',
+  event_teams_company_id_team_id_fkey: 'not_found', // the team was deleted at the same moment
   accounts_provider_id_account_id_key: 'google_taken',
   saved_requests_pkey: 'already_saved',
 }

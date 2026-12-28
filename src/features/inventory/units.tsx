@@ -39,7 +39,7 @@ function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpe
       <div className="col-start-2 row-start-1 row-end-3 self-start sm:col-start-5 sm:row-end-2 sm:self-center">{onOpen && <Menu label={t('units.more', { label: unit.assetLabel })} actions={actions} />}</div>
       {(away || unit.notes) && (
         <div className="col-span-full pb-1 sm:col-start-2">
-          {away && <p className="text-soft">{t('units.away', { event: away.eventName, time: formatDateTime(away.gearBackAt, away.timeZone) })}</p>}
+          {away && <p className="text-soft">{t('units.away', { event: away.eventName ?? t('units.anotherEvent'), time: formatDateTime(away.gearBackAt, away.timeZone) })}</p>}
           {unit.notes && <p className="wrap-anywhere whitespace-pre-line text-soft">{unit.notes}</p>}
         </div>
       )}

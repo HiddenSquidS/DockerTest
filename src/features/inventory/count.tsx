@@ -41,6 +41,7 @@ function CountForm({ value, label, hint, submit, done, run, onClose }: {
         <>
           <Notice tone="error" title={t('count.refused', { minimum: refused.minimum })}>{t('count.refusedText', { minimum: refused.minimum })}</Notice>
           <BookingList lines={refused.bookings} />
+          {refused.bookings.some((b) => b.hidden) && <p className="text-soft">{t('bookings.hiddenText')}</p>}
         </>
       ) : save.message && !save.failure?.fields && <Notice tone="error">{save.message}</Notice>}
       <Actions className="mt-1">

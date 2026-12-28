@@ -19,7 +19,7 @@
     "archived": "Archived"
   },
   "clash": {
-    "booked": "{who} {count, plural, one {is} other {are}} booked for <event></event>, {times}.",
+    "booked": "{who} {count, plural, one {is} other {are}} booked for {seen, select, no {another event} other {<event></event>}}, {times}.",
     "twice": "{who} {count, plural, one {is} other {are}} on this event twice at the same time.",
     "notInService": "Swap {who} for another unit.",
     "notInServicePlan": "Swap {who} for another unit before you confirm.",
@@ -28,10 +28,10 @@
     "itIsArchived": "It is archived.",
     "archived": "Take {count, plural, one {it} other {them}} off this event and add another item.",
     "tooFew": "{who, select, none {} other {{who}: }}{left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}, you planned {planned, number}.",
-    "alsoBooked": "<event></event> has {quantity, number}, {times}.",
-    "wanted": "{who} {count, plural, one {is} other {are}} also planned for <event></event> (tentative), {times}.",
+    "alsoBooked": "{seen, select, no {Another event} other {<event></event>}} has {quantity, number}, {times}.",
+    "wanted": "{who} {count, plural, one {is} other {are}} also planned for {seen, select, no {another event} other {<event></event>}} (tentative), {times}.",
     "wantedPieces": "{who, select, none {} other {{who}: }}If every plan goes ahead, {left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}. You planned {planned, number}.",
-    "alsoPlanned": "{quantity, number} also planned for <event></event> (tentative), {times}."
+    "alsoPlanned": "{quantity, number} also planned for {seen, select, no {another event} other {<event></event>}} (tentative), {times}."
   },
   "refused": {
     "justLeft": "This gear was due to leave while the page was open, so nothing was changed yet. If it is still right, press the button again.",
@@ -71,6 +71,7 @@
     "free": "{free, plural, =0 {None} other {#}} of {total, number} free",
     "onEvent": "{count, number} on this event",
     "wantedBy": "Also planned for {events}. If {count, plural, one {it goes} other {they all go}} ahead, {left, plural, =0 {none are left} one {# is left} other {# are left}}.",
+    "anotherEvent": "another event ({times})",
     "howMany": "How many {item}",
     "addButton": "Add",
     "addItem": "Add {item}",
@@ -95,6 +96,7 @@
     "free": "Free",
     "outOfService": "Out of service",
     "held": "{event}, {times}",
+    "anotherEvent": "Another event",
     "here": "Already on this event",
     "wanted": "Free, but also planned for {events}",
     "worn": "Worn",

@@ -9,6 +9,7 @@ import type { Member } from '@/lib/permissions'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
 import { readPlan } from './plan'
 import type { EditEvent, MoveEvent } from './schemas'
+import { changeTeams } from './teams'
 import { leftAlready, readTimes, type Changes, type EventPlan, type TimesInput } from './times'
 
 type Input = TimesInput & { version: number; allowed: string[]; asOf: Date }
@@ -48,11 +49,11 @@ async function saveTimes(tx: Tx, event: EventNow, input: Input, details: Partial
     }
   }
 
-  const clashes = await gearClashes(tx, event.id)
+  const clashes = await gearClashes(tx, how.member, event.id)
   if (event.status === 'confirmed' && clashes.some(stopsMoving)) throw new AppError('gear_conflicts', { clashes: clashes.filter(stopsMoving) })
 
   const moved = new Set(changes.items.filter((i) => i.kind === 'shift').flatMap((i) => i.ids))
-  const overlaps = (await openOverlaps(tx, event.id)).filter((o) => moved.has(o.shift.id) || moved.has(o.other.id))
+  const overlaps = (await openOverlaps(tx, how.member, event.id)).filter((o) => moved.has(o.shift.id) || moved.has(o.other.id))
   if (!how.trying) await allowOverlaps(tx, how.member, overlaps, input.allowed)
 
   const pending = new Set((await tx.select().from(shiftAssignments).where(and(eq(shiftAssignments.eventId, event.id), eq(shiftAssignments.response, 'pending')))).map((a) => `${a.shiftId} ${a.employeeId}`))
@@ -93,9 +94,16 @@ async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
 
 const detailsOf = (input: EditEvent) => ({ name: input.name, locationName: input.place, locationAddress: input.address, notes: input.notes })
 
-/** Edit: details, and only the times the manager changes. */
+/** Two managers who change teams at once: the second is asked to reload, because saving always changes the event's version. */
+async function saveForm(tx: Tx, event: EventNow, member: Member, input: EditEvent, trying: boolean): Promise<Effect> {
+  const effect = await saveTimes(tx, event, input, detailsOf(input), { whole: false, trying, member })
+  if (input.teams) await changeTeams(tx, member, event.id, input.teams)
+  return effect
+}
+
+/** Edit: details, teams, and only the times the manager changes. */
 export async function saveEdit(member: Member, input: EditEvent) {
-  return editEvent(member, input.eventId, (tx, event) => saveTimes(tx, event, input, detailsOf(input), { whole: false, trying: false, member }))
+  return editEvent(member, input.eventId, (tx, event) => saveForm(tx, event, member, input, false))
 }
 /** Move event: everything on it, to a new start or a new time zone. */
 export async function saveMove(member: Member, input: MoveEvent) {
@@ -115,7 +123,7 @@ async function explain(run: () => Promise<{ result: Effect; told: Told[] }>): Pr
   }
 }
 export async function tryEditTimes(member: Member, input: EditEvent) {
-  return explain(() => tryEdit(member, input.eventId, (tx, event) => saveTimes(tx, event, input, detailsOf(input), { whole: false, trying: true, member })))
+  return explain(() => tryEdit(member, input.eventId, (tx, event) => saveForm(tx, event, member, input, true)))
 }
 export async function tryMove(member: Member, input: MoveEvent) {
   return explain(() => tryEdit(member, input.eventId, (tx, event) => saveTimes(tx, event, input, {}, { whole: true, trying: true, member })))

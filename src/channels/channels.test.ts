@@ -40,7 +40,7 @@ const times = { startsAt: new Date('2027-03-12T17:00Z'), endsAt: new Date('2027-
 const message = (person: Partial<Message['person']> = {}): Message => ({
   id: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', companyId: 'c', isUrgent: true, seesEvent: true, upTo: '2027-01-10 12:00:00+00',
   changes: [{ shiftId: 's', kind: 'assigned', name: 'Set-up', duty: null, now: times, needsAnswer: true }],
-  person: { name: 'Ana', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
+  person: { name: 'Ana', role: 'employee', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
   event: { id: 'e1', name: 'Summer Stage', place: { name: 'City Park', address: null }, timeZone: 'Europe/Skopje', ...times },
   company: { name: 'Company A', phone: '+38970123456', contactEmail: 'office@example.com', timeZone: 'Europe/Skopje' },
 })

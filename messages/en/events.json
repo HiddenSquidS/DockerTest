@@ -2,6 +2,10 @@
   "title": "Events",
   "new": "New event",
   "calledOffName": "{name} (called off)",
+  "noTeam": {
+    "title": "You are not in a team yet",
+    "text": "You see the events and people of your teams. Ask an owner to add you to one."
+  },
   "views": {
     "label": "Show",
     "upcoming": "Upcoming",
@@ -15,6 +19,8 @@
     "showCancelled": "Show cancelled events",
     "cancelledMatches": "{count, plural, one {# cancelled event matches.} other {# cancelled events match.}}",
     "showMatches": "{count, plural, one {Show it} other {Show them}}",
+    "team": "Team",
+    "allTeams": "All teams",
     "hideCancelled": "Hide cancelled events"
   },
   "list": {
@@ -31,6 +37,8 @@
     "upcomingEmpty": "No events ahead",
     "upcomingEmptyText": "Create one when a client calls. It starts as tentative: you can plan gear and crew, and nobody is told until you confirm it.",
     "pastEmpty": "No finished events yet",
+    "upcomingTeamEmpty": "No events ahead for {team}",
+    "pastTeamEmpty": "No finished events of {team} yet",
     "pastEmptyText": "An event moves here by itself when its gear is back and its last shift is over.",
     "noMatch": "Nothing found for “{search}”",
     "noMatchText": "Only names and places are searched. Try a shorter word, or look in the other list."
@@ -59,6 +67,9 @@
     "gearBack": "Gear back",
     "notes": "Notes",
     "notesHint": "Visible to crew",
+    "teams": "Teams",
+    "teamsHint": "Who works on it. Leaders of these teams, and managers who only see their teams, can see the event.",
+    "teamsNeededHint": "Who works on it. You see only events of your teams, so choose at least one.",
     "timeZone": "Time zone",
     "nameMissing": "Give the event a name.",
     "placeMissing": "Say where it is.",
@@ -129,6 +140,7 @@
     "smsTo": "An SMS goes out too, to {names}.",
     "missed": "The app cannot reach these people. Call them yourself.",
     "noPhone": "no phone number",
+    "notMine": "not in your teams, so ask someone who plans them",
     "looking": "Checking gear and crew…"
   },
   "confirm": {

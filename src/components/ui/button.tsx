@@ -10,8 +10,8 @@ const variants = {
 }
 type Look = { variant?: keyof typeof variants; size?: 'normal' | 'small' }
 
-// 44 px high on touch screens in both sizes (NFR-8).
-const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
+/** For what looks like a button and is something else. 44 px high on touch screens in both sizes (NFR-8). */
+export const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
   cn(
     'inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium whitespace-nowrap transition-all',
     'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-4 [&_svg]:shrink-0 pointer-coarse:min-h-11 pointer-coarse:text-base',

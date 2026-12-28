@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { closePool } from '@/db/client'
 import { saveEvent } from '@/db/save-event'
-import { employees, equipmentCategories, equipmentItems, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } from '@/db/schema'
+import { employees, equipmentCategories, equipmentItems, equipmentUnits, eventBulkItems, events, eventShifts, eventTeams, eventUnits, shiftAssignments, teamMembers, teams } from '@/db/schema'
 import { withCompany } from '@/db/with-company'
 import { createLogin } from '@/lib/create-login'
 import { addLocal, localShift, toInstant, toLocal } from '@/lib/time'
@@ -27,6 +27,8 @@ const people = [
   { key: 'ana', fullName: 'Ana Ilievska', role: 'employee' as const, phone: '+38970200002' },
   { key: 'filip', fullName: 'Filip Dimov', role: 'employee' as const, phone: '+38970200003' },
   { key: 'sara', fullName: 'Sara Angelovska', role: 'employee' as const, phone: '+38970200004' },
+  // Sees only the events and people of the team Drivers
+  { key: 'limited', fullName: 'Igor Ristov', role: 'manager' as const, phone: '+38970200006', seesOnlyTeams: true },
 ]
 const id: Record<string, string> = { owner: ownerId }
 for (const { key, ...p } of people) {
@@ -37,6 +39,20 @@ for (const { key, ...p } of people) {
 }
 const [helper] = await run((tx) => tx.insert(employees).values({ companyId, fullName: 'Goran Trajkov', phone: '+38970200005', notes: 'Helps at large festivals. No login.' }).returning())
 id.goran = helper!.id
+
+const crews = [
+  { name: 'Sound crew', people: ['ana', 'sara'], leader: 'ana' },
+  { name: 'Lighting', people: ['sara', 'filip'] },
+  { name: 'Drivers', people: ['filip', 'goran', 'limited'] },
+]
+const teamId: Record<string, string> = {}
+await run(async (tx) => {
+  for (const { name, people, leader } of crews) {
+    const [team] = await tx.insert(teams).values({ companyId, name }).returning()
+    teamId[name] = team!.id
+    await tx.insert(teamMembers).values(people.map((who) => ({ companyId, teamId: team!.id, employeeId: id[who]!, isLeader: who === leader })))
+  }
+})
 
 const unitsOf: Record<string, string[]> = {}
 const bulk: Record<string, string> = {}
@@ -65,13 +81,13 @@ await run(async (tx) => {
 })
 
 type Plan = {
-  name: string; place: string; address?: string; start: Date; end: Date; out: Date; back: Date; status: 'tentative' | 'confirmed' | 'cancelled'; notes?: string
+  name: string; place: string; address?: string; start: Date; end: Date; out: Date; back: Date; status: 'tentative' | 'confirmed' | 'cancelled'; notes?: string; teams?: string[]
   units: string[]; bulk: [string, number][]
   shifts: { name: string; from: Date; to: Date; crew: [string, 'pending' | 'accepted' | 'declined', string?][] }[]
 }
 const plans: Plan[] = [
   {
-    name: 'Skopje Jazz Evening', place: 'Philharmonic Hall', address: 'Bulevar Goce Delchev 1, Skopje', status: 'confirmed', notes: 'Loading door is on the river side.',
+    name: 'Skopje Jazz Evening', place: 'Philharmonic Hall', address: 'Bulevar Goce Delchev 1, Skopje', status: 'confirmed', notes: 'Loading door is on the river side.', teams: ['Sound crew', 'Lighting'],
     start: day(2, '20:00'), end: day(2, '23:00'), out: day(2, '12:00'), back: day(3, '02:00'),
     units: [unitsOf.m32![0]!, ...unitsOf.sm58!.slice(0, 4), unitsOf.drums![0]!, unitsOf.amp![0]!], bulk: [['xlr', 20], ['power', 6]],
     shifts: [
@@ -80,7 +96,7 @@ const plans: Plan[] = [
     ],
   },
   {
-    name: 'Ohrid Summer Stage', place: 'Antique Theatre', address: 'Ilindenska, Ohrid', status: 'confirmed',
+    name: 'Ohrid Summer Stage', place: 'Antique Theatre', address: 'Ilindenska, Ohrid', status: 'confirmed', teams: ['Sound crew', 'Drivers'],
     start: day(9, '19:00'), end: day(11, '23:00'), out: day(8, '08:00'), back: day(12, '14:00'),
     units: [...unitsOf.pa!, unitsOf.m32![1]!, ...unitsOf.par!.slice(0, 8)], bulk: [['xlr', 30], ['deck', 24]],
     shifts: [
@@ -89,7 +105,7 @@ const plans: Plan[] = [
     ],
   },
   {
-    name: 'Company party, Tikvesh winery', place: 'Tikvesh winery', address: 'Kavadarci', status: 'tentative', notes: 'Client confirms by the end of the week.',
+    name: 'Company party, Tikvesh winery', place: 'Tikvesh winery', address: 'Kavadarci', status: 'tentative', notes: 'Client confirms by the end of the week.', teams: ['Sound crew'],
     start: day(10, '18:00'), end: day(10, '23:30'), out: day(10, '10:00'), back: day(11, '12:00'),
     units: [unitsOf.m32![1]!, ...unitsOf.sm58!.slice(4, 6)], bulk: [['xlr', 12]],
     shifts: [{ name: 'Whole event', from: day(10, '10:00'), to: day(11, '01:00'), crew: [['sara', 'pending'], ['ana', 'pending']] }],
@@ -108,6 +124,7 @@ for (const p of plans) {
   await run(async (tx) => {
     const [e] = await tx.insert(events).values({ companyId, name: p.name, locationName: p.place, locationAddress: p.address, timeZone: zone, startsAt: p.start, endsAt: p.end, gearOutAt: p.out, gearBackAt: p.back, notes: p.notes }).returning()
     const eventId = e!.id
+    if (p.teams) await tx.insert(eventTeams).values(p.teams.map((name) => ({ companyId, eventId, teamId: teamId[name]! })))
     if (p.units.length) await tx.insert(eventUnits).values(p.units.map((unitId) => ({ companyId, eventId, unitId })))
     if (p.bulk.length) await tx.insert(eventBulkItems).values(p.bulk.map(([key, quantity]) => ({ companyId, eventId, itemId: bulk[key]!, quantity })))
     for (const s of p.shifts) {
@@ -124,4 +141,4 @@ for (const p of plans) {
   })
 }
 await closePool()
-console.log(`Demo company created. Sign in as owner, manager, ana, filip or sara @demo.example with "${DEMO_PASSWORD}".`)
+console.log(`Demo company created. Sign in as owner, manager, limited, ana, filip or sara @demo.example with "${DEMO_PASSWORD}".`)

@@ -27,7 +27,7 @@ The service worker (offline reading, push) runs only in the production build, no
 
 ## Where things go
 
-- `src/app`: pages and route handlers. Thin: check the member, load data, render. Route groups: `(auth)`, `(manage)` for owners and managers, `(me)` for everyone.
+- `src/app`: pages and route handlers. Thin: check the member, load data, render. Route groups: `(auth)`, `(manage)` for owners and managers, `(leader)` for employees who lead a team, `(me)` for everyone.
 - `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `handlers.ts` (what the browser may ask for, one line per action), `actions.ts` (the same names for the components), components.
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
 - `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.

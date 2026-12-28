@@ -30,6 +30,7 @@ export function RemovalDialog({ id, title, blockedTitle, bookings, run, confirm,
     return (
       <Dialog open onOpenChange={onClose} title={blockedTitle} description={t('blockedText', { count: eventsIn(blocking) })}>
         <BookingList lines={blocking} className="border-t border-line pt-3" />
+        {blocking.some((b) => b.hidden) && <p className="mt-3 text-soft">{t('hiddenText')}</p>}
         <Actions><Button variant="secondary" onClick={onClose}>{common('keep')}</Button></Actions>
       </Dialog>
     )
