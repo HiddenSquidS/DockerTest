@@ -121,6 +121,7 @@ Serwist settings that matter:
 - **Fetch `/api/me/events` again when the service worker takes control** (`controllerchange`). Otherwise nothing is saved on the very first visit [ran].
 - **Hand on a page only when all of it is there.** Serwist's own `NetworkOnly` stops counting once the headers have arrived, and nothing can replace a page that then stops in the middle: it stayed empty [ran]. Our strategy `WholePage` in `src/app/sw.ts` reads the page to the end first.
 - **Treat every status above 500 on a page as no connection**, otherwise the proxy's bare error page takes the place of the app. Also 500 on the crew's pages if a copy is saved: that is what the app answers while only its database is away [ran].
+- **Leave `/health` and `/health/messages` alone.** Their 503 says what is wrong, and the operator reads it in a browser.
 - **Page data comes with status 200 even when the server failed** [ran]. So the error page itself (`src/app/error.tsx`) shows the saved copy on the crew's pages.
 - **Limit the page data too** (requests with the header `RSC`), not only full loads: 10 seconds each. Without a saved copy the 10 seconds start again with every piece that arrives, because a slow page is then better than none. When the data does not come, Next.js loads the page fully and the offline page appears, so after about 20 seconds without any answer [ran].
 - **Store the saved copy only if it can be read in full and is ours**: a hotel network can answer everything with its own page [ran].
