@@ -125,7 +125,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-3 Tentative or confirmed [D].** A new event starts as **tentative** [A]. The manager confirms it when the job is certain (BR-5).
 - A tentative event can be planned completely: gear, shifts and people. It holds no gear and its crew are not told anything.
-- While planning, the event page lists every problem that would stop confirmation, and every other tentative event that wants the same gear.
+- While planning, the event page lists every problem that would stop confirmation, and every other tentative event that wants the same gear. Once it is confirmed its gear is reserved, so its page no longer lists tentative events: theirs say which event has the gear.
 - **Confirm** re-checks all gear, all or nothing, and shows crew overlaps. When it succeeds, everyone on a shift is asked.
 - An event can be saved or confirmed with no gear and no crew.
 
@@ -133,13 +133,13 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - **Move event**: the manager picks a new start. End, gear times, own gear times and shifts all move by the same amount on the local clock: moved by a week, an 08:00 shift stays at 08:00, also when clocks change in between. The form lists every old and new time before saving, and each can still be changed. **What has already happened stays**, and is marked in the form:
   - Gear that is already out keeps its gear-out time. Only its gear back moves, so it stays blocked the whole time.
   - A shift that has started, and an own-times line that is over, do not move unless the manager ticks them.
-- **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Swap from now" and a "Whole event" shift. Own gear times that now lie outside the event's are pointed out.
-- If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free." The server's clock decides what has left. If that happens while the form is open, the form changes with its next answer, and a save that would free the gear unseen is refused.
+- **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Swap from now" and a "Whole event" shift. A time that has already passed does not change with it: a shift or line that is over is not listed, and one that has started keeps its start. Own gear times that now lie outside the event's are pointed out.
+- If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free." The server's clock decides what has left. If that happens while a form or the gear list is open, it changes with its next answer, and a save that would free the gear unseen is refused: Edit, Move event, own times of a line, swapping a unit, and removing a line from a confirmed event.
 - If two managers change the same details or times at once, the second save is refused with a message to reload. Nothing is silently overwritten. Adding gear or crew, or an employee answering, does not cause this refusal. One exception: **Move event** also asks to reload if a shift or own gear time was added since the form was opened, because it would be left behind.
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
 
-**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
+**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. An event that was called off shows "Gear still out" instead of "On now", "Confirmed" or how its crew stands, here and wherever else it is listed (BR-7); once none of its gear is out any more, "Called off". Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
 
 **FR-EVT-7 "Needs attention" list [A].** On the home page for all open events, soonest first, and on the page of each event, with any of these causes:
 
@@ -148,7 +148,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Confirmed event: unanswered shift | It is accepted, or the person is removed |
 | Declined shift | It is accepted, or the person is removed (normally after a replacement is assigned) |
 | Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
-| Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
+| Confirmed event that was not called off: booked unit that is out of service | The unit is replaced, removed or back in service |
 | Tentative event: gear that is no longer available (only on the home page; the event page has a panel "Not ready to confirm") | The gear is swapped, removed or free again |
 | A crew member who does not know something they have to be told, because no message about it reached them, including about a cancelled event (FR-NOT-2) | They know it: a message says it, they answer or their answer is recorded, or a manager marks "I told them". Or it no longer matters: all was changed back, the shift is over, or the event has closed |
 
@@ -298,7 +298,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - **If gear has already left**, releasing it would let another event book gear that is not back. The app says so and offers **"Call off, gear still out"** instead [A]:
   - All shifts not yet over are deleted, so their crew are told it is cancelled, by SMS too. The shifts then disappear from "My shifts".
   - Gear that has not left is taken off. For the rest the manager enters when it will be back.
-  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name. It then closes by itself and cannot be restored, also if it is cancelled to free the gear earlier. It cannot be moved to a later start or get new shifts.
+  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name, and it is marked "Gear still out", or "Called off" once the last of that gear was removed or entered as back. Until then the manager can free the gear by cancelling, or change when it will be back. It then closes by itself and cannot be restored, also if it is cancelled to free the gear earlier. It cannot be moved to a later start or get new shifts.
 - *Example: a concert is called off an hour before it starts, with the PA on site. The crew get an SMS at once. The PA stays blocked until 23:00, when the truck is back.*
 
 **BR-8 Restoring.** Allowed until the event would have closed. It returns as **tentative**: gear can be changed freely, and confirming checks everything as usual. Accepted answers to shifts not yet over return to pending, declined ones stay declined, and nobody is asked, or can say yes, until it is confirmed again. Shifts already worked keep their answers. An event postponed past its old closing time cannot be restored; create a new one.
@@ -307,7 +307,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - The change is always allowed, because it records a fact. The manager first sees the affected current and future events.
 - Those bookings stay, are marked "out of service" and appear in "Needs attention". The app does not swap units by itself.
 - No new bookings on confirmed events are possible while it is out of service, whatever the date. Bringing back a line that is already over counts as new. Returning it to service removes the marks.
-- **Retiring** a unit or archiving an item is refused while a confirmed event books it now or later. Swap or remove those bookings first. A line that has ended, for example after "Swap from now", does not prevent it. Tentative events do not prevent it; they get a warning.
+- **Retiring** a unit or archiving an item is refused while a confirmed event books it now or later. Swap or remove those bookings first. A line that has ended, for example after "Swap from now", does not prevent it. Tentative events do not prevent it; they get a warning, and the manager first sees which they are.
 - **Swapping gear on a running event.** "Swap from now" ends the broken unit's line now and adds the spare with own times from now until the old gear-back time. The spare must be free only from now on, and follows if the event is extended (FR-EVT-4). *Example: the mixer fails on Saturday of a Friday-to-Sunday festival. A spare that was on another job until Saturday morning can take over at once.*
 
 **BR-10 Reducing a bulk count.** Refused if the new number is below the highest quantity booked by confirmed events at any moment from now on. The message gives that minimum and the events involved. *Example: 50 cables owned, 45 booked at the peak. 45 is accepted, 44 is refused until a booking is reduced.* Past bookings do not count. Increasing is always allowed.
@@ -444,6 +444,6 @@ Used throughout this document unless the owner says otherwise.
 14. Employees who log in have an email address. The company has a phone number that crew can call, a domain name, an email-sending account and a paid SMS account.
 15. English only at launch. Macedonian can be added later as one translation file. SMS texts use the Latin alphabet, because one Cyrillic letter cuts an SMS from 160 to 70 characters; a Cyrillic event name is still sent as typed.
 16. The size figures in section 5 are estimates, not figures given by the owner.
-17. If an event is called off while its gear is out, it stays on the calendar as "Called off" and holds that gear until it is back.
+17. If an event is called off while its gear is out, it stays on the calendar as "Called off", marked "Gear still out", and holds that gear until it is back.
 18. An urgent message that has reached a person on no channel after 10 minutes is shown to managers, so that someone can call.
 19. No single line or stock count is above 100,000 pieces.

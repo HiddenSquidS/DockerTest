@@ -6,6 +6,8 @@ export type BookingLine = {
   eventName: string
   locationName: string
   status: 'tentative' | 'confirmed' | 'cancelled'
+  /** Called off: only its gear is still out (BR-7) */
+  calledOff: boolean
   timeZone: string
   gearOutAt: Date
   gearBackAt: Date

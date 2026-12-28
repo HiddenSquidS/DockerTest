@@ -79,7 +79,7 @@ export function currentBookings(tx: Tx, where: SQL | undefined): Promise<Booking
   const g = eventEquipment
   return tx
     .select({
-      eventId: events.id, eventName: events.name, locationName: events.locationName, status: events.status, timeZone: events.timeZone,
+      eventId: events.id, eventName: events.name, locationName: events.locationName, status: events.status, calledOff: sql<boolean>`${events.calledOffAt} is not null`, timeZone: events.timeZone,
       gearOutAt: g.gearOutAt, gearBackAt: g.gearBackAt, unitId: g.unitId, assetLabel: g.assetLabel, quantity: g.quantity,
       state: sql<BookingLine['state']>`case when ${equipmentItems.archivedAt} is not null then 'archived' else coalesce(${equipmentUnits.status}, 'in_service') end`,
     })

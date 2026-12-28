@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import type { ActionResult } from '@/lib/action'
 import { forgetUnanswered } from '@/lib/send-action'
 
-type Failure = Extract<ActionResult<unknown>, { ok: false }>
+export type Failure = Extract<ActionResult<unknown>, { ok: false }>
 
 /**
  * Runs an action from a button or form. While it runs `busy` is true. On success it shows `done` as a toast and

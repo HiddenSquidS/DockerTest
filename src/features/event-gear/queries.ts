@@ -7,6 +7,7 @@ export type Window = { out: Date; back: Date }
 
 /** One problem of one gear line, from app.gear_clashes() (query 5.3) */
 export type Clash = {
+  eventId: string
   lineId: string
   itemName: string
   /** Null for a bulk item, which has the four numbers instead */
@@ -27,7 +28,7 @@ export type Clash = {
 }
 
 const clashesOf = (tx: Tx, events: SQL) =>
-  rows<Clash & { eventId: string }>(
+  rows<Clash>(
     tx,
     sql`with e as materialized (${events})
         select e.id as "eventId", c.line_id as "lineId", c.item_name as "itemName", c.asset_label as "assetLabel", c.problem,

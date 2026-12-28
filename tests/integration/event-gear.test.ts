@@ -43,10 +43,10 @@ describe('who may do it', () => {
       gear.replacements(member, { eventId: event.id, lineId: id }),
       gear.addGear(member, { eventId: event.id, itemId: item.id, quantity: 1, times: null }),
       gear.addUnits(member, { eventId: event.id, unitIds: [item.units[0]!.id], times: null }),
-      gear.replaceUnit(member, { eventId: event.id, lineId: id, unitId: item.units[0]!.id }),
+      gear.replaceUnit(member, { eventId: event.id, lineId: id, unitId: item.units[0]!.id, asOf: new Date() }),
       gear.setQuantity(member, { eventId: event.id, lineId: id, quantity: 1, oldQuantity: 1 }),
-      gear.setTimes(member, { eventId: event.id, lines: [{ id, old: null }], times: null }),
-      gear.removeGear(member, { eventId: event.id, lineIds: [id] }),
+      gear.setTimes(member, { eventId: event.id, lines: [{ id, old: null }], times: null, asOf: new Date() }),
+      gear.removeGear(member, { eventId: event.id, lineIds: [id], asOf: new Date() }),
     ]
     expect(await Promise.all(calls.map(code))).toEqual(Array(9).fill('forbidden'))
     expect(await linesOf(c, event.id)).toEqual([])
@@ -71,12 +71,12 @@ describe('who may do it', () => {
       gear.addGear(member, { eventId, itemId: theirBulk.id, quantity: 1, times: null }),
       gear.addUnits(member, { eventId, unitIds: [unitId], times: null }),
       gear.replacements(member, { eventId, lineId: theirUnitLine!.id }),
-      gear.replaceUnit(member, { eventId, lineId: mine!.id, unitId }),
-      gear.replaceUnit(member, { eventId, lineId: theirUnitLine!.id, unitId: item.units[1]!.id }),
+      gear.replaceUnit(member, { eventId, lineId: mine!.id, unitId, asOf: new Date() }),
+      gear.replaceUnit(member, { eventId, lineId: theirUnitLine!.id, unitId: item.units[1]!.id, asOf: new Date() }),
       gear.setQuantity(member, { eventId, lineId: theirPieces!.id, quantity: 1, oldQuantity: 5 }),
-      gear.setTimes(member, { eventId, lines: [{ id: theirUnitLine!.id, old: null }], times: null }),
-      gear.removeGear(member, { eventId, lineIds: [theirUnitLine!.id] }),
-      gear.removeGear(member, { eventId, lineIds: [mine!.id, theirPieces!.id] }),
+      gear.setTimes(member, { eventId, lines: [{ id: theirUnitLine!.id, old: null }], times: null, asOf: new Date() }),
+      gear.removeGear(member, { eventId, lineIds: [theirUnitLine!.id], asOf: new Date() }),
+      gear.removeGear(member, { eventId, lineIds: [mine!.id, theirPieces!.id], asOf: new Date() }),
     ]
     expect(await Promise.all(calls.map(code))).toEqual(Array(calls.length).fill('not_found'))
     expect(await gear.units(member, { eventId, itemId: theirItem.id, times: null })).toEqual([])
@@ -236,7 +236,7 @@ describe('own times', () => {
     // "Back now", typed without seconds
     await add(hoursFromNow(-3), new Date(Math.floor(Date.now() / 60_000) * 60_000))
     const [line] = await linesOf(c, event.id)
-    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: { out: line!.outAt, back: line!.backAt } }], times: own(hoursFromNow(-3), hoursFromNow(-1)) }))).toBe('gear_back_in_past')
+    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: { out: line!.outAt, back: line!.backAt } }], times: own(hoursFromNow(-3), hoursFromNow(-1)), asOf: new Date() }))).toBe('gear_back_in_past')
   })
 
   test('a local time that the clocks skip is refused', async () => {
@@ -266,9 +266,9 @@ describe('own times', () => {
     await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 3, times: null })
     const lines = await linesOf(c, event.id)
     const early = [after(event.startsAt, -20), after(event.startsAt, -10)] as const
-    await gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old: null })), times: own(...early) })
+    await gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old: null })), times: own(...early), asOf: new Date() })
     expect((await linesOf(c, event.id)).map((l) => [l.ownTimes, +l.outAt, +l.backAt])).toEqual(Array(3).fill([true, +early[0], +early[1]]))
-    await gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old: { out: early[0], back: early[1] } })), times: null })
+    await gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old: { out: early[0], back: early[1] } })), times: null, asOf: new Date() })
     expect((await linesOf(c, event.id)).every((l) => !l.ownTimes && +l.outAt === +event.gearOutAt)).toBe(true)
   })
 
@@ -278,12 +278,12 @@ describe('own times', () => {
     const event = await c.event()
     await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 2, times: null })
     const lines = await linesOf(c, event.id)
-    const save = (which: typeof lines, hours: number) => gear.setTimes(c.owner, { eventId: event.id, lines: which.map((l) => ({ id: l.id, old: null })), times: own(event.startsAt, after(event.startsAt, hours)) })
+    const save = (which: typeof lines, hours: number) => gear.setTimes(c.owner, { eventId: event.id, lines: which.map((l) => ({ id: l.id, old: null })), times: own(event.startsAt, after(event.startsAt, hours)), asOf: new Date() })
     const results = await Promise.all([save(lines, 1), save([lines[1]!], 2)].map((run) => run.then(() => 'saved', (e) => toAppError(e).code)))
     expect(results.sort()).toEqual(['reload', 'saved'])
     // All or nothing: the refused save changed neither line.
     const old = { out: event.startsAt, back: after(event.startsAt, 9) }
-    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old })), times: null }))).toBe('reload')
+    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: lines.map((l) => ({ id: l.id, old })), times: null, asOf: new Date() }))).toBe('reload')
   })
 
   test('new times that clash with another confirmed event change nothing', async () => {
@@ -292,7 +292,7 @@ describe('own times', () => {
     const [event, later] = [await confirmedEvent(c), await confirmedEvent(c, { inHours: 24 * 31, name: 'Next day' })]
     for (const e of [event, later]) await gear.addGear(c.owner, { eventId: e.id, itemId: item.id, quantity: 1, times: null })
     const [line] = await linesOf(c, event.id)
-    const change = gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: null }], times: own(event.startsAt, after(later.startsAt, 1)) })
+    const change = gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: null }], times: own(event.startsAt, after(later.startsAt, 1)), asOf: new Date() })
     expect(await refusal(change)).toMatchObject({ code: 'gear_conflicts', clashes: [{ otherEventName: 'Next day' }] })
     expect((await linesOf(c, event.id))[0]!.ownTimes).toBe(false)
   })
@@ -305,7 +305,7 @@ describe('own times', () => {
     await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 1, times: null })
     await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 2, times: own(...times) })
     const line = (await linesOf(c, event.id)).find((l) => l.ownTimes)!
-    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line.id, old: { out: times[0], back: times[1] } }], times: null }))).toBe('line_repeated')
+    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line.id, old: { out: times[0], back: times[1] } }], times: null, asOf: new Date() }))).toBe('line_repeated')
   })
 })
 
@@ -334,7 +334,7 @@ describe('changing lines', () => {
     await setUnit(c, item.units[0]!.id, 'out_of_service')
     await setUnit(c, item.units[2]!.id, 'out_of_service')
     expect((await linesOf(c, event.id))[0]!.needsReplacement).toBe(true)
-    const swap = (unitId: string) => gear.replaceUnit(c.owner, { eventId: event.id, lineId: line!.id, unitId })
+    const swap = (unitId: string) => gear.replaceUnit(c.owner, { eventId: event.id, lineId: line!.id, unitId, asOf: new Date() })
     expect((await gear.replacements(c.owner, { eventId: event.id, lineId: line!.id })).map((u) => [u.id, u.inService])).toEqual(expect.arrayContaining([[item.units[1]!.id, true], [item.units[2]!.id, false]]))
     expect(await code(swap(other.units[0]!.id))).toBe('invalid')
     expect(await code(swap(item.units[2]!.id))).toBe('unit_not_bookable')
@@ -354,11 +354,11 @@ describe('changing lines', () => {
     const [line] = await linesOf(c, festival.id)
     await setUnit(c, broken!, 'out_of_service')
 
-    const replace = () => gear.replaceUnit(c.owner, { eventId: festival.id, lineId: line!.id, unitId: spare! })
+    const replace = () => gear.replaceUnit(c.owner, { eventId: festival.id, lineId: line!.id, unitId: spare!, asOf: new Date() })
     expect(await refusal(replace())).toMatchObject({ code: 'gear_conflicts', clashes: [{ otherEventId: job.id }] })
     // The other job brings it back early.
     const [spareLine] = await linesOf(c, job.id)
-    await gear.setTimes(c.owner, { eventId: job.id, lines: [{ id: spareLine!.id, old: null }], times: own(job.startsAt, new Date()) })
+    await gear.setTimes(c.owner, { eventId: job.id, lines: [{ id: spareLine!.id, old: null }], times: own(job.startsAt, new Date()), asOf: new Date() })
     await replace()
 
     const [first, second] = await linesOf(c, festival.id)
@@ -366,12 +366,46 @@ describe('changing lines', () => {
     expect(second).toMatchObject({ unitId: spare, ownTimes: true, outAt: first!.backAt, backAt: festival.gearBackAt })
     expect(Math.abs(+first!.backAt - Date.now())).toBeLessThan(5000)
     await setUnit(c, broken!, 'retired') // its booking is over
-    expect(await code(gear.replaceUnit(c.owner, { eventId: festival.id, lineId: first!.id, unitId: spare! }))).toBe('gear_is_back')
+    expect(await code(gear.replaceUnit(c.owner, { eventId: festival.id, lineId: first!.id, unitId: spare!, asOf: new Date() }))).toBe('gear_is_back')
 
     // A form shows 14:05 for 14:05:33; saving only the gear back must not look like a change by someone else, nor move the start.
     const earlier = after(festival.gearBackAt, -1)
-    await gear.setTimes(c.owner, { eventId: festival.id, lines: [{ id: second!.id, old: { out: second!.outAt, back: second!.backAt } }], times: own(second!.outAt, earlier) })
+    await gear.setTimes(c.owner, { eventId: festival.id, lines: [{ id: second!.id, old: { out: second!.outAt, back: second!.backAt } }], times: own(second!.outAt, earlier), asOf: new Date() })
     expect((await linesOf(c, festival.id))[1]).toMatchObject({ outAt: second!.outAt, backAt: earlier })
+  })
+
+  test('gear that left while the page was open is not freed unseen: the server goes by its own clock', async () => {
+    const c = await makeCompany()
+    const item = await c.unitItem('Desk', 3)
+    const leaves = hoursFromNow(-0.05)
+    const event = await confirmedEvent(c, { inHours: 3, gearOutAt: leaves })
+    await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 2, times: null })
+    const lines = await linesOf(c, event.id)
+    const opened = after(leaves, -0.05)
+    const later = (asOf: Date) => gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: lines[0]!.id, old: null }], times: own(event.startsAt, event.gearBackAt), asOf })
+    const remove = (asOf: Date) => gear.removeGear(c.owner, { eventId: event.id, lineIds: [lines[1]!.id], asOf })
+    expect(await refusal(later(opened))).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date) } })
+    expect(await refusal(remove(opened))).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date), lineId: lines[1]!.id } })
+    // A swap would enter the old unit as back.
+    const swap = gear.replaceUnit(c.owner, { eventId: event.id, lineId: lines[0]!.id, unitId: item.units.find((u) => !lines.some((l) => l.unitId === u.id))!.id, asOf: opened })
+    expect(await refusal(swap)).toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date) } })
+    expect(await linesOf(c, event.id)).toEqual(lines)
+    // Bringing it back sooner does not free it while it is away.
+    await gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: lines[0]!.id, old: null }], times: own(event.gearOutAt, event.startsAt), asOf: opened })
+    const [line] = (await linesOf(c, event.id)).filter((l) => l.ownTimes)
+    await gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: { out: line!.outAt, back: line!.backAt } }], times: null, asOf: opened })
+    await later(new Date()) // seen, and still wanted
+    await remove(new Date())
+    expect(await linesOf(c, event.id)).toMatchObject([{ id: lines[0]!.id, outAt: event.startsAt }])
+  })
+
+  test('gear of a tentative event is taken off without a question', async () => {
+    const c = await makeCompany()
+    const item = await c.unitItem('Desk', 1)
+    const event = await c.event({ inHours: 3, gearOutAt: hoursFromNow(-0.05) })
+    await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 1, times: null })
+    await gear.removeGear(c.owner, { eventId: event.id, lineIds: (await linesOf(c, event.id)).map((l) => l.id), asOf: hoursFromNow(-1) })
+    expect(await linesOf(c, event.id)).toEqual([])
   })
 
   test('a line that is over can be brought back only with a unit in service', async () => {
@@ -381,7 +415,7 @@ describe('changing lines', () => {
     await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 1, times: own(event.startsAt, new Date()) })
     await setUnit(c, item.units[0]!.id, 'out_of_service')
     const [line] = await linesOf(c, event.id)
-    const bringBack = () => gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: { out: line!.outAt, back: line!.backAt } }], times: null })
+    const bringBack = () => gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line!.id, old: { out: line!.outAt, back: line!.backAt } }], times: null, asOf: new Date() })
     expect(await code(bringBack())).toBe('unit_not_bookable')
     await setUnit(c, item.units[0]!.id, 'in_service')
     await bringBack()
@@ -399,7 +433,7 @@ describe('changing lines', () => {
     expect(await messages()).toBe(1)
     await gear.addGear(c.owner, { eventId: event.id, itemId: item.id, quantity: 2, times: null })
     await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 2, times: null })
-    await gear.removeGear(c.owner, { eventId: event.id, lineIds: (await linesOf(c, event.id)).map((l) => l.id) })
+    await gear.removeGear(c.owner, { eventId: event.id, lineIds: (await linesOf(c, event.id)).map((l) => l.id), asOf: new Date() })
     expect(await linesOf(c, event.id)).toEqual([])
     expect(await messages()).toBe(1)
   })
@@ -486,9 +520,9 @@ describe('at the same moment (FR-EQP-5)', () => {
         return editEvent(c.owner, eventId, (tx, e) => tx.update(events).set({ startsAt: after(e.starts_at, by), endsAt: after(e.ends_at, by), gearOutAt: after(e.gear_out_at, by), gearBackAt: after(e.gear_back_at, by) }).where(eq(events.id, eventId)))
       }
       if (!line) return
-      if (choice === 6 && line.unitId) return gear.replaceUnit(c.owner, { eventId, lineId: line.id, unitId: pick(item.units).id })
-      if (Math.random() < 0.2) return gear.removeGear(c.owner, { eventId, lineIds: [line.id] })
-      return gear.setTimes(c.owner, { eventId, lines: [{ id: line.id, old: line.ownTimes ? { out: line.outAt, back: line.backAt } : null }], times })
+      if (choice === 6 && line.unitId) return gear.replaceUnit(c.owner, { eventId, lineId: line.id, unitId: pick(item.units).id, asOf: new Date() })
+      if (Math.random() < 0.2) return gear.removeGear(c.owner, { eventId, lineIds: [line.id], asOf: new Date() })
+      return gear.setTimes(c.owner, { eventId, lines: [{ id: line.id, old: line.ownTimes ? { out: line.outAt, back: line.backAt } : null }], times, asOf: new Date() })
     }
     const results: string[] = []
     await Promise.all(Array.from({ length: 12 }, async () => {

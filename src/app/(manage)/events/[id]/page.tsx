@@ -53,7 +53,7 @@ export default async function EventPage({ params }: Props) {
         )}
       >
         <div className="mt-2 grid justify-items-start gap-1">
-          <Tag look={event.status}>{status(event.closed && event.status === 'confirmed' ? 'closed' : event.status)}</Tag>
+          <Tag look={event.mark ?? event.status}>{status(event.mark ?? (event.closed && event.status === 'confirmed' ? 'closed' : event.status))}</Tag>
           <p className="mt-1 font-condensed text-xl font-semibold text-ink">
             {formatRange(show.from, show.to, zone)} {zone !== event.company_zone && <span className="font-normal text-soft">{zone.replaceAll('_', ' ')}</span>}
           </p>
@@ -73,7 +73,7 @@ export default async function EventPage({ params }: Props) {
             {t('page.cancelledText')} {event.called_off ? t('page.cancelledCalledOff') : event.closed && t('page.cancelledClosed')}
           </Notice>
         )}
-        {open && event.called_off && <Notice title={t('page.calledOffTitle')}>{t('page.calledOffText', { closes: formatDateTime(event.closes_at, zone) })}</Notice>}
+        {open && event.called_off && <Notice title={t('page.calledOffTitle')}>{t(event.mark === 'calledOff' ? 'page.calledOffEmpty' : 'page.calledOffText', { closes: formatDateTime(event.closes_at, zone) })}</Notice>}
         {event.closed && event.status === 'confirmed' && <Notice title={t('page.finishedTitle')}>{t('page.finishedText')}</Notice>}
         {event.closed && event.status === 'tentative' && <Notice title={t('page.neverConfirmedTitle')}>{t('page.neverConfirmedText')} {t('page.finishedText')}</Notice>}
         {open && event.status === 'tentative' && <Planning event={event} eventRef={ref} />}

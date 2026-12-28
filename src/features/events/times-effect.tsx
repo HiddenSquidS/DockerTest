@@ -94,7 +94,7 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
   const { preview, clashes, refused, overlaps, error } = state
   const tentative = plan.status === 'tentative'
   const event = { id: plan.eventId, timeZone, confirmed: !tentative }
-  const stops = tentative ? clashes.filter(stopsConfirming) : clashes
+  const stops = clashes.filter(stopsConfirming)
   const left = leftAlready(plan, changes, now)
   return (
     <Panel aria-live="polite">

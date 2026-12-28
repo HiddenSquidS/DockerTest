@@ -9,7 +9,7 @@ import type { ActionResult } from '@/lib/action'
 import { BookingList } from './booking-list'
 import { eventsIn, type BookingLine } from './bookings'
 
-/** Archives an item or retires a unit. While confirmed events still need it, it shows them instead (BR-9). */
+/** Archives an item or retires a unit. While confirmed events still need it, it shows them instead (BR-9); tentative ones are only named. */
 export function RemovalDialog({ id, title, blockedTitle, bookings, run, confirm, done, onClose, children }: {
   id: string
   title: string
@@ -35,7 +35,10 @@ export function RemovalDialog({ id, title, blockedTitle, bookings, run, confirm,
     )
   return (
     <Dialog open onOpenChange={onClose} title={title}>
-      <div className="grid gap-3">{children}</div>
+      <div className="grid gap-3">
+        {children}
+        {bookings.length > 0 && <><p>{t('tentative')}</p><BookingList lines={bookings} /></>}
+      </div>
       {remove.message && <Notice tone="error" className="mt-4">{remove.message}</Notice>}
       <Actions>
         <Button variant="danger" busy={remove.busy} onClick={() => remove.submit({ id })}>{confirm}</Button>

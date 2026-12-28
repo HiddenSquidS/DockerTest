@@ -78,11 +78,12 @@ export function addUnits(member: Member, { eventId, unitIds, times }: z.output<t
  * Another unit takes over a line. If the gear has already left, the old unit's line ends now and the new one has own
  * times from now until the old gear-back time (BR-9). If not, the new unit simply takes its place.
  */
-export function replaceUnit(member: Member, { eventId, lineId, unitId }: z.output<typeof replaceUnitSchema>): Promise<{ clashes: Clash[] }> {
+export function replaceUnit(member: Member, { eventId, lineId, unitId, asOf }: z.output<typeof replaceUnitSchema>): Promise<{ clashes: Clash[] }> {
   return editGear(member, eventId, async (tx, event) => {
     const now = new Date()
     const line = await unitLine(tx, eventId, lineId)
     const { running, window } = takeover(line, now)
+    requireSeenLeaving(line, asOf, now)
     if ((await requireBookable(tx, event, [unitId])) !== line.itemId) throw new AppError('invalid')
     if (running) await tx.update(eventUnits).set({ ownGearOutAt: line.gearOutAt, ownGearBackAt: now }).where(eq(eventUnits.id, lineId))
     else await tx.delete(eventUnits).where(eq(eventUnits.id, lineId))
@@ -102,7 +103,7 @@ export function setQuantity(member: Member, { eventId, lineId, quantity, oldQuan
 }
 
 /** Own times for one or several lines, or back to the event's times (BR-1, FR-EQP-4). */
-export function setTimes(member: Member, { eventId, lines: shown, times }: z.output<typeof setTimesSchema>): Promise<{ clashes: Clash[] }> {
+export function setTimes(member: Member, { eventId, lines: shown, times, asOf }: z.output<typeof setTimesSchema>): Promise<{ clashes: Clash[] }> {
   return editGear(member, eventId, async (tx, event) => {
     const now = new Date()
     const ids = shown.map((line) => line.id)
@@ -111,6 +112,7 @@ export function setTimes(member: Member, { eventId, lines: shown, times }: z.out
       if (old ? !line.hasOwnTimes || +old.out !== +line.gearOutAt || +old.back !== +line.gearBackAt : line.hasOwnTimes) throw new AppError('reload')
 
       const window = windowOf(event, times, now, line)
+      if (window.out > now) requireSeenLeaving(line, asOf, now)
       if (+window.back !== +line.gearBackAt) requireNotPast(window, now)
       const broughtBack = line.gearBackAt <= now && window.back > now
       if (line.unitId && broughtBack) await requireBookable(tx, event, [line.unitId])
@@ -121,9 +123,11 @@ export function setTimes(member: Member, { eventId, lines: shown, times }: z.out
   })
 }
 
-export function removeGear(member: Member, { eventId, lineIds }: z.output<typeof removeGearSchema>): Promise<void> {
-  return editGear(member, eventId, async (tx) => {
-    await linesOf(tx, eventId, lineIds)
+export function removeGear(member: Member, { eventId, lineIds, asOf }: z.output<typeof removeGearSchema>): Promise<void> {
+  return editGear(member, eventId, async (tx, event) => {
+    const now = new Date()
+    const lines = await linesOf(tx, eventId, lineIds)
+    if (event.status === 'confirmed') for (const line of lines) if (line.gearBackAt > now) requireSeenLeaving(line, asOf, now)
     await tx.delete(eventUnits).where(inArray(eventUnits.id, lineIds))
     await tx.delete(eventBulkItems).where(inArray(eventBulkItems.id, lineIds))
   })
@@ -231,6 +235,11 @@ function windowOf(event: EventNow, times: GearTimes, now: Date, saved?: Line): W
   const back = readTime(times.back, event.time_zone, saved?.gearBackAt)
   if (out >= back) throw new AppError('own_times_order')
   return { out, back: back < now && sameMinute(back, now) ? now : back } // "back now", typed without seconds
+}
+
+/** Gear that has left may be freed, but not by a page that still showed it as here (FR-EVT-4). */
+function requireSeenLeaving(line: Line, asOf: Date, now: Date) {
+  if (line.gearOutAt >= asOf && line.gearOutAt < now) throw new AppError('gear_just_left', { now, lineId: line.lineId })
 }
 
 function requireNotPast(window: Window, now: Date) {

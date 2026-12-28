@@ -1,15 +1,18 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
-import { crewOverlapConfirmations, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
+import { crewOverlapConfirmations, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { saveEvent } from '@/db/save-event'
 import { rows, withCompany } from '@/db/with-company'
 import { readPlan } from '@/features/events/plan'
 import { eventForm, eventPage, eventsBetween, listEvents, newEventDefaults } from '@/features/events/queries'
 import { saveEdit, saveMove, tryEditTimes, tryMove } from '@/features/events/save-times'
 import { createEventSchema, type EditEvent, type MoveEvent } from '@/features/events/schemas'
+import { getAttention } from '@/features/attention/queries'
 import { addShift } from '@/features/event-crew/service'
 import { callOffEvent, cancelEvent, confirmEvent, createEvent, restoreEvent, saveNotes, tryCancel, tryConfirm } from '@/features/events/service'
 import { proposeEdit, proposeMove, toInput, type EventPlan } from '@/features/events/times'
+import { getNextEvents } from '@/features/home/queries'
+import { getItem } from '@/features/inventory/queries'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { addLocal, localShift, toInstant, toLocal } from '@/lib/time'
 import { hoursFromNow, makeCompany } from './world'
@@ -333,6 +336,36 @@ describe('call off, gear still out', () => {
     await confirm(a, next.id)
     await expect(restoreEvent(a.owner, await ref(a, e.id))).rejects.toMatchObject({ code: 'event_called_off' })
     await expect(a.run((tx) => tx.update(events).set({ status: 'tentative' }).where(eq(events.id, e.id)))).rejects.toMatchObject({ constraint: 'events_called_off' })
+  })
+
+  test('wherever it is listed it only waits for its gear, until that is back', async () => {
+    const c = await makeCompany()
+    const { e, pa } = await concert(c)
+    const seen = async () => {
+      const upcoming = (await listEvents(c.owner, { view: 'upcoming' })).events.find((x) => x.id === e.id)
+      const [month] = await eventsBetween(c.owner, hoursFromNow(-24), hoursFromNow(24), {})
+      const home = (await getNextEvents(c.owner)).find((x) => x.id === e.id)
+      const [booking] = (await getItem(c.owner, pa.id))!.bookings
+      return [upcoming?.mark, month!.mark, home?.mark, booking?.calledOff]
+    }
+    expect(await seen()).toEqual([null, null, null, false])
+    await callOffEvent(c.owner, { ...(await ref(c, e.id)), gearBack: local(hoursFromNow(4)) })
+    expect(await seen()).toEqual(['gearStillOut', 'gearStillOut', 'gearStillOut', true])
+    expect((await eventPage(c.owner, e.id)).mark).toBe('gearStillOut')
+
+    // Gear that breaks needs no other unit: it goes nowhere any more.
+    await c.run((tx) => tx.update(equipmentUnits).set({ status: 'out_of_service' }).where(eq(equipmentUnits.id, pa.units[0]!.id)))
+    expect((await listEvents(c.owner, { view: 'upcoming' })).events[0]).toMatchObject({ id: e.id, gear_problem: false })
+    expect((await getAttention(c.owner)).flatMap((x) => x.causes)).toEqual([])
+
+    // All of its gear came back sooner: it stays open until the time that was entered, but nothing is out any more.
+    await c.run((tx) => tx.delete(eventBulkItems).where(eq(eventBulkItems.eventId, e.id)))
+    await c.run((tx) => tx.update(eventUnits).set({ ownGearOutAt: hoursFromNow(-2), ownGearBackAt: hoursFromNow(-1) }).where(eq(eventUnits.eventId, e.id)))
+    expect(await seen()).toEqual(['calledOff', 'calledOff', 'calledOff', undefined])
+    expect((await eventPage(c.owner, e.id)).mark).toBe('calledOff')
+
+    await past(c, e.id, { startsAt: hoursFromNow(-1), endsAt: hoursFromNow(-0.5), gearBackAt: hoursFromNow(-0.5) })
+    expect(await seen()).toEqual([undefined, null, undefined, undefined])
   })
 
   test('its gear can still come back earlier or later', async () => {

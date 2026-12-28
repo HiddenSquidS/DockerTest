@@ -6,6 +6,7 @@ import { eventNow } from '@/features/events/edit-event'
 import { requireManager, type Member } from '@/lib/permissions'
 import { formatRange } from '@/lib/time'
 import { GearRow } from './gear-row'
+import { stopsConfirming } from './groups'
 import { Picker } from './picker'
 import { eventGear, gearClashes } from './queries'
 
@@ -19,7 +20,9 @@ export async function GearSection({ member, eventId }: { member: Member; eventId
   const { event: row, editable, groups, clashes } = await withCompany(member.companyId, member.userId, async (tx) => {
     const event = await eventNow(tx, eventId)
     const editable = event.status !== 'cancelled' && event.closes_at > new Date()
-    return { event, editable, groups: await eventGear(tx, eventId), clashes: editable ? await gearClashes(tx, eventId) : [] }
+    const clashes = editable && !event.called_off_at ? await gearClashes(tx, eventId) : []
+    // A plan cannot take gear that is reserved for a confirmed event. The plan's own page says who has it.
+    return { event, editable, groups: await eventGear(tx, eventId), clashes: event.status === 'confirmed' ? clashes.filter(stopsConfirming) : clashes }
   })
   const event: EventInfo = { id: eventId, timeZone: row.time_zone, confirmed: row.status === 'confirmed', gearOutAt: row.gear_out_at, gearBackAt: row.gear_back_at, now: new Date() }
   const onEvent = Object.fromEntries(groups.map((group) => [group.itemId, group.lines.reduce((sum, line) => sum + (line.backAt > event.now ? line.quantity : 0), 0)]))

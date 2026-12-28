@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { inDays } from './events'
 import { gearData } from './gear-data'
 import { signInAs } from './sign-in'
 
@@ -88,6 +89,46 @@ test('a tentative event: a clash is shown at the line, and swapping the unit sol
   await expect(gear.getByText(mixer.label(2))).toBeVisible()
 })
 
+test('a refused item below the visible part of the list comes into view, and nothing says that it was added', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 })
+  const items = []
+  for (let i = 10; i < 22; i++) items.push(await data.pieces(`Row ${i}`, 5))
+  const gear = await openEvent(page, await data.event('Long list', 'confirmed', 1400, 1404))
+  await gear.getByRole('button', { name: 'Add equipment' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('searchbox').fill(`row ${data.tag}`)
+  await dialog.getByRole('button', { name: `Add ${items[0]!.name}` }).click()
+  await expect(dialog.getByText(`Added 1 × ${items[0]!.name}`)).toBeVisible()
+  const last = items.at(-1)!
+  await dialog.getByLabel(`How many ${last.name}`).fill('9')
+  await dialog.getByRole('button', { name: `Add ${last.name}` }).click()
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByText(/^Added/)).toHaveCount(0)
+})
+
+test('a confirmed event does not name plans that want its gear; the plan names the event that has it', async ({ page }) => {
+  const [desk, cable, riser] = [await data.units('Kept desk', 'KD', 1), await data.pieces('Kept cable', 50), await data.pieces('Old riser', 4)]
+  const [firm, plan] = [await data.event('Firm concert', 'confirmed', 1500, 1505), await data.event('Vague gala', 'tentative', 1500, 1505)]
+  const pieces = (event: string, item: string, quantity: number) => data.query('insert into event_bulk_items (company_id, event_id, item_id, quantity) select company_id, id, $2, $3 from events where id = $1', [event, item, quantity])
+  for (const event of [firm, plan]) {
+    await data.book(event, desk.units[0]!)
+    await pieces(event, cable.item, 30)
+  }
+  await pieces(plan, riser.item, 2)
+  await data.query('update equipment_items set archived_at = now() where id = $1', [riser.item])
+  const gear = await openEvent(page, firm)
+  await expect(gear.getByText(desk.label(1))).toBeVisible()
+  await expect(gear.getByText(/Vague gala|every plan/)).toHaveCount(0)
+  await expect(gear.getByRole('button', { name: /^Swap/ })).toHaveCount(0)
+  await page.goto(`/events/${firm}/edit`)
+  await page.getByLabel('Name', { exact: true }).fill(`Firm concert 2 ${data.tag}`)
+  await expect(page.getByText('All gear is available.')).toBeVisible()
+  await page.goto(`/events/${plan}`)
+  await expect(gear.getByText(`${desk.label(1)} is booked for`)).toContainText('Firm concert')
+  await expect(gear.getByText('20 of 50 are left, you planned 30.')).toBeVisible()
+  await expect(page.getByText('It is archived. Take it off this event and add another item.')).toBeVisible()
+})
+
 test('own times for all units of an item, and back to the event’s times', async ({ page }) => {
   const pa = await data.units('Early PA', 'EP', 2)
   const event = await data.event('Own times gig', 'confirmed', 800, 810)
@@ -172,11 +213,95 @@ test('gear that is out: going back to the event’s times warns first when they 
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: `Times of ${pa.label(1)}` }).click()
   await dialog.getByRole('button', { name: 'Use the event’s times' }).click()
-  await expect(dialog.getByText('This gear may already be out.')).toBeVisible()
+  const warning = dialog.getByText('This gear may already be out.')
+  await expect(warning).toBeVisible()
+  const typed = inDays(2)
+  const day = new RegExp(` ${Number(typed.slice(8))} `)
+  await dialog.getByRole('group', { name: 'Gear out' }).getByLabel('Date').fill(typed) // the warning goes by what was done last
+  await expect(warning).toContainText(day)
+  await dialog.getByRole('button', { name: 'Use the event’s times' }).click()
+  await expect(warning).not.toContainText(day)
   const { rows: [saved] } = await data.query('select own_gear_out_at from event_units where id = $1', [line])
   expect(saved.own_gear_out_at).not.toBeNull()
   await dialog.getByRole('button', { name: 'Use the event’s times' }).click()
   await expect(page.getByText('Times saved')).toBeVisible()
+})
+
+test('gear that leaves while the page is open is not freed without the warning', async ({ page }) => {
+  test.slow() // waits for it to leave, twice
+  const gone = (row: unknown) => expect.poll(() => Date.now() > (row as { leaves: Date }).leaves.getTime(), { timeout: 15_000 }).toBe(true)
+  const amp = await data.units('Leaving amp', 'LA', 3)
+  const event = await data.event('Leaving now', 'confirmed', 5, 9)
+  for (const unit of amp.units) await data.book(event, unit)
+  await signInAs(page, 'manager')
+  const { rows: [row] } = await data.query("update events set gear_out_at = now() + interval '10 seconds' where id = $1 returning gear_out_at as leaves", [event])
+  await page.goto(`/events/${event}`)
+  const gear = page.getByRole('region', { name: 'Equipment' })
+  await gear.getByRole('button', { name: `Change ${amp.name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: `Swap ${amp.label(1)}`, exact: true })).toBeVisible() // still here by the page's clock
+  await gone(row)
+  const left = async () => (await data.query('select asset_label, has_own_times from event_equipment where event_id = $1 order by asset_label', [event])).rows
+
+  await dialog.getByRole('button', { name: `Remove ${amp.label(1)}` }).click()
+  await expect(dialog.getByText('even if it is not back yet')).toBeVisible()
+  expect(await left()).toHaveLength(3)
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: amp.name })).toBeVisible()
+  expect(await left()).toHaveLength(2)
+
+  // The same for new times, on a page that was opened before it left
+  const { rows: [again] } = await data.query("update events set gear_out_at = now() + interval '10 seconds' where id = $1 returning gear_out_at as leaves", [event])
+  await page.reload()
+  await gear.getByRole('button', { name: `Change ${amp.name}` }).click()
+  await dialog.getByRole('button', { name: `Times of ${amp.label(2)}` }).click()
+  const [out, back] = [dialog.getByRole('group', { name: 'Gear out' }), dialog.getByRole('group', { name: 'Gear back' })]
+  await out.getByLabel('Date').fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10))
+  await back.getByLabel('Date').fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10))
+  await expect(dialog.getByText('This gear may already be out.')).toHaveCount(0)
+  await gone(again)
+  await dialog.getByRole('button', { name: 'Save times' }).click()
+  await expect(dialog.getByText('This gear may already be out.')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toContainText('nothing was changed yet')
+  expect((await left()).some((l) => l.has_own_times)).toBe(false)
+  await dialog.getByRole('button', { name: 'Save times' }).click()
+  await expect(page.getByText('Times saved')).toBeVisible()
+  expect((await left()).filter((l) => l.has_own_times)).toHaveLength(1)
+})
+
+test('gear that someone else let leave earlier is not freed by a page that shows the old time', async ({ page }) => {
+  const amp = await data.units('Early amp', 'EA', 1)
+  const event = await data.event('Leaves early', 'confirmed', 5, 9)
+  await data.book(event, amp.units[0]!)
+  const gear = await openEvent(page, event)
+  await gear.getByRole('button', { name: `Change ${amp.name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: `Swap ${amp.label(1)}`, exact: true })).toBeVisible()
+  await data.query('update events set gear_out_at = now() where id = $1', [event])
+  await dialog.getByRole('button', { name: `Remove ${amp.label(1)}` }).click()
+  await expect(dialog.getByText('even if it is not back yet')).toBeVisible()
+  expect((await data.query('select id from event_units where event_id = $1', [event])).rows).toHaveLength(1)
+})
+
+test('a unit that leaves while its swap is open is not entered as back unseen', async ({ page }) => {
+  test.slow() // waits for it to leave
+  const amp = await data.units('Swapped amp', 'SA', 2)
+  const event = await data.event('Leaving with it', 'confirmed', 5, 9)
+  await data.book(event, amp.units[0]!)
+  await signInAs(page, 'manager')
+  const { rows: [row] } = await data.query("update events set gear_out_at = now() + interval '12 seconds' where id = $1 returning gear_out_at as leaves", [event])
+  await page.goto(`/events/${event}`)
+  await page.getByRole('button', { name: `Change ${amp.name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: `Swap ${amp.label(1)}`, exact: true }).click()
+  await dialog.getByRole('radio', { name: amp.label(2) }).check()
+  await expect.poll(() => Date.now() > row.leaves.getTime(), { timeout: 20_000 }).toBe(true)
+  const use = dialog.getByRole('button', { name: `Use ${amp.label(2)}` })
+  await use.click()
+  await expect(dialog.getByRole('alert')).toContainText('nothing was changed yet')
+  await expect(dialog.getByText(`${amp.label(1)} is entered as back now.`)).toBeVisible()
+  await use.click()
+  await expect(page.getByText(`${amp.label(1)} swapped for ${amp.label(2)}`)).toBeVisible()
 })
 
 test('a shortage says who has how many and what is left', async ({ page }) => {

@@ -6,15 +6,20 @@ import classicTheme from '@fullcalendar/react/themes/classic'
 import '@fullcalendar/react/themes/classic/theme.css'
 import './month-view.css'
 import { useRouter } from 'next/navigation'
-import type { EventStatus } from './queries'
+import { cn } from '@/lib/cn'
+import type { CalledOffMark, EventStatus } from './queries'
 
+type Look = EventStatus | CalledOffMark
 /** Times are clock times of each event, "2027-01-05T18:00". */
-export type MonthEvent = { id: string; name: string; place: string; status: EventStatus; statusText: string; start: string; end: string }
+export type MonthEvent = { id: string; name: string; place: string; look: Look; statusText: string; start: string; end: string }
 
-const look: Record<EventStatus, string> = {
-  tentative: 'tentative-fill',
-  confirmed: 'border-[1.5px] border-congo bg-congo text-white',
-  cancelled: 'border-[1.5px] border-line bg-line text-soft line-through',
+/** The calendar's theme draws the background itself, so it is given the colours; a class would lose. */
+const looks: Record<Look, { color: string; contrastColor: string; className?: string }> = {
+  tentative: { color: 'var(--color-congo)', contrastColor: 'var(--color-ink)', className: 'tentative-fill' },
+  confirmed: { color: 'var(--color-congo)', contrastColor: 'white' },
+  cancelled: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
+  gearStillOut: { color: 'var(--color-wait)', contrastColor: 'var(--color-ink)' },
+  calledOff: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
 }
 
 /** One month as a grid. Moving between months is ordinary navigation, done by the page around it. */
@@ -38,12 +43,11 @@ export function MonthView({ month, today, events, label }: { month: string; toda
         dayMaxEvents={4}
         nextDayThreshold="06:00:00"
         eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
-        events={events.map((e) => ({ id: e.id, title: e.name, start: e.start, end: e.end, url: `/events/${e.id}`, contrastColor: e.status === 'confirmed' ? 'white' : 'var(--color-ink)', extendedProps: { status: e.status, statusText: e.statusText, place: e.place } }))}
-        eventClass={({ event }) => look[event.extendedProps.status as EventStatus]}
+        events={events.map((e) => ({ id: e.id, title: e.name, start: e.start, end: e.end, url: `/events/${e.id}`, ...looks[e.look], extendedProps: { cancelled: e.look === 'cancelled', statusText: e.statusText, place: e.place } }))}
         eventContent={({ event, timeText }) => (
           <span title={event.title} className="line-clamp-2 min-w-0 px-1.5 text-sm break-words max-sm:h-2.5">
             {timeText && <span className="max-sm:sr-only font-condensed tabular-nums">{timeText} </span>}
-            <span className="font-medium max-sm:sr-only">{event.title}</span>
+            <span className={cn('font-medium max-sm:sr-only', event.extendedProps.cancelled && 'line-through')}>{event.title}</span>
             <span className="sr-only">, {event.extendedProps.place}, {event.extendedProps.statusText}</span>
           </span>
         )}

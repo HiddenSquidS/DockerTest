@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { gearData } from './gear-data'
 import { bookOnEvent, createItem, unique, unitAction } from './inventory'
 import { signInAs } from './sign-in'
 
@@ -132,6 +133,25 @@ test('out of service shows the events first; retiring and archiving are refused 
   await unitAction(page, `${prefix}2`, 'Delete')
   await dialog.getByRole('button', { name: 'Delete unit' }).click()
   await expect(page.getByText('1 retired unit')).toBeHidden()
+})
+
+test('archiving an item names the tentative events that have it, as retiring a unit does', async ({ page }) => {
+  const data = await gearData()
+  const amp = await data.units('Planned amp', 'PLA', 1)
+  await data.book(await data.event('Vague party', 'tentative', 1600, 1604), amp.units[0]!)
+  await data.close()
+  await signInAs(page, 'owner')
+  await page.goto(`/inventory/${amp.item}`)
+  const dialog = page.getByRole('dialog')
+  const check = async () => {
+    await expect(dialog.getByText('Tentative events that have it will show a warning:')).toBeVisible()
+    await expect(dialog.getByRole('link', { name: `Vague party ${data.tag}` })).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+  await page.getByRole('button', { name: 'Archive' }).click()
+  await check()
+  await unitAction(page, amp.label(1), 'Retire')
+  await check()
 })
 
 test('a count cannot go below what is booked; the refusal gives the minimum and the event', async ({ page }) => {

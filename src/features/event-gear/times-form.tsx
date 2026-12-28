@@ -59,8 +59,8 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
 
   /** Asks once if that would make gear free that is out. */
   const useEventTimes = () => {
-    if (left && event.gearOutAt > event.now && !warned) setWarned(true)
-    else onSubmit(null)
+    setWarned(true)
+    if (warned || !left || event.gearOutAt <= event.now) onSubmit(null)
   }
 
   return (
@@ -73,7 +73,7 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <DateTimeInput label={t('out')} value={out} onChange={setOut} timeZone={event.timeZone} error={problem.out} />
+        <DateTimeInput label={t('out')} value={out} onChange={(value) => { setOut(value); setWarned(false) }} timeZone={event.timeZone} error={problem.out} />
         <div>
           <DateTimeInput label={t('back')} value={back} onChange={setBack} timeZone={event.timeZone} error={problem.back} />
           {left && start.back > event.now && <Button variant="quiet" size="small" className="mt-1 -ml-3" onClick={() => setBack(writeLocalTime(new Date(), event.timeZone))}>{t('backNow')}</Button>}
