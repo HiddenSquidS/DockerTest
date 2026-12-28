@@ -37,8 +37,6 @@ export type Message = {
   event: { id: string; name: string; place: Place; timeZone: string } & Times
   /** The place they know, only if they have to come to another one */
   oldPlace?: Place
-  /** They know another place, but have no shift to come to at the moment, so only an email tells the new one */
-  placeUnsaid?: boolean
   /** How things are after all messages to this person written up to then. Text, because a Date would lose the microseconds. */
   upTo: string
   /** The person can still open the event in the app */
@@ -66,17 +64,16 @@ export function besides(message: Message): { more: number; place?: string } {
 export const newPlace = ({ oldPlace, event: { place } }: Message) => (oldPlace?.name === place.name ? placeText(place) : place.name)
 export const placeText = ({ name, address }: Place) => [name, address].filter(Boolean).join(', ')
 
-/** What someone knows from a text: these shifts, and the place of the event */
+/** What a text says: these shifts with their times, and the place of the event */
 export type Named = { shifts: string[]; place: boolean }
 /**
- * What a push or SMS really tells: the first shift, all of a cancelled event, and those with nothing new but the place.
- * "+ 2 more" says neither which nor when. An email lists everything.
+ * What a push or SMS says: the first shift, or all of a cancelled event. "+ 2 more" says neither which nor when, and
+ * "is now at Fort" says no times. An email lists everything.
  */
 export function namedIn(message: Message): Named {
-  const { first } = headline(message)
-  const cancelled = wording(first) === 'event_cancelled'
-  const shifts = message.changes.filter((c) => c === first || c.kind === 'location_changed' || (cancelled && wording(c) === 'event_cancelled')).map((c) => c.shiftId)
-  return { shifts, place: !message.placeUnsaid }
+  const { first, kind } = headline(message)
+  const named = wording(first) === 'event_cancelled' ? message.changes.filter((c) => wording(c) === 'event_cancelled') : kind === 'location_changed' ? [] : [first]
+  return { shifts: named.map((c) => c.shiftId), place: Boolean(besides(message).place) }
 }
 
 /** Which text fits a change. A cancelled shift that still exists went with its whole event. */

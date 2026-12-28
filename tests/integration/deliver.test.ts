@@ -10,6 +10,7 @@ import { infobip } from '@/channels/infobip'
 import type { Channel } from '@/channels/outcome'
 import { pushSender } from '@/channels/push'
 import { smsSender } from '@/channels/sms'
+import { applyReport } from '@/channels/sms-report'
 import { saveEvent } from '@/db/save-event'
 import { employees, events, eventShifts, notificationDeliveries, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, type Tx } from '@/db/with-company'
@@ -210,6 +211,91 @@ describe('a message makes up for what the person missed', () => {
       { kind: 'times_changed', email: 'skipped:outdated:0', push: 'skipped:outdated:0', sms: 'skipped:outdated:0' },
       { kind: 'times_changed', email: 'skipped:outdated:0', push: 'skipped:outdated:0', sms: 'skipped:outdated:0' },
     ])
+  })
+
+  test('an SMS with the new place that never arrived is not covered by a later one without it', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await w.save(event.id, async (tx) => {
+      await tx.update(events).set({ locationName: 'Fort' }).where(eq(events.id, event.id))
+      await tx.update(eventShifts).set({ startsAt: hours(shift.startsAt, 1) }).where(eq(eventShifts.id, shift.id))
+    })
+    await w.deliverAll()
+    const withPlace = await w.messageOf(person.id)
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 2), hours(shift.endsAt, 2))
+    await w.deliverAll()
+    expect(smsTexts().slice(1).map((t) => t.includes('Fort'))).toEqual([true, false]) // told once
+    expect(await untold(w, person)).toEqual([])
+    await applyReport({ reference: `${w.companyId}_${withPlace}`, delivered: false }) // hours later
+    expect(await untold(w, person)).toEqual([{ changes: [], oldPlace: 'City Park' }])
+  })
+
+  test('a push about the place does not count as telling the new times', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    await w.deliverAll()
+    const moved = await w.messageOf(person.id)
+    await w.device(person.id)
+    await newPlace(w, event.id, 'Fort')
+    await w.deliverAll()
+    expect((await w.states(person.id)).at(-1)).toMatchObject({ kind: 'location_changed', push: 'sent:1' })
+    expect(await untold(w, person)).toEqual([])
+    await applyReport({ reference: `${w.companyId}_${moved}`, delivered: false })
+    expect(await untold(w, person)).toEqual([{ changes: ['times_changed'], oldPlace: null }])
+  })
+
+  test('told by SMS, the email still says it when it gets through, also after a push about the place', async () => {
+    const w = await world()
+    const person = await w.person()
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    mail.react = () => '451 later'
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    await w.deliverAll()
+    await w.device(person.id)
+    await newPlace(w, event.id, 'Fort')
+    await w.deliverAll()
+    mail.react = () => undefined
+    await w.makeDue()
+    await w.deliverAll()
+    expect((await w.states(person.id)).slice(1)).toMatchObject([{ kind: 'times_changed', email: 'sent:2' }, { kind: 'location_changed', email: 'sent:2' }])
+  })
+
+  test('moved and moved back while it is unclear whether the first SMS arrived: they are told the times again', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    provider.react = () => 'hang'
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    await w.deliverAll()
+    expect((await w.states(person.id)).at(-1)).toMatchObject({ sms: 'pending:sms_unknown:1' })
+    await w.makeDue() // the retry comes first, and finds nothing left to say
+    provider.react = () => ({ status: 201 })
+    await w.moveShift(event.id, shift.id, shift.startsAt, shift.endsAt)
+    await w.deliverAll()
+    expect((await w.states(person.id)).slice(1)).toMatchObject([{ sms: 'skipped:outdated:1' }, { kind: 'times_changed', sms: 'sent:1' }])
+    expect(smsTexts().at(-1)).toMatch(/^Shift time changed/)
+  })
+
+  test('the place changed and changed back while it is unclear whether the first email arrived: told again', async () => {
+    const w = await world()
+    const person = await w.person({ phone: null })
+    const { event } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    mail.react = (step) => (step === 'message' ? 'cut' : undefined)
+    await newPlace(w, event.id, 'Fort')
+    await w.deliverAll()
+    mail.react = () => undefined
+    await newPlace(w, event.id, 'City Park')
+    await w.deliverAll()
+    expect((await w.states(person.id)).at(-1)).toMatchObject({ kind: 'location_changed', email: 'sent:1' })
+    expect(mails().at(-1)).toMatch(/New place: City Park\s+Old place: Fort/)
   })
 })
 

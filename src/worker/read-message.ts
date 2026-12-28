@@ -31,8 +31,11 @@ type Row = {
   contact_email: string | null
   company_time_zone: string
 }
-/** A row of app.untold(): `change` is null if there are changes the person has not heard of, but nothing to say about them */
-type Untold = { shift_id: string | null; change: NotificationKind | null; old_starts_at: string | null; old_ends_at: string | null; old_time_zone: string | null; old_place: [string, string | null] | null }
+/**
+ * A row of app.untold(): `change` is null if there are changes the person has not heard of, but nothing to say about them.
+ * `unclear`: one of these messages was handed over, but no answer came, so they may have heard of it after all.
+ */
+type Untold = { shift_id: string | null; change: NotificationKind | null; message_ids: string[]; unclear: boolean; old_starts_at: string | null; old_ends_at: string | null; old_time_zone: string | null; old_place: [string, string | null] | null }
 type ShiftNow = { id: string; name: string; starts_at: Date; ends_at: Date; duty: string | null; response: string | null; asked_because: string | null }
 
 /**
@@ -44,7 +47,9 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
   const [n] = await rows<Row>(
     tx,
     sql`select n.company_id, n.is_urgent, n.data, app.live_changes(n.id) as changes, n.employee_id,
-               (select jsonb_agg(u) from app.untold(n.employee_id, n.event_id) u) as untold,
+               (select jsonb_agg(to_jsonb(u) || jsonb_build_object('unclear', exists (
+                  select from notification_deliveries d where d.notification_id = any (u.message_ids) and d.attempts > 0 and (d.last_error like '%unknown' or d.last_error = 'outdated'))))
+                  from app.untold(n.employee_id, n.event_id) u) as untold,
                greatest(n.created_at, (select max(o.created_at) from notifications o where o.employee_id = n.employee_id and o.event_id = n.event_id and o.kind <> 'declined'),
                         (select max(l.at) from audit_log l where l.subject_id = n.event_id and l.table_name = 'events')) as up_to, -- a new place is not always worth a message
                p.full_name, p.email, p.phone, p.user_id is not null as has_login, p.deactivated_at is null as is_active,
@@ -74,19 +79,20 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.employeeId, n.employee_id))
 
-  const oldPlace = oldPlaceFor(n)
+  const untold = (n.untold ?? []).filter((u) => u.change || (u.message_ids.includes(id) && !u.unclear))
+  const oldPlace = oldPlaceFor(n, untold)
   return {
     id,
     companyId: n.company_id,
     isUrgent: n.is_urgent,
     changes: (n.changes ?? [])
-      .flatMap((change) => stillToSay(change, n.untold ?? []))
+      .flatMap((change) => stillToSay(change, untold))
       .filter((change) => change.change !== 'location_changed' || oldPlace)
-      .map((change) => readChange(change, shifts.find((s) => s.id === change.shift_id))),
+      .map((change) => readChange(change, shifts.find((s) => s.id === change.shift_id)))
+      .filter(({ kind, was, now }) => !(kind === 'times_changed' && was && now && +was.startsAt === +now.startsAt && +was.endsAt === +now.endsAt)), // back at the old times
     person: { name: n.full_name, email: n.email, phone: n.phone, hasLogin: n.has_login, isActive: n.is_active, devices },
     event: { id: n.event_id, name: n.event_name, place: { name: n.location_name, address: n.location_address }, timeZone: n.time_zone, startsAt: n.starts_at, endsAt: n.ends_at },
     oldPlace,
-    placeUnsaid: !oldPlace && Boolean(n.untold?.some((u) => !u.shift_id && isElsewhere(n, u.old_place!))),
     upTo: n.up_to,
     seesEvent: n.sees_event,
     declinedBy: n.declined_by ?? undefined,
@@ -96,7 +102,8 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
 
 /**
  * One change of the message, as it stands for this person. If they already know it, from another channel, the message
- * repeats what it was written for: people do not read every channel.
+ * repeats what it was written for: people do not read every channel. A cancellation is sent even if no question reached
+ * them as far as we know.
  */
 function stillToSay(change: NotificationChange, untold: Untold[]): NotificationChange[] {
   if (change.change === 'declined') return [change] // to a manager, about someone else
@@ -106,9 +113,9 @@ function stillToSay(change: NotificationChange, untold: Untold[]): NotificationC
 }
 
 /** The place the person knows, if they have to come to another one */
-function oldPlaceFor(n: Row): Place | undefined {
+function oldPlaceFor(n: Row, untold: Untold[]): Place | undefined {
   if (n.declined_by) return
-  const missed = n.untold?.find((u) => !u.shift_id)
+  const missed = untold.find((u) => !u.shift_id)
   const old = missed ? missed.change && missed.old_place : n.changes?.some((c) => c.change !== 'cancelled' && c.change !== 'removed') && n.data.old_place
   return old && isElsewhere(n, old) ? { name: old[0], address: old[1] } : undefined
 }

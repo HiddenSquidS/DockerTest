@@ -632,6 +632,9 @@ SELECT pg_temp.knows('read, with the new place', 85, 'nothing');
 SELECT t.save(85, $$UPDATE events SET location_name = 'Fort' WHERE id = t.a(4,85)$$), pg_temp.shift_to(85, 94, '11:00'), pg_temp.read(85, 94) \g /dev/null
 UPDATE notification_deliveries d SET told_place = false FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.told_until = (SELECT max(created_at) FROM notifications WHERE event_id = t.a(4,85));
 SELECT pg_temp.knows('a text without the place: it is still to be told', 85, 'location_changed (Arena)');
+UPDATE notification_deliveries d SET told_place = false FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.status = 'sent';
+SELECT pg_temp.knows('no text named a place: they know the one of the time when they first heard', 85, 'location_changed (Hall)');
+UPDATE notification_deliveries d SET told_place = true FROM notifications n WHERE n.id = d.notification_id AND n.event_id = t.a(4,85) AND d.status = 'sent' AND d.told_until < (SELECT max(created_at) FROM notifications WHERE event_id = t.a(4,85));
 UPDATE shift_assignments SET response = 'declined', responded_at = clock_timestamp(), responded_by = employee_id WHERE shift_id = t.a(5,94);
 SELECT t.save(85, $$UPDATE events SET location_name = 'Hall' WHERE id = t.a(4,85)$$) \g /dev/null
 SELECT t.save(85, $$UPDATE shift_assignments SET response = 'pending', responded_at = NULL, responded_by = NULL, asked_at = clock_timestamp() WHERE shift_id = t.a(5,94)$$) \g /dev/null

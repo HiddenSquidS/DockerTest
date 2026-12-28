@@ -16,7 +16,7 @@ export const smsKinds = ['cancelled', 'times_changed', 'assigned', 'asked_again'
  */
 export const smsText = (message: Message): string => write(message).text
 
-/** What this person knows after reading it. Nothing if the new place did not fit: then a manager has to tell them. */
+/** What it says. It counts for nothing if the new place did not fit: then a manager has to tell them. */
 export const namedInSms = (message: Message): Named => (write(message).complete ? namedIn(message) : { shifts: [], place: false })
 
 function write(message: Message): { text: string; complete: boolean } {

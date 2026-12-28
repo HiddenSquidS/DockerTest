@@ -137,7 +137,7 @@ One transaction per delivery. Each channel has its own loop, so a hanging mail s
 
 1. For each company (`app.company_ids()`, then `withCompany`), take **one** due row of this channel with `FOR UPDATE SKIP LOCKED`. This is query 5.14 of the schema document. One row, not ten, so that a crash repeats at most one send per loop. If something fails, log its code and go on with the next company.
 2. Build the text from what is still true of the message (`app.live_changes`) and from what this person does not know yet about its shifts and the place (`app.untold`: the rule in FR-EVT-7). Both are worked out inside the query, just before each send. Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
-3. Send with a 10-second limit while the row stays locked, store the outcome, commit. With `sent`, store what the text said: `told_until`, `told_shifts` and `told_place`. An email lists every shift, a push or SMS names one, and an SMS too short for the new place counts for nothing.
+3. Send with a 10-second limit while the row stays locked, store the outcome, commit. With `sent`, store what the text said: `told_until`, `told_shifts` and `told_place`. An email lists every shift, a push or SMS names one, the place counts only if the text has it, and an SMS too short for the new place counts for nothing.
 
 | What happened | Row becomes |
 |---|---|

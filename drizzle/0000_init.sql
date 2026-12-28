@@ -849,7 +849,7 @@ CREATE TABLE notification_deliveries (
   -- What the text said, because a retry says what is true by then, and push and SMS name only some shifts:
   told_until      timestamptz,               -- the text says how things were at this moment
   told_shifts     uuid[],                    -- the shifts it named; see app.untold()
-  told_place      boolean,                   -- false: they know another place than that of the event, and it did not say so
+  told_place      boolean,                   -- it named the place
   PRIMARY KEY (company_id, notification_id, channel),
   CONSTRAINT notification_deliveries_sent_has_time CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
   CONSTRAINT notification_deliveries_sent_says_what CHECK (status <> 'sent' OR num_nulls(told_until, told_shifts, told_place) = 0),
@@ -928,7 +928,8 @@ END $$;
 --     what a text that got through said about it (notification_deliveries.told_until and told_shifts)
 --     what a manager told them ("I told them": all up to that message)
 --     how it was when they, or a manager for them, last answered for it
---   They know the place from any of these about any shift of the event, but from a text only if told_place.
+--   They know the place from any of these about any shift of the event, but from a text only if told_place. If none said
+--   it, they looked it up when they first heard of the event.
 --   So the times they know are the old times of the first message after that moment, and the place is read from the
 --   audit log, because a new place is not told to everyone: not while the event is tentative, not after a no.
 --   change: what to say. NULL: nothing, for example because all was changed back, or they never knew of the shift
@@ -958,7 +959,8 @@ AS $$
     SELECT h.shift_id, max(h.until) AS until FROM (SELECT * FROM spoken UNION ALL SELECT s, told.told_until FROM told, unnest(told.told_shifts) s) h
      WHERE h.until IS NOT NULL GROUP BY h.shift_id
   ), knows_place AS MATERIALIZED (
-    SELECT max(h.until) AS until FROM (SELECT until FROM spoken UNION ALL SELECT told_until FROM told WHERE told_place) h
+    SELECT coalesce(max(h.until) FILTER (WHERE h.place), min(h.until)) AS until
+      FROM (SELECT until, true AS place FROM spoken UNION ALL SELECT told_until, told_place FROM told) h
   ), missed AS (
     SELECT x.shift_id, k.until, min(x.created_at) AS since, (array_agg(x.entry ORDER BY x.created_at))[1] AS first, array_agg(x.id ORDER BY x.created_at) AS ids,
            (array_agg(x.entry ->> 'name' ORDER BY x.created_at DESC))[1] AS name,

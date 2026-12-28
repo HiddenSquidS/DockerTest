@@ -3,9 +3,9 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 374 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 375 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-This version was tested on PostgreSQL 18.7, the version planned for production: all 374 checks pass. An earlier version also passed on 16.16.
+This version was tested on PostgreSQL 18.7, the version planned for production: all 375 checks pass. An earlier version also passed on 16.16.
 
 **In short:** 16 business tables, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
@@ -176,7 +176,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 - **`data`** holds only what can no longer be read later: per shift its id, what changed, its name and times before the save, with `old_time_zone` if the event's time zone changed too (show the old times in that zone), and whether their yes was undone, plus the old place. Current times and names are read when sending.
 - **Nothing is sent** about a tentative event or a shift that is over (both before and after the change), or to inactive people. One exception: someone who has not heard yet that a shift was moved into the past, and is taken off it now, is told. Only people who had been asked and had not declined hear about a change or cancellation.
 - **Outdated messages.** A retry can come hours later. `app.live_changes` returns the part of a message that is still true, or NULL. The worker calls it just before each send. Example: the time changes while the SMS provider is down, then the event is cancelled. When the provider is back, only the cancellation goes out. If the event was restored and confirmed again meanwhile, "cancelled" is dropped instead.
-- **What someone still has to be told.** `app.untold($employee, $event)` compares what they know with what is true, by the rule in FR-EVT-7 of the requirements: one row per shift with a change they have not heard of, and one for the place. It is the only place with this rule. The worker, "Needs attention" (query 5.13) and `app.tell_crew` all ask it. It relies on what each delivery stores when it is `sent`: `told_shifts` and `told_place` (what the text named) and `told_until` (the last message to this person or change of the event that the text took into account, because a retry says what is true by then). `shift_assignments.answered_at` keeps the last answer when a change undoes it. The place they know is read from the audit log, because a new place is not always told: not while the event is tentative, not after a no.
+- **What someone still has to be told.** `app.untold($employee, $event)` compares what they know with what is true, by the rule in FR-EVT-7 of the requirements: one row per shift with a change they have not heard of, and one for the place. It is the only place with this rule. The worker, "Needs attention" (query 5.13) and `app.tell_crew` all ask it. It relies on what each delivery stores when it is `sent`: `told_shifts` and `told_place` (what the text named; if none named the place, they know the one of the time when they first heard) and `told_until` (the last message to this person or change of the event that the text took into account, because a retry says what is true by then). `shift_assignments.answered_at` keeps the last answer when a change undoes it. The place they know is read from the audit log, because a new place is not always told: not while the event is tentative, not after a no.
 
 A trigger decides `is_urgent` and adds the delivery rows: `email` and `push` always, `sms` only if urgent. `shift_starts_at` holds the start of the earliest shift concerned; it is required for `assigned` and `asked_again`. A delivery is `pending`, then `sent` (accepted by the provider), `failed` (given up after 24 hours) or `skipped` (outdated, or nowhere to send it).
 
@@ -346,8 +346,8 @@ ON CONFLICT (company_id, employee_id, shift_id, other_shift_id) DO UPDATE
 -- 5.9 Employee answers one shift, in one transaction. The locks must come first: folded into the UPDATE as
 -- conditions, a move or a deactivation happening at that moment is missed and a yes counts that should not.
 SELECT id FROM employees WHERE id = $employee AND deactivated_at IS NULL FOR SHARE;   -- no row: refuse
-SELECT s.starts_at, s.ends_at, e.status FROM events e JOIN event_shifts s ON s.event_id = e.id WHERE s.id = $shift FOR SHARE;
---   times differ from what the page showed, the shift is over, or status is not confirmed: refuse and show the new state
+SELECT s.starts_at, s.ends_at, e.status, e.location_name, e.location_address FROM events e JOIN event_shifts s ON s.event_id = e.id WHERE s.id = $shift FOR SHARE;
+--   times or place differ from what the page showed, the shift is over, or status is not confirmed: refuse and show the new state
 UPDATE shift_assignments SET response = $answer, responded_at = now(), responded_by = $employee
 WHERE shift_id = $shift AND employee_id = $employee;
 

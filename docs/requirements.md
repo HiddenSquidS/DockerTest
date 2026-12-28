@@ -152,11 +152,11 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Tentative event: gear that is no longer available (only on the home page; the event page has a panel "Not ready to confirm") | The gear is swapped, removed or free again |
 | A crew member who does not know something they have to be told, because no message about it reached them, including about a cancelled event (FR-NOT-2) | They know it: a message says it, they answer or their answer is recorded, or a manager marks "I told them". Or it no longer matters: all was changed back, the shift is over, or the event has closed |
 
-- **What someone still has to be told is the difference between what they know and what is true.** For every shift and for the place they know what the last text that reached them said, what a manager told them, or how it was when they last answered (or a manager recorded their answer), whichever is latest. A push or SMS counts only for what it names, not for "+ 2 more". Everything after that is compared with now:
+- **What someone still has to be told is the difference between what they know and what is true.** For every shift and for the place they know what the last text that reached them said, what a manager told them, or how it was when they last answered (or a manager recorded their answer), whichever is latest. A push or SMS counts only for what it names, not for "+ 2 more", and not for a place it does not mention. If the operator reports later that an SMS did not arrive, it counts for nothing. Everything after that is compared with now:
   - They expect to come, and the times are others: the times they know and those of now, however many changes lie between.
   - They expect to come, and no longer have to: cancelled or taken off, with the times they know, also if the shift was meanwhile moved into the past.
   - They never knew of the shift, or it was over and is now moved ahead: the question whether they can work it. If they are not on it any more either, nothing.
-  - Moved and moved back: nothing, but if their yes was undone by it, the question again.
+  - Moved and moved back: nothing, but if their yes was undone by it, the question again. If no answer came for a message in between, it may have arrived after all, so they are told the times again.
   - The event is at another place than the one they know, and they have a shift ahead: the new and the old place.
 - A person has one entry per event with all of this. It is not listed as unanswered too. It waits up to 10 minutes while a newer message about the same shift is being sent.
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
@@ -177,7 +177,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-CREW-4 Accept or decline each shift [D].** An employee answers every shift separately on the PWA, and can change an answer until that shift ends. A declined shift stays visible to them, marked "Declined", until then.
 - The manager sees the state (not asked yet, pending, accepted, declined) and when it changed.
-- If the shift's times changed after the employee opened the page, the answer is refused and the new times are shown.
+- If the shift's times or the event's place changed after the employee opened the page, the answer is refused and the new times or place are shown. So an answer always means that they know both.
 - An answered shift stays in its place, marked, until the page is opened again or the person comes back to it. If the next one moved up at once, a second tap would answer that one too.
 
 **FR-CREW-5 Answer on someone's behalf [A].** Once the event is confirmed, a manager can record accepted or declined, for people without a login or who replied by phone. The event shows who recorded it.
@@ -234,7 +234,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-NOT-2 Delivery [A].** Each channel is sent, retried and recorded separately.
 - A failed message never blocks or undoes the change. It is retried for 24 hours. Beside that person on the event page, managers see per channel "not delivered yet, the app keeps trying" from the first failure, and "not delivered" once it is given up. A missing email address, phone number or device is shown as "not possible".
 - Before confirming, moving, editing or cancelling, the manager sees who gets a message, whether an SMS goes out, and separately whom the app cannot reach, with their phone number, to call them. "2 people are told" counts only those who get a message.
-- **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again.
+- **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again. It also goes to someone whom no request reached as far as the app knows.
 - What no message has told a crew member appears in "Needs attention" (FR-EVT-7), so that someone can call. This includes a new place that did not fit into an SMS. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
 
 **FR-NOT-3 Phone numbers [A].** Stored with country code, for example +38970123456, because SMS needs it. A local number such as 070 123 456 is completed with the company's country code (+389). Anything else is refused with an example.

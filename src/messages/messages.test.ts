@@ -77,13 +77,13 @@ describe('SMS', () => {
     expect(pushPayload(address).notification.body).toContain('Fort, Gate 2')
   })
 
-  test('what a push or SMS tells: the first shift, not "+ 1 more", and nothing if the new place did not fit', () => {
+  test('what a push or SMS says: the first shift, not "+ 1 more", a place only if it names it, and nothing if the new place did not fit', () => {
     const two = [change('times_changed'), change('times_changed', { shiftId: 's2' })]
-    expect(namedIn(message(two))).toEqual({ shifts: ['s1'], place: true })
-    expect(namedIn(message([...two, change('location_changed', { shiftId: 's3' })]))).toEqual({ shifts: ['s1', 's3'], place: true })
-    expect(namedIn(message([change('cancelled'), change('cancelled', { shiftId: 's2' })]))).toEqual({ shifts: ['s1', 's2'], place: true }) // the whole event
-    expect(namedIn(message([change('cancelled', { now: undefined }), change('cancelled', { shiftId: 's2', now: undefined })]))).toEqual({ shifts: ['s1'], place: true })
-    expect(namedIn(message(two, { placeUnsaid: true })).place).toBe(false)
+    expect(namedIn(message(two))).toEqual({ shifts: ['s1'], place: false })
+    expect(namedIn(message([...two, change('location_changed', { shiftId: 's3' })], { oldPlace: { name: 'Fort', address: null } }))).toEqual({ shifts: ['s1'], place: true })
+    expect(namedIn(message([change('location_changed')], { oldPlace: { name: 'Fort', address: null } }))).toEqual({ shifts: [], place: true }) // no word about times
+    expect(namedIn(message([change('cancelled'), change('cancelled', { shiftId: 's2' })])).shifts).toEqual(['s1', 's2']) // the whole event
+    expect(namedIn(message([change('cancelled', { now: undefined }), change('cancelled', { shiftId: 's2', now: undefined })])).shifts).toEqual(['s1'])
     const moved = message(two, { oldPlace: { name: 'City Hall', address: null } })
     expect(namedInSms(moved)).toEqual({ shifts: ['s1'], place: true })
     vi.stubEnv('APP_URL', `https://${'a'.repeat(75)}.example.com`)
