@@ -23,7 +23,7 @@ test('on a phone: one person on several shifts, a no, and asking again', async (
   await dialog.getByRole('checkbox', { name: 'Show' }).check()
   await dialog.getByLabel('Job on Show').fill('Lights')
   await dialog.getByRole('button', { name: 'Add to 2 shifts' }).click()
-  await expect(page.getByText(`${vera.name} added to 2 shifts. 1 person gets a message.`)).toBeVisible()
+  await expect(page.getByText(`${vera.name} added to 2 shifts.`, { exact: true })).toBeVisible() // and nobody gets a message
 
   await crew.getByRole('button', { name: `Change ${vera.name} on Show` }).click()
   await dialog.getByRole('button', { name: 'Record a no' }).click()

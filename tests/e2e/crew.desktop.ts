@@ -27,7 +27,7 @@ test('a manager plans the crew: first shift, people, a clash, then answers and n
   await dialog.getByRole('checkbox', { name: boris.name }).check()
   await dialog.getByRole('button', { name: 'Add 2 people' }).click()
   await expect(dialog.getByText('Two shifts at the same time')).toBeVisible()
-  await expect(dialog).toContainText(`${boris.name} would be on both`)
+  await expect(dialog).toContainText(`Load-out (${rival.name}, tentative)`)
   await dialog.getByRole('button', { name: 'Allow and save' }).click()
   await expect(dialog).toBeHidden()
   await expect(crew.getByText('2 not asked yet')).toBeVisible()
