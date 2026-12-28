@@ -1,8 +1,11 @@
 import { sql } from 'drizzle-orm'
 import { saveEvent } from '@/db/save-event'
 import { rows, withCompany, type Tx } from '@/db/with-company'
+import type { Phone } from '@/features/event-crew/queries'
 import { AppError } from '@/lib/errors'
 import { requireManager, type Member } from '@/lib/permissions'
+import { formatPhone } from '@/lib/phone'
+import { smsIsOn } from '@/lib/sms'
 
 export type EventNow = {
   id: string
@@ -42,25 +45,42 @@ const change = <T>(tx: Tx, eventId: string, fn: Change<T>, allow: Allow) =>
  * Every change to an event by a manager goes through here: details, times, status, gear, shifts and crew. It checks
  * the role, locks the event, refuses cancelled and closed events (BR-7, BR-15), and tells the crew what changed.
  * `allow` opens it for the few actions that are for exactly those events (restoring; notes of a closed event).
+ * `told`: how many people get a message.
  */
 export async function editEvent<T>(member: Member, eventId: string, fn: Change<T>, allow: Allow = {}): Promise<{ result: T; told: number }> {
   requireManager(member)
-  return withCompany(member.companyId, member.userId, (tx) => change(tx, eventId, fn, allow))
+  return withCompany(member.companyId, member.userId, async (tx) => {
+    const { result, told } = await change(tx, eventId, fn, allow)
+    return { result, told: told && (await toldNow(tx, eventId)).filter((p) => p.reached).length }
+  })
 }
 
-/** Someone a save would send a message to. `urgent`: by SMS too. */
-export type Told = { name: string; kind: string; urgent: boolean }
+/**
+ * Someone a save has something to tell. `reached`: the app has a way to do so (FR-CREW-3), if not, a manager has to
+ * call. `sms`: an SMS is among them.
+ */
+export type Told = { name: string; reached: boolean; sms: boolean; phone: Phone | null }
 
-/** What the same change would do: makes it, reads the messages it would send, and undoes everything. */
+/** The people this transaction has a message for */
+async function toldNow(tx: Tx, eventId: string): Promise<Told[]> {
+  const people = await rows<{ name: string; phone: string | null; direct: boolean; urgent: boolean }>(tx, sql`
+    select p.full_name as name, p.phone, n.is_urgent as urgent,
+           p.email is not null or exists (select from push_subscriptions d where d.employee_id = p.id) as direct
+      from notifications n join employees p on p.id = n.employee_id
+     where n.event_id = ${eventId} and n.created_at = now() order by p.full_name, p.id`)
+  return people.map(({ name, phone, direct, urgent }) => {
+    const sms = urgent && phone !== null && smsIsOn()
+    return { name, reached: direct || sms, sms, phone: phone ? { number: phone, text: formatPhone(phone) } : null }
+  })
+}
+
+/** What the same change would do: makes it, reads whom it would tell, and undoes everything. */
 export async function tryEdit<T>(member: Member, eventId: string, fn: Change<T>, allow: Allow = {}): Promise<{ result: T; told: Told[] }> {
   requireManager(member)
   return preview((undo) =>
     withCompany(member.companyId, member.userId, async (tx) => {
       const { result } = await change(tx, eventId, fn, allow)
-      const told = await rows<Told>(tx, sql`
-        select p.full_name as name, n.kind, n.is_urgent as urgent from notifications n join employees p on p.id = n.employee_id
-        where n.event_id = ${eventId} and n.created_at = now() order by p.full_name`)
-      undo({ result, told })
+      undo({ result, told: await toldNow(tx, eventId) })
     }),
   )
 }

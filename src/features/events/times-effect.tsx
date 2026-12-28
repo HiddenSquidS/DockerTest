@@ -99,11 +99,9 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
           </div>
         )}
         {preview && !refused && (
-          <div>
-            <p>
-              {tentative ? t('effect.tentative') : t('effect.told', { count: preview.told.length })} {preview.askAgain > 0 && t('effect.again', { count: preview.askAgain })}
-            </p>
-            <TellNames told={preview.told} />
+          <div className="grid gap-3">
+            <TellNames told={preview.told} summary={(count) => (tentative ? t('effect.tentative') : t('effect.told', { count }))} />
+            {preview.askAgain > 0 && <p>{t('effect.again', { count: preview.askAgain })}</p>}
             {plan.hasGear && !stops.length && <p>{t('effect.gearFine')}</p>}
           </div>
         )}

@@ -69,10 +69,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
         {view.look && !blocked && (
           <div className="grid gap-4">
             <p>{t('confirm.gear', { count: event.pieces })}</p>
-            <div>
-              <p>{t('confirm.asked', { count: view.look.told.length })} {view.look.told.some((p) => p.urgent) && t('confirm.sms')}</p>
-              <TellNames told={view.look.told} />
-            </div>
+            <TellNames told={view.look.told} summary={(count) => t('confirm.asked', { count })} />
             {overlaps.length > 0 && (
               <div>
                 <Notice tone="warn" title={t('confirm.overlapsTitle', { count: new Set(overlaps.map((o) => o.employeeId)).size })} />
@@ -106,12 +103,7 @@ export function CancelEvent({ event }: { event: EventRef }) {
   })
   const cancel = (gearIsHere: boolean) => cancelled.submit({ ...refOf(event), gearIsHere })
   const look = view.look
-  const told = look && (
-    <div>
-      <p>{event.status === 'tentative' ? t('cancel.tentative') : t('cancel.told', { count: look.told.length })}</p>
-      <TellNames told={look.told} />
-    </div>
-  )
+  const told = look && <TellNames told={look.told} summary={(count) => (event.status === 'tentative' ? t('cancel.tentative') : t('cancel.told', { count }))} />
   return (
     <>
       <Button variant="danger" onClick={() => { cancelled.clear(); view.change(true) }}>{t('page.cancel')}</Button>

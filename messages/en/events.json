@@ -118,8 +118,11 @@
     "wantedText": "The first event to be confirmed gets it."
   },
   "told": {
-    "byAll": "By email, push and SMS: {names}.",
-    "byTwo": "By email and push: {names}.",
+    "message": "Gets a message: {names}.",
+    "sms": "An SMS goes out too.",
+    "smsTo": "An SMS goes out too, to {names}.",
+    "missed": "The app cannot reach these people. Call them yourself.",
+    "noPhone": "no phone number",
     "looking": "Checking gear and crew…"
   },
   "confirm": {
@@ -128,7 +131,6 @@
     "title": "Confirm {name}?",
     "gear": "{count, plural, =0 {There is no gear on this event yet. What you add later is reserved at once.} one {One piece of gear is reserved. No other event can book it for that time.} other {# pieces of gear are reserved. No other event can book them for that time.}}",
     "asked": "{count, plural, =0 {Nobody is asked: there is no crew on a shift ahead.} one {One person is asked to accept their shift.} other {# people are asked to accept their shifts.}}",
-    "sms": "SMS is added because the shift is close.",
     "noWayBack": "A confirmed event cannot go back to tentative. It can be cancelled.",
     "overlapsTitle": "{count, plural, one {One person is on two shifts at once} other {These people are on two shifts at once}}",
     "blockedTitle": "This gear is not available",
@@ -199,7 +201,7 @@
   "effect": {
     "title": "What saving does",
     "told": "{count, plural, =0 {Nobody has to be told.} one {One person is told.} other {# people are told.}}",
-    "again": "{count, plural, one {One of them had accepted and has to answer again.} other {# of them had accepted and have to answer again.}}",
+    "again": "{count, plural, one {One person had accepted and has to answer again.} other {# people had accepted and have to answer again.}}",
     "tentative": "The event is tentative, so nobody is told.",
     "gearFine": "All gear is available.",
     "refusedTitle": "This gear is not available then",

@@ -1,6 +1,6 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm'
-import { beforeAll, describe, expect, test } from 'vitest'
-import { crewOverlapConfirmations, eventBulkItems, events, eventShifts, eventUnits, notifications, shiftAssignments } from '@/db/schema'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { crewOverlapConfirmations, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { saveEvent } from '@/db/save-event'
 import { rows, withCompany } from '@/db/with-company'
 import { readPlan } from '@/features/events/plan'
@@ -21,6 +21,7 @@ const minutes = (at: Date, m: number) => new Date(at.getTime() + m * 60_000)
 
 let a: Company
 beforeAll(async () => {
+  vi.stubEnv('SMS_PROVIDER', 'log')
   a = await makeCompany('Events')
 })
 
@@ -122,13 +123,36 @@ describe('confirming', () => {
     await assign(a, e.id, near.id, p.id)
     await assign(a, e.id, far.id, q.id)
     const plan = await tryConfirm(a.owner, await ref(a, e.id))
-    expect(plan.told).toEqual([{ name: 'Ana Near', kind: 'assigned', urgent: true }, { name: 'Bob Far', kind: 'assigned', urgent: false }])
+    expect(plan.told).toMatchObject([{ name: 'Ana Near', reached: true, sms: true }, { name: 'Bob Far', reached: true, sms: false }])
     expect((await read(a, e.id)).status).toBe('tentative') // only looked
     expect(await messagesTo(a, e.id, p.id)).toEqual([])
     expect((await confirm(a, e.id)).told).toBe(2)
     expect((await read(a, e.id)).status).toBe('confirmed')
     expect(await messagesTo(a, e.id, p.id)).toHaveLength(1)
     await expect(confirm(a, e.id)).rejects.toMatchObject({ code: 'status_step' })
+  })
+
+  test('names those the app cannot reach, and does not count them as told', async () => {
+    const e = await a.event({ inHours: 24 })
+    const [near, far] = [await a.shift(e), await a.shift(e, { startsAt: hoursFromNow(60), endsAt: hoursFromNow(62) })]
+    const device = await a.person({ fullName: 'Device', email: null, phone: null })
+    await a.run((tx) => tx.insert(pushSubscriptions).values({ companyId: a.companyId, employeeId: device.id, endpoint: `https://push.example/${device.id}`, p256dh: 'key', auth: 'auth' }))
+    await assign(a, e.id, far.id, device.id)
+    await assign(a, e.id, near.id, (await a.person({ fullName: 'Nothing', email: null, phone: null })).id)
+    await assign(a, e.id, far.id, (await a.person({ fullName: 'Phone, far', email: null })).id)
+    await assign(a, e.id, near.id, (await a.person({ fullName: 'Phone, near', email: null })).id)
+    const phone = { number: '+38970555111', text: '+389 70 555 111' }
+    const people = (sms: boolean) => [
+      { name: 'Device', reached: true, sms: false, phone: null },
+      { name: 'Nothing', reached: false, sms: false, phone: null },
+      { name: 'Phone, far', reached: false, sms: false, phone },
+      { name: 'Phone, near', reached: sms, sms, phone },
+    ]
+    expect((await tryConfirm(a.owner, await ref(a, e.id))).told).toEqual(people(true))
+    vi.stubEnv('SMS_PROVIDER', 'off')
+    expect((await tryConfirm(a.owner, await ref(a, e.id))).told).toEqual(people(false))
+    vi.stubEnv('SMS_PROVIDER', 'log')
+    expect((await confirm(a, e.id)).told).toBe(2)
   })
 
   test('without gear and crew', async () => {
@@ -200,7 +224,7 @@ describe('cancelling', () => {
     for (const x of [p, no]) await assign(a, e.id, s.id, x.id)
     await confirm(a, e.id)
     await answer(a, s.id, no.id, 'declined')
-    expect(await tryCancel(a.owner, await ref(a, e.id))).toMatchObject({ told: [{ name: 'Told', kind: 'cancelled', urgent: true }], out: [] })
+    expect(await tryCancel(a.owner, await ref(a, e.id))).toMatchObject({ told: [{ name: 'Told', sms: true }], out: [] })
     expect((await cancelEvent(a.owner, { ...(await ref(a, e.id)), gearIsHere: false })).told).toBe(1)
     expect((await messagesTo(a, e.id, p.id)).map((m) => [m.kind, m.isUrgent])).toEqual([['assigned', false], ['cancelled', true]])
     await confirm(a, next.id)
@@ -434,7 +458,7 @@ describe('editing', () => {
 
     const input = editInput(await planOf(a, e.id), { end: local(minutes(e.endsAt, 60)) })
     expect(input.items).toHaveLength(2)
-    expect(await tryEditTimes(a.owner, input)).toMatchObject({ askAgain: 1, refused: false, told: [{ name: 'Whole', kind: 'times_changed', urgent: true }] })
+    expect(await tryEditTimes(a.owner, input)).toMatchObject({ askAgain: 1, refused: false, told: [{ name: 'Whole', sms: true }] })
     expect((await saveEdit(a.owner, input)).told).toBe(1)
     const plan = await planOf(a, e.id)
     expect(new Date(plan.gearBack)).toEqual(minutes(e.gearBackAt, 60))
@@ -509,7 +533,7 @@ describe('moving', () => {
     for (const s of [one, two]) await answer(a, s.id, p.id, 'accepted')
     const plan = await planOf(a, e.id)
     const input = moveInput(plan, days(plan, 7))
-    expect(await tryMove(a.owner, input)).toMatchObject({ askAgain: 1, told: [{ urgent: true }], clashes: [] })
+    expect(await tryMove(a.owner, input)).toMatchObject({ askAgain: 1, told: [{ sms: true }], clashes: [] })
     expect((await planOf(a, e.id)).start).toBe(plan.start)
     expect((await saveMove(a.owner, input)).told).toBe(1)
     const after = await planOf(a, e.id)

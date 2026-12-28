@@ -91,7 +91,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const input = { ...ref(event), ...toInput(plan, times, timeZone, plan.items.map((i) => i.key)) }
       return allowingOverlaps(async (allowed) => {
         const preview = previews && (await tryMove(by, { ...input, allowed: [] }))
-        return { ...(await saveMove(by, { ...input, allowed })), previewed: preview ? preview.told.length : undefined }
+        return { ...(await saveMove(by, { ...input, allowed })), previewed: preview ? preview.told.filter((p) => p.reached).length : undefined }
       })
     }],
     'confirm an event': [7, (by, s) => {
@@ -100,14 +100,14 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const event = ref(pick(plans))
       return allowingOverlaps(async (allowed) => {
         const preview = previews && (await tryConfirm(by, event))
-        return { ...(await confirmEvent(by, { ...event, allowed })), previewed: preview ? preview.told.length : undefined }
+        return { ...(await confirmEvent(by, { ...event, allowed })), previewed: preview ? preview.told.filter((p) => p.reached).length : undefined }
       })
     }],
     'cancel an event, or call it off if its gear is out': [1, async (by, s) => {
       const event = pickEvent(s)
       const preview = await tryCancel(by, ref(event))
       if (preview.out.length) return callOffEvent(by, { ...ref(event), gearBack: chance(0.5) ? preview.gearBack : writeLocalTime(hoursFromNow(number(1, 10)), event.timeZone) })
-      return { ...(await cancelEvent(by, { ...ref(event), gearIsHere: false })), previewed: previews ? preview.told.length : undefined }
+      return { ...(await cancelEvent(by, { ...ref(event), gearIsHere: false })), previewed: previews ? preview.told.filter((p) => p.reached).length : undefined }
     }],
     'cancel an event whose gear is here': [0.6, (by, s) => cancelEvent(by, { ...ref(pickEvent(s)), gearIsHere: true })],
     'restore an event': [2, (by, s) => {
