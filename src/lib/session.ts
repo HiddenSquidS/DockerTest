@@ -36,7 +36,7 @@ export async function managerPage(): Promise<Member> {
   return isManager(m) ? m : redirect('/me')
 }
 
-/** For Server Actions and route handlers. */
+/** For actions and route handlers. */
 export async function memberAction(): Promise<Member> {
   const m = await currentMember()
   if (!m) throw new AppError('not_signed_in')

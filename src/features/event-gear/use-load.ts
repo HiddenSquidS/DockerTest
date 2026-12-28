@@ -1,8 +1,8 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { failureOf } from '@/components/use-action'
 import type { ActionResult } from '@/lib/action'
 import type { ErrorCode } from '@/lib/errors'
+import { loaded } from '@/lib/send-action'
 
 /** Fetches what a dialog shows, when it is opened. Unlike useAction() it changes nothing, so the page is not refreshed. */
 export function useLoad<I, T>(run: (input: I) => Promise<ActionResult<T>>) {
@@ -12,7 +12,7 @@ export function useLoad<I, T>(run: (input: I) => Promise<ActionResult<T>>) {
   const load = (input: I) =>
     start(async () => {
       setError(null)
-      const result = await run(input).catch(failureOf)
+      const result = await loaded(run(input))
       if (result.ok) setData(result.data)
       else setError(result.error)
     })

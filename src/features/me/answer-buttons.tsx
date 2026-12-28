@@ -9,8 +9,8 @@ import { Notice } from '@/components/ui/feedback'
 import { useAction } from '@/components/use-action'
 import { cn } from '@/lib/cn'
 import { formatDay, formatRange } from '@/lib/time'
+import { answerShift } from './actions'
 import { saveCopy } from './saved-copy'
-import { sendAnswer } from './send-answer'
 import type { EventShift, MyAnswer } from './types'
 import { useOnline } from './use-online'
 
@@ -36,7 +36,7 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
   const [tapped, setTapped] = useState<'accepted' | 'declined' | null>(null)
   const other = useRef<HTMLButtonElement>(null)
   const toFocus = useRef(false)
-  const action = useAction(sendAnswer, {
+  const action = useAction(answerShift, {
     onDone: (given) => {
       toast.success(t(`answer.${given}`, { shift: shift.name, day: formatDay(new Date(shift.startsAt), timeZone) }))
       toFocus.current = true
@@ -47,8 +47,7 @@ export function AnswerButtons({ shift, answer, timeZone, saved, onAnswered }: {
       // A toast, because the entry may move or disappear when the page shows the new state, and a notice inside it with it.
       const refusal = refusals.find((r) => r === error)
       if (refusal) toast.error(t(`refused.${refusal}`))
-      else if (error === 'not_signed_in' || error === 'no_answer') toast.error(te(error))
-      else if (error !== 'shift_changed') toast.error(t('refused.unexpected'))
+      else if (error !== 'shift_changed') toast.error(te(error))
       if (refusal || error === 'shift_changed' || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
     },
   })

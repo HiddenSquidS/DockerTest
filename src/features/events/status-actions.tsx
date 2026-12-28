@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Textarea } from '@/components/ui/form'
-import { failureOf, useAction } from '@/components/use-action'
+import { useAction } from '@/components/use-action'
 import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
 import { ClashList } from '@/features/event-gear/clash-text'
 import { groupClashes } from '@/features/event-gear/groups'
 import type { ActionResult } from '@/lib/action'
+import { loaded } from '@/lib/send-action'
 import { formatDateTime } from '@/lib/time'
 import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
 import type { CancelPreview, ConfirmPreview } from './service'
@@ -29,7 +30,7 @@ function useLook<T>(run: () => Promise<ActionResult<T>>) {
     setOpen(next)
     if (!next) return
     setSeen(null)
-    run().then(setSeen, (error: unknown) => setSeen(failureOf(error)))
+    void loaded(run()).then(setSeen)
   }
   return { open, change, seen, look: seen?.ok ? seen.data : null, error: seen && !seen.ok ? seen.error : null }
 }

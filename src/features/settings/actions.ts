@@ -1,6 +1,4 @@
-'use server'
-import { action } from '@/lib/action'
-import { settingsSchema } from './schemas'
-import { saveSettings as save } from './service'
+import { actionsOf } from '@/lib/send-action'
+import type * as handlers from './handlers'
 
-export const saveSettings = action(settingsSchema, save)
+export const { saveSettings } = actionsOf<typeof handlers>('settings')

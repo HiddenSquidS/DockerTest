@@ -4,7 +4,7 @@ import { auth } from '@/lib/auth'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import { memberOf } from '@/lib/session'
 
-// Everything else the login library offers stays unreachable. Changing a password goes through a Server Action.
+// Everything else the login library offers stays unreachable. Changing a password goes through an action.
 const allowed = new Set(['/sign-in/email', '/sign-out', '/request-password-reset', '/reset-password'])
 
 export async function POST(request: Request) {

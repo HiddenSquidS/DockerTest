@@ -5,6 +5,7 @@ import createNextIntlPlugin from 'next-intl/plugin'
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  env: { BUILD: String(Date.now()) }, // the same in the browser's and the server's code of one build
   agentRules: false, // with the next line: do not write AGENTS.md into the project
   experimental: { agentUpgrade: false },
   serverExternalPackages: ['pg', 'pino'],

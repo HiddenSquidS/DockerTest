@@ -198,8 +198,8 @@ test('a shortage says who has how many and what is left', async ({ page }) => {
 test('after an update of the app the picker offers to reload, not to try again', async ({ page }) => {
   const event = await data.event('Updated', 'confirmed', 1300, 1304)
   const gear = await openEvent(page, event)
-  await page.route(`**/events/${event}`, (route) =>
-    route.request().method() === 'POST' ? route.fulfill({ status: 404, headers: { 'x-nextjs-action-not-found': '1' }, contentType: 'text/plain', body: 'Server action not found.' }) : route.continue())
+  // As if the new version no longer had this action
+  await page.route('**/api/actions/event-gear/loadStock', (route) => route.continue({ url: `${route.request().url()}Before` }))
   await gear.getByRole('button', { name: 'Add equipment' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('alert')).toContainText('The app was updated')

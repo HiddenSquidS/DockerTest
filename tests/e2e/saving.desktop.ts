@@ -1,0 +1,151 @@
+import { expect, type Page } from '@playwright/test'
+import { inDays, setTime, uniqueName } from './events'
+import { test } from './faulty-proxy'
+import { gearData } from './gear-data'
+import { signInAs } from './sign-in'
+
+// The connection breaks while something is being saved: nothing is saved twice, and nobody is told what nobody knows.
+const ACTIONS = /^\/api\/actions\//
+const unknown = 'No answer from the server, so this may or may not have been saved.'
+const savedBefore = 'This was already saved the first time'
+
+let data: Awaited<ReturnType<typeof gearData>>
+test.beforeAll(async () => { data = await gearData() })
+test.afterAll(() => data.close())
+const count = async (table: 'events' | 'event_shifts', name: string) => Number((await data.query(`select count(*) from ${table} where name = $1`, [name])).rows[0].count)
+const planned = async (item: string) => Number((await data.query('select coalesce(sum(quantity), 0) as sum from event_bulk_items where item_id = $1', [item])).rows[0].sum)
+
+test.beforeEach(({ page }) => signInAs(page, 'manager'))
+
+async function fillEvent(page: Page, name: string) {
+  await page.goto('/events/new')
+  await page.getByLabel('Name').fill(name)
+  await page.getByLabel('Place').fill('Mladinski klub')
+  await setTime(page, 'Start', { date: inDays(50) })
+}
+const create = (page: Page) => page.getByRole('button', { name: 'Create event' })
+const isOnPageOf = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+
+test('one answer is cut off: the browser asks again by itself, and one press makes one event', async ({ page, line }) => {
+  const name = uniqueName('One loss')
+  await fillEvent(page, name)
+  line.fail('dropped', ACTIONS, 1)
+  await create(page).click()
+  await isOnPageOf(page, name)
+  await expect(page.getByText(savedBefore)).toHaveCount(0) // the person pressed once and need not know
+  expect(line.failed()).toBe(1)
+  expect(await count('events', name)).toBe(1)
+})
+
+test('every answer is cut off: the page says that it does not know, and pressing again leads to the one event', async ({ page, line }) => {
+  const name = uniqueName('All lost')
+  await fillEvent(page, name)
+  line.fail('dropped', ACTIONS)
+  await create(page).click()
+  await expect(page.getByText(unknown)).toBeVisible()
+  await create(page).click()
+  await expect(create(page)).toBeEnabled()
+  await expect(page.getByText(unknown)).toBeVisible()
+  line.repair()
+  await create(page).click()
+  await isOnPageOf(page, name)
+  await expect(page.getByText(savedBefore)).toBeVisible()
+  expect(await count('events', name)).toBe(1)
+})
+
+test('gear: a cut connection adds the quantity once; adding the same again afterwards adds it again', async ({ page, line }) => {
+  const cable = await data.pieces('Cut cable', 60)
+  await page.goto(`/events/${await data.event('Cut gig', 'confirmed', 1500, 1504)}`)
+  await page.getByRole('region', { name: 'Equipment' }).getByRole('button', { name: 'Add equipment' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  const add = dialog.getByRole('button', { name: `Add ${cable.name}` })
+  const how = dialog.getByLabel(`How many ${cable.name}`)
+  await dialog.getByRole('searchbox').fill(cable.name)
+  await how.fill('5')
+  line.fail('dropped', ACTIONS)
+  await add.click()
+  await expect(dialog.getByText(unknown)).toBeVisible()
+  line.repair()
+  await add.click()
+  await expect(dialog.getByText(`Added 5 × ${cable.name}`)).toBeVisible()
+  expect(await planned(cable.item)).toBe(5)
+  await how.fill('5')
+  await add.click()
+  await expect(dialog.getByText('50 of 60 free')).toBeVisible()
+  expect(await planned(cable.item)).toBe(10)
+})
+
+for (const [kind, what, before] of [['silent', 'the request gets lost', 0], ['lost', 'the answer gets lost', 1]] as const)
+  test(`no answer at all, because ${what}: the button is free again, and pressing again works`, async ({ page, line }) => {
+    test.setTimeout(90_000)
+    const name = uniqueName('No answer')
+    await fillEvent(page, name)
+    line.fail(kind, ACTIONS)
+    await create(page).click()
+    await expect(create(page)).toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByText(unknown)).toBeVisible({ timeout: 30_000 })
+    await expect(create(page)).not.toHaveAttribute('aria-busy')
+    await expect(page.getByLabel('Name')).toHaveValue(name)
+    expect(await count('events', name)).toBe(before)
+    line.repair()
+    await create(page).click()
+    await isOnPageOf(page, name)
+    expect(await count('events', name)).toBe(1)
+  })
+
+test('no answer at all: the menu works while waiting and afterwards, and the person hears about it wherever they are', async ({ page, line }) => {
+  test.setTimeout(90_000)
+  const name = uniqueName('Left alone')
+  await fillEvent(page, name)
+  line.fail('silent', ACTIONS)
+  await create(page).click()
+  await page.getByRole('link', { name: 'People' }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
+  await expect(page.getByText(unknown)).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('link', { name: 'Inventory' }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Inventory' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Inventory' })).toBeVisible()
+})
+
+test('saved after the person has left the page: they are told, and stay where they are', async ({ page }) => {
+  const name = uniqueName('Slow')
+  await fillEvent(page, name)
+  await page.route('**/api/actions/events/createEventAction', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500))
+    await route.continue()
+  })
+  await create(page).click()
+  await page.getByRole('link', { name: 'People' }).first().click()
+  await expect(page.getByText('Event created')).toBeVisible()
+  await expect(page).toHaveURL(/\/people$/)
+})
+
+test('a dialog without an answer can be closed, and the page still works', async ({ page, line }) => {
+  test.setTimeout(90_000)
+  await page.goto(`/events/${await data.event('Silent shift gig', 'confirmed', 1600, 1604)}`)
+  const crew = page.getByRole('region', { name: 'Crew' })
+  await crew.getByRole('button', { name: 'Add shift' }).click()
+  const dialog = page.getByRole('dialog')
+  const name = uniqueName('Rigging')
+  await dialog.getByLabel('Name').fill(name)
+  line.fail('lost', ACTIONS)
+  await dialog.getByRole('button', { name: 'Add shift' }).click()
+  await expect(dialog.getByText(unknown)).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(crew.getByRole('heading', { name })).toBeVisible() // it was saved, and closing the dialog shows it
+  expect(await count('event_shifts', name)).toBe(1)
+})
+
+test('without a connection nothing is sent, and the page says so', async ({ page, context }) => {
+  const name = uniqueName('Offline')
+  await fillEvent(page, name)
+  await context.setOffline(true)
+  await create(page).click()
+  await expect(page.getByText('No connection, so nothing was saved.')).toBeVisible()
+  await context.setOffline(false)
+  await create(page).click()
+  await isOnPageOf(page, name)
+  expect(await count('events', name)).toBe(1)
+})

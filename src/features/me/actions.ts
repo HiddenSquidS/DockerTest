@@ -1,8 +1,4 @@
-'use server'
-import { headers } from 'next/headers'
-import { action } from '@/lib/action'
-import { passwordSchema, profileSchema } from './schemas'
-import * as service from './service'
+import { actionsOf } from '@/lib/send-action'
+import type * as handlers from './handlers'
 
-export const updateProfile = action(profileSchema, service.updateProfile)
-export const changePassword = action(passwordSchema, async (member, input) => service.changePassword(member, input, await headers()))
+export const { updateProfile, changePassword, answerShift } = actionsOf<typeof handlers>('me')
