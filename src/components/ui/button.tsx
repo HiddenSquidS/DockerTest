@@ -27,5 +27,7 @@ export function Button({ variant, size, className, busy, type = 'button', ...pro
   return <button type={type} className={look({ variant, size }, className)} {...props} {...waiting} />
 }
 export function ButtonLink({ variant, size, className, ...props }: ComponentProps<typeof Link> & Look) {
+  // To a part of this page: Next's link does nothing if the address already ends in it.
+  if (typeof props.href === 'string' && props.href.startsWith('#')) return <a href={props.href} aria-label={props['aria-label']} className={look({ variant, size }, className)}>{props.children}</a>
   return <Link className={look({ variant, size }, className)} {...props} />
 }
