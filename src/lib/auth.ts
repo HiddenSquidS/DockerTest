@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from '@/db/client'
+import { toSafeError } from '@/db/errors'
 import { pushSubscriptions } from '@/db/schema'
 import * as authTables from '@/db/schema/auth'
 import { publicQuery, rows, withCompany } from '@/db/with-company'
@@ -9,21 +10,49 @@ import { translator } from '@/messages/translator'
 import { appUrl } from './env'
 import { errorFields, log } from './log'
 import { clearAttempts } from './login-limit'
-import { sendMail } from './mail'
+import { mailErrorCode, sendMail } from './mail'
 
 export const MIN_PASSWORD_LENGTH = 12
 const building = process.env.NEXT_PHASE === 'phase-production-build'
+
+/**
+ * The login library's way to the database. Its errors come out as DbError, as from withCompany(): the library and
+ * Next.js print what they catch, and the original holds the email address or token of the query.
+ */
+const database = (options: BetterAuthOptions) =>
+  withSafeErrors(
+    drizzleAdapter(db, {
+      provider: 'pg',
+      transaction: true,
+      schema: { user: authTables.users, session: authTables.sessions, account: authTables.accounts, verification: authTables.verifications },
+    })(options),
+  )
+
+function withSafeErrors<T extends object>(adapter: T): T {
+  const methods = Object.entries(adapter).filter((entry): entry is [string, (...args: unknown[]) => unknown] => typeof entry[1] === 'function')
+  for (const [name, method] of methods) {
+    const run = name === 'transaction' ? (fn: unknown) => method((tx: object) => (fn as (tx: object) => unknown)(withSafeErrors(tx))) : method
+    Object.assign(adapter, {
+      [name]: async (...args: unknown[]) => {
+        try {
+          return await run(...args as [unknown])
+        } catch (error) {
+          throw toSafeError(error)
+        }
+      },
+    })
+  }
+  return adapter
+}
 
 const options = (allowSignUp: boolean) =>
   ({
     // The image is built without settings; at run time a missing one stops the server.
     baseURL: building ? 'http://localhost' : appUrl(),
     secret: building ? 'only-used-while-building-the-image-0000' : process.env.BETTER_AUTH_SECRET,
-    database: drizzleAdapter(db, {
-      provider: 'pg',
-      transaction: true,
-      schema: { user: authTables.users, session: authTables.sessions, account: authTables.accounts, verification: authTables.verifications },
-    }),
+    database,
+    // Without it, the library prints unexpected errors itself. Now they go through onRequestError (instrumentation.ts).
+    onAPIError: { throw: true },
     emailAndPassword: {
       enabled: true,
       disableSignUp: !allowSignUp,
@@ -33,7 +62,11 @@ const options = (allowSignUp: boolean) =>
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword: async ({ user, token }) => {
         const t = translator('send')
-        await sendMail({ to: user.email, subject: t('reset.subject'), text: t('reset.text', { link: `${appUrl()}/reset-password?token=${token}` }) })
+        try {
+          await sendMail({ to: user.email, subject: t('reset.subject'), text: t('reset.text', { link: `${appUrl()}/reset-password?token=${token}` }) })
+        } catch (error) {
+          log.error({ code: mailErrorCode(error) }, 'password reset email not sent')
+        }
       },
       onPasswordReset: async ({ user }) => {
         await clearAttempts(user.email) // a new password is the way out of a locked account
@@ -54,8 +87,8 @@ const options = (allowSignUp: boolean) =>
       backgroundTasks: { handler: (task) => void task.catch((e) => log.error(errorFields(e), 'auth background task failed')) },
     },
     telemetry: { enabled: false },
-    // The library puts emails into its messages and arguments: pass on the level only.
-    logger: { log: (level) => void (level === 'error' && log.error('auth library reported an error')) },
+    // The library puts emails into its messages and arguments: pass on only the kind of error.
+    logger: { log: (level, _message, ...args) => void (level === 'error' && log.error(errorFields(args.find((a) => a instanceof Error)), 'auth library reported an error')) },
   }) satisfies BetterAuthOptions
 
 /** Behind /api/auth. Nobody can sign up here. */

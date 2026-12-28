@@ -7,8 +7,8 @@ import { publicQuery, rows, type Tx } from '@/db/with-company'
 import { createLogin } from '@/lib/create-login'
 import { appUrl } from '@/lib/env'
 import { AppError } from '@/lib/errors'
-import { errorFields, log } from '@/lib/log'
-import { sendMail } from '@/lib/mail'
+import { log } from '@/lib/log'
+import { mailErrorCode, sendMail } from '@/lib/mail'
 import type { Member } from '@/lib/permissions'
 import { translator } from '@/messages/translator'
 import type { acceptSchema, inviteSchema, personSchema } from './schemas'
@@ -44,7 +44,7 @@ export async function invitePerson(member: Member, input: z.infer<typeof inviteS
     await sendMail({ to: email, replyTo, subject: t('invitation.subject', { company: member.companyName }), text: t('invitation.text', { name: fullName, company: member.companyName, link, sms }) })
     return { link, sent: true }
   } catch (error) {
-    log.error(errorFields(error), 'invitation email not sent')
+    log.error({ code: mailErrorCode(error) }, 'invitation email not sent')
     return { link, sent: false }
   }
 }

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq, sql } from 'drizzle-orm'
@@ -113,4 +113,13 @@ test('change-login-email: signs in with the new address and the same password', 
   const other = await makeCompany()
   await expect(changeLoginEmail(db, userId, other.email.toUpperCase())).rejects.toThrow('already uses')
   await expect(changeLoginEmail(db, userId, 'nonsense')).rejects.toThrow('not an email')
+})
+
+test('a migration that fails names itself and the rule, not the row, and changes nothing', async () => {
+  mkdirSync(join(dir, 'migrations/meta'), { recursive: true })
+  writeFileSync(join(dir, 'migrations/meta/_journal.json'), JSON.stringify({ entries: [{ idx: 0, when: Date.now(), tag: '0009_one_address', breakpoints: true }] }))
+  writeFileSync(join(dir, 'migrations/0009_one_address.sql'), `create table app.half_done (address text constraint one_address unique); insert into app.half_done values ('ana@example.com'), ('ana@example.com');`)
+  const { status, stdout, stderr } = spawnSync('npx', ['tsx', 'scripts/migrate.ts'], { encoding: 'utf8', env: { ...process.env, MIGRATIONS_FOLDER: join(dir, 'migrations') } })
+  expect([status, stdout, stderr]).toEqual([1, '', 'Nothing was changed. Failed in 0009_one_address: db 23505 one_address\n'])
+  expect((await db.query("select to_regclass('app.half_done') as t")).rows).toEqual([{ t: null }])
 })

@@ -35,6 +35,12 @@ describe('database access', () => {
     expect(toAppError(error).code).toBe('phone_invalid')
   })
 
+  test('an error is logged without its message, also one of several lines', () => {
+    const fields = errorFields(new SyntaxError('Unexpected token in\n{"email":\n"ana@example.com"'))
+    expect(fields).toEqual({ error: 'SyntaxError', where: expect.arrayContaining([expect.stringMatching(/^at /)]) })
+    expect(JSON.stringify(fields)).not.toContain('ana@')
+  })
+
   test('a deadlock is retried once', async () => {
     const a = await makeCompany()
     let runs = 0
