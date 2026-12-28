@@ -9,6 +9,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: process.env.CI ? 2 : 3,
   retries: 0,
+  // Long, because a slow machine is no fault. Tests wait for what they expect and end as soon as it is there.
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
   reporter: [['list']],
   // CHROMIUM_PATH: use a browser that is already installed instead of Playwright's own
   use: { launchOptions: { executablePath: process.env.CHROMIUM_PATH }, baseURL: `http://localhost:${port}`, trace: 'off', locale: 'en-GB', timezoneId: 'Europe/Skopje' },

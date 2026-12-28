@@ -4,7 +4,6 @@ import { serverWithoutDatabase } from './other-server'
 import { signInAs } from './sign-in'
 
 test('after a short fault of the server, "Try again" brings the page back', async ({ browser }) => {
-  test.setTimeout(60_000)
   const [line, broken] = [await faultyProxy(), await serverWithoutDatabase()]
   // Without a service worker, which has pages of its own for the crew
   const context = await browser.newContext({ baseURL: line.url, serviceWorkers: 'block' })

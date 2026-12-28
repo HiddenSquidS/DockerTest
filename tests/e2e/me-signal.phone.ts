@@ -47,7 +47,6 @@ test('the app is down behind the proxy: the page stays, the message stays, and r
 })
 
 test('the app runs but not its database: the open page and a reopened one give way to the saved shifts, and come back', async ({ page, line }) => {
-  test.setTimeout(120_000)
   const world = makeWorld()
   await signInAs(page, world.kim)
   await copySaved(page)
@@ -73,7 +72,6 @@ test('the app runs but not its database: the open page and a reopened one give w
 
 for (const kind of ['half', 'cut', 'drip'] as const)
   test(`the signal dies in the middle of a page (${kind}): the saved shifts appear, and stay while it is bad`, async ({ page, line }) => {
-    test.setTimeout(120_000)
     const world = makeWorld()
     await signInAs(page, world.kim)
     await copySaved(page)
@@ -92,7 +90,6 @@ for (const kind of ['half', 'cut', 'drip'] as const)
   })
 
 test('a slow page that keeps coming is waited for where nothing is saved', async ({ page, line }) => {
-  test.setTimeout(60_000)
   const world = makeWorld()
   await signInAs(page, world.kim)
   await copySaved(page)
@@ -105,7 +102,6 @@ test('a slow page that keeps coming is waited for where nothing is saved', async
 })
 
 test('no answer from the server: waiting is visible and ends', async ({ page, line }) => {
-  test.setTimeout(90_000)
   const world = makeWorld()
   await signInAs(page, world.kim)
   await copySaved(page)

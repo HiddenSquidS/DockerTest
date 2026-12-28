@@ -85,9 +85,13 @@ test('people: quick typing loses nothing on a slow computer, and "People" in the
   const browser = await page.context().newCDPSession(page)
   await browser.send('Emulation.setCPUThrottlingRate', { rate: 6 })
   const search = page.getByRole('searchbox')
-  await search.pressSequentially('ana ilievska', { delay: 5 })
-  await expect(search).toHaveValue('ana ilievska')
-  await expect.poll(() => address(page)).toEqual({ q: 'ana ilievska' })
+  for (let i = 0; i < 4; i++) {
+    await search.fill('')
+    await expect.poll(() => address(page)).toEqual({})
+    await search.pressSequentially('ana ilievska')
+    await expect.poll(() => address(page)).toEqual({ q: 'ana ilievska' })
+    await expect(search).toHaveValue('ana ilievska')
+  }
   await browser.send('Emulation.setCPUThrottlingRate', { rate: 1 })
   await page.getByRole('main').getByRole('link', { name: 'Ana Ilievska' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Ana Ilievska' })).toBeVisible()
