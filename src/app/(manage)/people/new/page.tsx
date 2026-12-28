@@ -1,0 +1,20 @@
+import type { Metadata } from 'next'
+import { getTranslations } from 'next-intl/server'
+import { PageHeader, Panel } from '@/components/ui/page'
+import { NewPerson } from '@/features/people/new-person'
+import { managerPage } from '@/lib/session'
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations('people.form'))('newTitle') }
+}
+
+export default async function NewPersonPage() {
+  const member = await managerPage()
+  const t = await getTranslations('people')
+  return (
+    <div className="max-w-xl">
+      <PageHeader title={t('form.newTitle')} back={{ href: '/people', label: t('title') }} />
+      <Panel><NewPerson canSetRole={member.role === 'owner'} /></Panel>
+    </div>
+  )
+}

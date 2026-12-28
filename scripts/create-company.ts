@@ -1,20 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import { createInterface } from 'node:readline/promises'
 import { closePool } from '@/db/client'
+import { questions, reason } from './lib/ask'
 import { newCompany } from './lib/new-company'
 
 // Creates a company and its first owner (FR-ACC-2). There is no public sign-up.
-const rl = createInterface({ input: process.stdin, output: process.stdout })
-const lines = rl[Symbol.asyncIterator]() // also works when the answers are piped in
-async function ask(question: string, fallback?: string): Promise<string> {
-  for (;;) {
-    process.stdout.write(fallback ? `${question} [${fallback}]: ` : `${question}: `)
-    const { value, done } = await lines.next()
-    const answer = String(value ?? '').trim() || fallback
-    if (answer) return answer
-    if (done) throw new Error('No answer')
-  }
-}
+const { ask, close } = questions()
 
 try {
   const name = await ask('Company name')
@@ -27,11 +17,9 @@ try {
   await newCompany({ name, country, timeZone, contactPhone, owner: { name: ownerName, email, password } })
   console.log(`\nCreated. Sign in with this email and the password ${password}\nChange it in Profile after signing in.`)
 } catch (error) {
-  // The code only: a database message can contain what was typed.
-  const e = error as { code?: string; message?: string; constraint?: string }
-  console.error(`\nNothing was created: ${[e.code, e.constraint].filter(Boolean).join(' ') || e.message}`)
+  console.error(`\nNothing was created: ${reason(error)}`)
   process.exitCode = 1
 } finally {
-  rl.close()
+  close()
   await closePool()
 }

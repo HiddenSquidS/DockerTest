@@ -17,17 +17,24 @@ export type ActionResult<T> =
  *   export const renameItem = action(renameItemSchema, itemService.rename)     // rename(member, input)
  */
 export function action<S extends z.ZodType, T>(schema: S, service: (member: Member, input: z.output<S>) => Promise<T>) {
-  return async (input: z.input<S>): Promise<ActionResult<T>> => {
-    try {
-      const member = await memberAction()
-      const parsed = schema.safeParse(input)
-      if (!parsed.success)
-        return { ok: false, error: 'invalid', fields: Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message])) }
-      return { ok: true, data: await service(member, parsed.data) }
-    } catch (error) {
-      const e = toAppError(error)
-      if (e.code === 'unexpected') log.error(errorFields(error), 'action failed')
-      return { ok: false, error: e.code, details: e.details }
-    }
+  return async (input: z.input<S>) => run(schema, input, memberAction, service)
+}
+
+/** For the few actions of someone who is not signed in. The service must check what they bring, such as a link's token. */
+export function publicAction<S extends z.ZodType, T>(schema: S, service: (input: z.output<S>) => Promise<T>) {
+  return async (input: z.input<S>) => run(schema, input, async () => {}, (_, parsed) => service(parsed))
+}
+
+async function run<S extends z.ZodType, M, T>(schema: S, input: z.input<S>, whoIs: () => Promise<M>, service: (who: M, input: z.output<S>) => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const who = await whoIs()
+    const parsed = schema.safeParse(input)
+    if (!parsed.success)
+      return { ok: false, error: 'invalid', fields: Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message])) }
+    return { ok: true, data: await service(who, parsed.data) }
+  } catch (error) {
+    const e = toAppError(error)
+    if (e.code === 'unexpected') log.error(errorFields(error), 'action failed')
+    return { ok: false, error: e.code, details: e.details }
   }
 }
