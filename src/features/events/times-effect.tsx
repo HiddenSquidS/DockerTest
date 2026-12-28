@@ -9,10 +9,11 @@ import { Panel, SectionHeader } from '@/components/ui/page'
 import { useAction } from '@/components/use-action'
 import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
+import { ClashList } from '@/features/event-gear/clash-text'
+import { groupClashes, stopsConfirming } from '@/features/event-gear/groups'
+import type { Clash } from '@/features/event-gear/queries'
 import type { ActionResult } from '@/lib/action'
 import { formatDateTime } from '@/lib/time'
-import { stopsConfirming, type Clash } from './problems'
-import { ClashList } from './clash-list'
 import type { TimesPreview } from './save-times'
 import { TellNames } from './tell-names'
 import { leftAlready, type Changes, type EventPlan } from './times'
@@ -82,6 +83,7 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
   const common = useTranslations('common')
   const { preview, clashes, refused, overlaps, error } = state
   const tentative = plan.status === 'tentative'
+  const event = { id: plan.eventId, timeZone, confirmed: !tentative }
   const stops = tentative ? clashes.filter(stopsConfirming) : clashes
   const left = leftAlready(plan, changes, now)
   return (
@@ -93,7 +95,7 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
         {refused && (
           <div>
             <Notice tone="error" title={t('effect.refusedTitle')}>{t('effect.refusedText')}</Notice>
-            <ClashList clashes={clashes} eventId={plan.eventId} timeZone={timeZone} className="mt-2" />
+            <ClashList clashes={groupClashes(clashes)} event={event} className="mt-2" />
           </div>
         )}
         {preview && !refused && (
@@ -119,7 +121,7 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
         {tentative && stops.length > 0 && (
           <div>
             <Notice tone="warn" title={t('effect.clashesTentative')}>{t('effect.clashesTentativeText')}</Notice>
-            <ClashList clashes={stops} eventId={plan.eventId} timeZone={timeZone} className="mt-2" />
+            <ClashList clashes={groupClashes(stops)} event={event} className="mt-2" />
           </div>
         )}
       </div>

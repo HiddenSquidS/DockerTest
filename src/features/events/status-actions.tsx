@@ -10,10 +10,11 @@ import { Field, Textarea } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
 import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
+import { ClashList } from '@/features/event-gear/clash-text'
+import { groupClashes } from '@/features/event-gear/groups'
 import type { ActionResult } from '@/lib/action'
 import { formatDateTime } from '@/lib/time'
 import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
-import { ClashList } from './clash-list'
 import type { CancelPreview, ConfirmPreview } from './service'
 import { TellNames } from './tell-names'
 
@@ -62,7 +63,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
         {view.look && blocked && (
           <div>
             <Notice tone="error" title={t('confirm.blockedTitle')}>{t('confirm.blockedText')}</Notice>
-            <ClashList clashes={view.look.clashes} eventId={event.id} timeZone={event.timeZone} className="mt-2" />
+            <ClashList clashes={groupClashes(view.look.clashes)} event={{ ...event, confirmed: false }} className="mt-2" />
           </div>
         )}
         {view.look && !blocked && (
@@ -166,7 +167,7 @@ function CallOff({ event, gearBack, onDone }: { event: EventRef; gearBack: Cance
       <p className="text-soft">{t('cancel.callOffText')}</p>
       <DateTimeInput label={t('cancel.backAt')} value={back} onChange={setBack} timeZone={event.timeZone} />
       {message && <Notice tone="error">{message}</Notice>}
-      {clashes && <ClashList clashes={clashes} eventId={event.id} timeZone={event.timeZone} />}
+      {clashes && <ClashList clashes={groupClashes(clashes)} event={{ ...event, confirmed: true }} />}
       <Button type="submit" variant="danger" busy={busy} className="sm:justify-self-start">{t('cancel.callOffSubmit')}</Button>
     </form>
   )

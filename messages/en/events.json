@@ -112,19 +112,10 @@
     "empty": "Still a plan",
     "emptyText": "Add gear and crew below, then confirm when the job is certain. Until then nothing is reserved and nobody is told.",
     "blocked": "Not ready to confirm",
-    "blockedText": "{count, plural, one {One piece of gear is} other {# pieces of gear are}} not available at these times. Swap or remove it, or move the event.",
+    "blockedText": "{count, plural, one {One item is not available at these times. Swap or remove it} other {# items are not available at these times. Swap or remove them}}, or move the event.",
     "overlaps": "On two shifts at once",
     "wanted": "Other tentative events want the same gear",
     "wantedText": "The first event to be confirmed gets it."
-  },
-  "clash": {
-    "booked": "Booked for <event>{name}</event>, {times}",
-    "bookedTwice": "On this event twice at the same time",
-    "not_in_service": "Out of service or archived",
-    "too_few": "{needed} needed at the busiest moment, {stock} owned",
-    "also": "Also wanted by <event>{name}</event>, {times}",
-    "alsoFew": "{needed} needed if every plan goes ahead, {stock} owned",
-    "holds": "<event>{name}</event> has some, {times}"
   },
   "told": {
     "byAll": "By email, push and SMS: {names}.",

@@ -2,12 +2,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } from '@/db/schema'
 import { rows, type Tx } from '@/db/with-company'
 import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
+import { stopsMoving } from '@/features/event-gear/groups'
+import { gearClashes, type Clash } from '@/features/event-gear/queries'
 import { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import { gearClashes } from './checks'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
 import { readPlan } from './plan'
-import { stopsMoving, type Clash } from './problems'
 import type { EditEvent, MoveEvent } from './schemas'
 import { readTimes, type Changes, type EventPlan, type TimesInput } from './times'
 
@@ -72,7 +72,7 @@ function checkNothingMissed(plan: EventPlan, input: Input, whole: boolean) {
 /** A unit that is out of service may move along, but one that was retired, or whose booking was over, may not come back. */
 async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
   if (event.status !== 'confirmed') return
-  const lines = await rows<Pick<Clash, 'item_name' | 'asset_label'> & { line_id: string; own: boolean; over: boolean; gone: boolean }>(tx, sql`
+  const lines = await rows<{ line_id: string; item_name: string; asset_label: string | null; own: boolean; over: boolean; gone: boolean }>(tx, sql`
     select b.id as line_id, i.name as item_name, u.asset_label, b.own_gear_out_at is not null as own, upper(b.booked_window) <= now() as over,
            u.status = 'retired' or i.archived_at is not null as gone
       from event_units b join equipment_units u on u.id = b.unit_id join equipment_items i on i.id = u.item_id
@@ -84,7 +84,7 @@ async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
   })
   if (refused.length)
     throw new AppError('gear_conflicts', {
-      clashes: refused.map((r): Clash => ({ line_id: r.line_id, item_name: r.item_name, asset_label: r.asset_label, problem: 'not_in_service', needed: null, stock: null, other_event_id: null, other_event_name: null, other_out_at: null, other_back_at: null })),
+      clashes: refused.map((r): Clash => ({ lineId: r.line_id, itemName: r.item_name, assetLabel: r.asset_label, problem: 'not_in_service', needed: null, stock: null, planned: null, otherEventId: null, otherEventName: null, otherOutAt: null, otherBackAt: null, otherQuantity: null })),
     })
 }
 

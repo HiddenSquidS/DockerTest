@@ -149,7 +149,7 @@ describe('confirming', () => {
 
     const page = await eventPage(a.owner, e.id)
     // Sorted here: units of one item come by label, and labels are random in tests
-    expect(page.clashes.map((c) => [c.item_name, c.problem, c.other_event_name]).sort()).toEqual([['SM58', 'booked', 'Holder'], ['SM58', 'not_in_service', null], ['XLR', 'too_few', 'Holder']])
+    expect(page.clashes.map((c) => [c.itemName, c.problem, c.otherEventName]).sort()).toEqual([['SM58', 'booked', 'Holder'], ['SM58', 'not_in_service', null], ['XLR', 'too_few', 'Holder']])
     const error = await confirm(a, e.id).catch((x: { code: string; details: { clashes: unknown[] } }) => x)
     expect(error).toMatchObject({ code: 'gear_conflicts' })
     expect((error as { details: { clashes: unknown[] } }).details.clashes).toEqual(page.clashes)
@@ -164,7 +164,7 @@ describe('confirming', () => {
     expect((await eventPage(a.owner, made[0]!.id)).clashes.map((c) => c.problem)).toEqual(Array(5).fill('also_tentative'))
     const results = await Promise.allSettled(made.map((e) => confirm(a, e.id)))
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ item_name: 'Drums' }] } })
+    for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ itemName: 'Drums' }] } })
   })
 
   test('a crew overlap must be seen before going ahead, and who agreed is stored', async () => {
@@ -348,7 +348,7 @@ describe('call off, gear still out', () => {
     await confirm(a, next.id)
     const r = await ref(a, e.id)
     await expect(callOffEvent(a.owner, { ...r, gearBack: local(hoursFromNow(-1)) })).rejects.toMatchObject({ code: 'gear_back_in_past' })
-    await expect(callOffEvent(a.owner, { ...r, gearBack: local(hoursFromNow(7)) })).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ other_event_name: 'Next one' }] } })
+    await expect(callOffEvent(a.owner, { ...r, gearBack: local(hoursFromNow(7)) })).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ otherEventName: 'Next one' }] } })
     expect((await read(a, e.id)).name).toBe('Concert')
     const later = await a.event()
     await confirm(a, later.id)
@@ -527,12 +527,12 @@ describe('moving', () => {
     const s = await a.shift(e)
     await confirm(a, holder.id)
     const tentative = await planOf(a, e.id)
-    expect(await tryMove(a.owner, moveInput(tentative, days(tentative, 7)))).toMatchObject({ refused: false, clashes: [{ problem: 'booked', other_event_name: 'Next week' }] })
+    expect(await tryMove(a.owner, moveInput(tentative, days(tentative, 7)))).toMatchObject({ refused: false, clashes: [{ problem: 'booked', otherEventName: 'Next week' }] })
     await confirm(a, e.id)
     const plan = await planOf(a, e.id)
     const input = moveInput(plan, days(plan, 7))
-    expect(await tryMove(a.owner, input)).toMatchObject({ refused: true, clashes: [{ item_name: 'Desk' }] })
-    await expect(saveMove(a.owner, input)).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ item_name: 'Desk', other_event_name: 'Next week', other_out_at: holder.gearOutAt }] } })
+    expect(await tryMove(a.owner, input)).toMatchObject({ refused: true, clashes: [{ itemName: 'Desk' }] })
+    await expect(saveMove(a.owner, input)).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ itemName: 'Desk', otherEventName: 'Next week', otherOutAt: holder.gearOutAt }] } })
     expect(await planOf(a, e.id)).toEqual(plan)
     void s
   })
@@ -619,7 +619,7 @@ describe('moving', () => {
     const status = (s: string) => a.run((tx) => tx.execute(sql`update equipment_units set status = ${s} where id = ${units[0]!.id}`))
     await status('retired') // allowed: its booking is over
     const plan = await planOf(a, e.id)
-    await expect(saveMove(a.owner, moveInput(plan, days(plan, 7)))).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ item_name: 'Old amp', problem: 'not_in_service' }] } })
+    await expect(saveMove(a.owner, moveInput(plan, days(plan, 7)))).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ itemName: 'Old amp', problem: 'not_in_service' }] } })
 
     const ahead = await a.event()
     await status('in_service')

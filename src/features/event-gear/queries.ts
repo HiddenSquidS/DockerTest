@@ -5,28 +5,41 @@ import { sameTimes } from './groups'
 
 export type Window = { out: Date; back: Date }
 
-/** One problem of one gear line, from app.gear_clashes() */
+/** One problem of one gear line, from app.gear_clashes() (query 5.3) */
 export type Clash = {
   lineId: string
   itemName: string
+  /** Null for a bulk item, which has the four numbers instead */
   assetLabel: string | null
   problem: 'booked' | 'too_few' | 'not_in_service' | 'also_tentative'
+  /** At the busiest moment, by all events that count */
   needed: number | null
   stock: number | null
+  /** By this line */
+  planned: number | null
   otherEventId: string | null
   otherEventName: string | null
   otherOutAt: Date | null
   otherBackAt: Date | null
+  otherQuantity: number | null
 }
 
-export const gearClashes = (tx: Tx, eventId: string) =>
-  rows<Clash>(
+const clashesOf = (tx: Tx, events: SQL) =>
+  rows<Clash & { eventId: string }>(
     tx,
-    sql`select line_id as "lineId", item_name as "itemName", asset_label as "assetLabel", problem, needed, stock,
-               other_event_id as "otherEventId", other_event_name as "otherEventName", other_out_at as "otherOutAt", other_back_at as "otherBackAt"
-          from app.gear_clashes(${eventId}) order by asset_label, other_out_at`,
+    sql`with e as materialized (${events})
+        select e.id as "eventId", g.line_id as "lineId", g.item_name as "itemName", g.asset_label as "assetLabel", g.problem, g.needed, g.stock, m.quantity as planned,
+               g.other_event_id as "otherEventId", g.other_event_name as "otherEventName", g.other_out_at as "otherOutAt", g.other_back_at as "otherBackAt",
+               (select sum(b.quantity)::int from event_bulk_items b
+                 where b.event_id = g.other_event_id and b.item_id = m.item_id and b.booked_window = tstzrange(g.other_out_at, g.other_back_at)) as "otherQuantity"
+          from e cross join lateral app.gear_clashes(e.id) g left join event_bulk_items m on m.id = g.line_id
+         order by g.item_name, g.asset_label, g.other_out_at`,
     ['otherOutAt', 'otherBackAt'],
   )
+
+export const gearClashes = (tx: Tx, eventId: string): Promise<Clash[]> => clashesOf(tx, sql`select ${eventId}::uuid as id`)
+/** Of every tentative event that is still open */
+export const planClashes = (tx: Tx) => clashesOf(tx, sql`select id from events where status = 'tentative' and id in (select app.open_events())`)
 
 export type GearLine = {
   id: string

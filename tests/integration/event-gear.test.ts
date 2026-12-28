@@ -140,7 +140,7 @@ describe('what is free', () => {
     const { items } = await gear.stock(c.owner, { eventId: event.id, times: null })
     expect(items).toEqual([expect.objectContaining({ id: cable.id, total: 10, free: 4 })])
     const refused = await refusal(gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 5, times: null }))
-    expect(refused).toMatchObject({ code: 'gear_conflicts', clashes: [{ itemName: 'Cable', problem: 'too_few', needed: 11, stock: 10, otherEventName: 'Summer Stage' }, {}] })
+    expect(refused).toMatchObject({ code: 'gear_conflicts', clashes: [{ itemName: 'Cable', problem: 'too_few', needed: 11, stock: 10, planned: 5, otherEventName: 'Summer Stage', otherQuantity: 6 }, {}] })
     expect((await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 4, times: null })).item.free).toBe(0)
     expect(await code(gear.addGear(c.owner, { eventId: event.id, itemId: archived.id, quantity: 1, times: null }))).toBe('not_found')
   })

@@ -22,13 +22,11 @@
     "twice": "{who} {count, plural, one {is} other {are}} on this event twice at the same time.",
     "notInService": "{who} {count, plural, one {is} other {are}} not in service.",
     "notInServicePlan": "{who} {count, plural, one {is not in service. Swap it} other {are not in service. Swap them}} before you confirm.",
-    "tooFew": "{who}: {needed, number} needed at the busiest moment, {stock, number} in stock.",
-    "tooFewHere": "{needed, number} needed at the busiest moment, {stock, number} in stock.",
-    "alsoBooked": "Booked for <event></event>, {times}.",
+    "tooFew": "{left, number} of {stock, number} left at the busiest moment, this event needs {planned, number}.",
+    "has": "<event></event> has {quantity, number}, {times}.",
     "wanted": "{who} {count, plural, one {is} other {are}} also planned for <event></event> (tentative), {times}.",
-    "wantedPieces": "{who}: not enough for every plan. {needed, number} needed at the busiest moment, {stock, number} in stock.",
-    "wantedPiecesHere": "Not enough for every plan: {needed, number} needed at the busiest moment, {stock, number} in stock.",
-    "alsoPlanned": "Planned for <event></event> (tentative), {times}."
+    "wantedPieces": "If every plan goes ahead, {left, number} of {stock, number} are left at the busiest moment. This event needs {planned, number}.",
+    "plans": "<event></event> (tentative) plans {quantity, number}, {times}."
   },
   "refused": {
     "title": "Not available at these times. Nothing was changed.",

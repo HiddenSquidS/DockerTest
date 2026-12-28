@@ -3,20 +3,22 @@ import { useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
 import { Panel } from '@/components/ui/page'
 import { OverlapList } from '@/features/event-crew/overlap-list'
-import { stopsConfirming } from './problems'
-import { ClashList } from './clash-list'
+import { ClashList } from '@/features/event-gear/clash-text'
+import { groupClashes, stopsConfirming } from '@/features/event-gear/groups'
 import type { EventPage } from './queries'
 import { ConfirmEvent, type EventRef } from './status-actions'
 
 /** While an event is tentative: what stands in the way of confirming it, what to keep in mind, and the step itself. */
 export function Planning({ event, eventRef }: { event: EventPage; eventRef: EventRef }) {
   const t = useTranslations('events.planning')
-  const stops = event.clashes.filter(stopsConfirming)
-  const wanted = event.clashes.filter((c) => !stopsConfirming(c))
+  const clashes = groupClashes(event.clashes)
+  const stops = clashes.filter(stopsConfirming)
+  const wanted = clashes.filter((c) => !stopsConfirming(c))
+  const about = { id: event.id, timeZone: event.time_zone, confirmed: false }
   const empty = event.pieces === 0 && event.shifts.length === 0
   const state = stops.length ? 'blocked' : empty ? 'empty' : 'ready'
   const look = {
-    blocked: { icon: <CircleX className="text-stop" />, text: t('blockedText', { count: new Set(stops.map((c) => c.line_id)).size }) },
+    blocked: { icon: <CircleX className="text-stop" />, text: t('blockedText', { count: new Set(stops.map((c) => c.itemName)).size }) },
     empty: { icon: <CircleDashed className="text-congo" />, text: t('emptyText') },
     ready: { icon: <CircleCheck className="text-go" />, text: t('readyText') },
   }[state]
@@ -39,9 +41,9 @@ export function Planning({ event, eventRef }: { event: EventPage; eventRef: Even
         </div>
         <ConfirmEvent event={eventRef} blocked={state === 'blocked'} />
       </div>
-      {stops.length > 0 && <ClashList clashes={stops} eventId={event.id} timeZone={event.time_zone} className="mt-4 border-t border-line" />}
+      {stops.length > 0 && <ClashList clashes={stops} event={about} className="mt-4 border-t border-line" />}
       {event.overlaps.length > 0 && list(<Users aria-hidden />, t('overlaps'), <OverlapList overlaps={event.overlaps} />)}
-      {wanted.length > 0 && list(<GitFork aria-hidden />, t('wanted'), <ClashList clashes={wanted} eventId={event.id} timeZone={event.time_zone} />, t('wantedText'))}
+      {wanted.length > 0 && list(<GitFork aria-hidden />, t('wanted'), <ClashList clashes={wanted} event={about} />, t('wantedText'))}
     </Panel>
   )
 }

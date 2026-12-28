@@ -1,12 +1,15 @@
 'use client'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import { cn } from '@/lib/cn'
 import { formatRange } from '@/lib/time'
 import type { ClashGroup } from './groups'
 import type { EventInfo } from './section'
 
+type ClashEvent = Pick<EventInfo, 'id' | 'timeZone' | 'confirmed'>
+
 /** One problem in words: which gear, which event has it, and when. `inRow`: the item's name is already on the row. */
-export function ClashText({ clash, event, inRow }: { clash: ClashGroup; event: EventInfo; inRow?: boolean }) {
+export function ClashText({ clash, event, inRow }: { clash: ClashGroup; event: ClashEvent; inRow?: boolean }) {
   const t = useTranslations('gear.clash')
   const labels = clash.labels.join(', ')
   const who = !labels ? clash.itemName : inRow ? labels : `${clash.itemName} ${labels}`
@@ -22,12 +25,27 @@ export function ClashText({ clash, event, inRow }: { clash: ClashGroup; event: E
     if (other.id === event.id) return t('twice', { who, count })
     return t.rich(clash.problem === 'booked' ? 'booked' : 'wanted', { who, count, ...about(other) })
   }
-  const amounts = { who, needed: clash.needed ?? 0, stock: clash.stock ?? 0 }
   const short = clash.problem === 'too_few'
+  const [needed, stock, planned] = [clash.needed ?? 0, clash.stock ?? 0, clash.planned ?? 0]
   return (
     <>
-      {short ? t(inRow ? 'tooFewHere' : 'tooFew', amounts) : t(inRow ? 'wantedPiecesHere' : 'wantedPieces', amounts)}
-      {clash.others.map((o) => <span key={o.id + o.outAt.getTime()} className="block">{t.rich(short ? 'alsoBooked' : 'alsoPlanned', about(o))}</span>)}
+      {!inRow && `${clash.itemName}: `}
+      {t(short ? 'tooFew' : 'wantedPieces', { left: Math.max(0, planned - (needed - stock)), stock, planned })}
+      {clash.others.map((o) => <span key={`${o.id}${+o.outAt}${+o.backAt}`} className="block">{t.rich(short ? 'has' : 'plans', { quantity: o.quantity ?? 0, ...about(o) })}</span>)}
     </>
+  )
+}
+
+/** The same as a list, with a row for each problem. */
+export function ClashList({ clashes, event, className }: { clashes: ClashGroup[]; event: ClashEvent; className?: string }) {
+  return (
+    <ul className={cn('divide-y divide-line', className)}>
+      {clashes.map((clash) => (
+        <li key={clash.key} className="py-2.5 break-words sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+          <p className="font-semibold">{clash.itemName}</p>
+          <div className="min-w-0"><ClashText clash={clash} event={event} inRow /></div>
+        </li>
+      ))}
+    </ul>
   )
 }
