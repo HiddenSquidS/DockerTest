@@ -8,9 +8,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci # npm 11, which comes with Node 26: see docs/tech-stack.md
 COPY . .
-# The same key in every release, so that a form left open during an update can still be saved
-RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
-    npm run build && npm run build:commands
+RUN npm run build && npm run build:commands
 
 FROM postgres:18.7 AS backup
 RUN apt-get update && apt-get install --yes --no-install-recommends restic curl ca-certificates && rm -rf /var/lib/apt/lists/*
