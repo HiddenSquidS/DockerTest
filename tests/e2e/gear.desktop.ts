@@ -280,7 +280,7 @@ test('gear that someone else let leave earlier is not freed by a page that shows
   await data.query('update events set gear_out_at = now() where id = $1', [event])
   await dialog.getByRole('button', { name: `Remove ${amp.label(1)}` }).click()
   await expect(dialog.getByText('even if it is not back yet')).toBeVisible()
-  await expect(gear.getByText(amp.label(1))).toBeVisible()
+  expect((await data.query('select id from event_units where event_id = $1', [event])).rows).toHaveLength(1)
 })
 
 test('a unit that leaves while its swap is open is not entered as back unseen', async ({ page }) => {
