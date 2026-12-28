@@ -17,9 +17,13 @@ test('answering: accept one shift, decline another, change an answer', async ({ 
   await fits(page)
 
   await openShifts(page).filter({ hasText: 'Set-up' }).getByRole('button', { name: 'Accept' }).click()
-  await expect(page.getByText('Shift accepted')).toBeVisible()
-  await expect(openShifts(page)).toHaveCount(2)
+  await expect(page.getByText(/^Set-up, .*: accepted$/)).toBeVisible()
   await openShifts(page).filter({ hasText: world.two.name }).getByRole('button', { name: 'Decline' }).click()
+  await expect(openShifts(page).filter({ hasText: world.two.name }).getByRole('button', { name: 'Accept instead' })).toBeVisible()
+  await expect(openShifts(page).filter({ hasText: 'Set-up' })).toContainText('Accepted')
+  await expect(page.getByRole('heading', { name: 'Needs your answer (1)' })).toBeVisible()
+  await expect(openShifts(page)).toHaveCount(3) // they stay in place until the page is opened again
+  await page.reload()
   await expect(openShifts(page)).toHaveCount(1)
   const upcoming = page.getByRole('region', { name: 'Upcoming' })
   await expect(upcoming.getByRole('listitem').filter({ hasText: 'Set-up' })).toContainText('Accepted')
@@ -32,12 +36,81 @@ test('answering: accept one shift, decline another, change an answer', async ({ 
   await fits(page)
 })
 
+test('tapping twice on one spot answers one shift only', async ({ page }) => {
+  const world = makeWorld()
+  await page.route('**/api/me/answer', async (route) => {
+    await new Promise((r) => setTimeout(r, 300))
+    await route.continue()
+  })
+  await signInAs(page, world.kim)
+  for (const path of ['/me', `/me/events/${world.two.id}`]) {
+    await page.goto(path)
+    const button = page.getByRole('button', { name: /^Accept:/ }).first()
+    await button.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = (await button.boundingBox())!
+    for (let i = 0; i < 4; i++) {
+      await page.touchscreen.tap(x + width / 2, y + height / 2)
+      await page.waitForTimeout(500)
+    }
+  }
+  await page.goto('/me')
+  await expect(openShifts(page)).toHaveCount(1) // of three: one accepted here, one on its event page
+  await expect(page.getByRole('region', { name: 'Upcoming' }).getByText('Accepted')).toHaveCount(2)
+})
+
+test('with a keyboard, focus stays on the shift that was answered', async ({ page }) => {
+  const world = makeWorld()
+  await signInAs(page, world.lea)
+  await page.getByRole('button', { name: /^Accept:/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: /^Decline instead:/ })).toBeFocused()
+  await page.goto(`/me/events/${world.one.id}`)
+  await page.getByRole('button', { name: /^Decline instead:/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: /^Accept instead:/ })).toBeFocused()
+})
+
+test('signed out in the meantime: the answer says so, and signing in leads back', async ({ page }) => {
+  const world = makeWorld()
+  await signInAs(page, world.lea)
+  await page.goto(`/me/events/${world.one.id}`)
+  meanwhile('endSessions', world, world.lea)
+  await page.getByRole('button', { name: /^Accept:/ }).click()
+  await expect(page.getByText('You are signed out. Sign in again')).toBeVisible()
+  await expect(page).toHaveURL(/sign-in\?next=/)
+})
+
+test('daily use keeps a person signed in', async ({ page, context }) => {
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await copySaved(page)
+  meanwhile('ageSession', world, world.kim)
+  const daysLeft = async () => ((await context.cookies()).find((c) => c.name.includes('session_token'))!.expires - Date.now() / 1000) / 86_400
+  const cookie = (await context.cookies()).find((c) => c.name.includes('session_token'))!
+  await context.addCookies([{ ...cookie, expires: Date.now() / 1000 + 10 * 86_400 }])
+  expect(await daysLeft()).toBeLessThan(11)
+  await page.goto('/profile')
+  await expect.poll(daysLeft).toBeGreaterThan(29)
+})
+
+test('a phone that refuses to store anything can still be used, and signed out', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('blocked', 'SecurityError') } }))
+  const world = makeWorld()
+  await signInAs(page, world.kim)
+  await expect(openShifts(page)).toHaveCount(3)
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await page.getByRole('link', { name: 'Profile' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/sign-in/)
+})
+
 test('the event page: place with a map link, crew names, gear, a phone number to call; closed for others', async ({ page }) => {
   const world = makeWorld()
   await signInAs(page, world.lea)
   await page.goto(`/me/events/${world.one.id}`)
   await expect(page.getByRole('link', { name: 'Open in maps' })).toHaveAttribute('href', /google\.com\/maps.*Harbour/)
   await expect(page.getByText('Door code of Harbour')).toBeVisible()
+  await fits(page) // with a long link in the notes
   await expect(page.getByText('Kim Crew').first()).toBeVisible()
   await expect(page.getByText('MIX-7')).toBeVisible()
   await expect(page.getByRole('link', { name: /Call Crew/ })).toHaveAttribute('href', 'tel:+38923111222')
@@ -48,6 +121,14 @@ test('the event page: place with a map link, crew names, gear, a phone number to
     await expect(page).toHaveURL(/\/me\?gone=1$/)
     await expect(page.getByText('You are not on the crew of that event')).toBeVisible()
   }
+})
+
+test("a long link in the notes does not make the manager's page wider than the phone", async ({ page }) => {
+  const world = makeWorld()
+  await signInAs(page, world.owner)
+  await page.goto(`/events/${world.one.id}`)
+  await expect(page.getByText('drive.google.com')).toBeVisible()
+  await fits(page)
 })
 
 test('a shift that moved or was cancelled while the page was open is not answered', async ({ page }) => {
@@ -97,6 +178,7 @@ test('without a signal: every shift and event can be read, nothing can be answer
   await expect(page.getByText('Nowhere')).toHaveCount(0)
 
   await page.goto('/me')
+  await expect(page.getByText('Offline.')).toBeVisible() // from here on it listens for the signal
   await context.setOffline(false)
   await expect(page.getByText('Offline.')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Accept' }).first()).toBeEnabled()
@@ -161,7 +243,11 @@ test('installable: manifest, icons and service worker; company pages are not sto
   expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.scriptURL)).toMatch(/\/serwist\/sw\.js$/)
   await page.goto('/profile')
   const stored = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)))).flat())
-  expect(stored.filter((path) => !path.startsWith('/_next/static/')).sort()).toEqual(['/api/me/events', '/~offline'])
+  // Nothing but the offline page with exactly the files it names, its fonts, and the saved shifts.
+  const offlinePage = await (await request.get('/~offline')).text()
+  const files = new Set(offlinePage.match(/\/_next\/static\/[^"\\ ]+/g))
+  expect(stored.filter((path) => !path.endsWith('.woff2')).sort()).toEqual(['/api/me/events', ...files, '/~offline'].sort())
+  expect(stored.filter((path) => path.endsWith('.woff2')).map((path) => path.split('/').at(-1)!.split('.')[0]).sort()).toEqual(['sofia-sans-condensed-latin-wght-normal', 'sofia-sans-condensed-macedonian', 'sofia-sans-latin-wght-normal', 'sofia-sans-macedonian'])
 })
 
 test('a push message is shown, also one the app cannot read', async ({ page, context }) => {

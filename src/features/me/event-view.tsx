@@ -24,7 +24,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
         <p>{range(event.startsAt, event.endsAt)}</p>
         <ZoneNote timeZone={zone} at={new Date(event.startsAt)} />
       </PageHeader>
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {event.cancelled && <Notice tone="error" title={t('event.cancelled')}>{t('event.cancelledText')}</Notice>}
 
         <section aria-labelledby="mine">
@@ -95,8 +95,8 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           <h2>{t('event.gear')}</h2>
           {event.gear.length ? (
             <ul className="mt-1 divide-y divide-line">
-              {event.gear.map((g) => (
-                <li key={`${g.item} ${g.gearOutAt} ${g.gearBackAt}`} className="grid grid-cols-[3rem_1fr] gap-x-2 py-2.5 last:pb-0">
+              {event.gear.map((g, i) => (
+                <li key={i} className="grid grid-cols-[3rem_1fr] gap-x-2 py-2.5 last:pb-0">
                   <span className="num font-condensed text-lg font-bold">{t('event.quantity', { count: g.quantity })}</span>
                   <span className="min-w-0 break-words">
                     {g.item}

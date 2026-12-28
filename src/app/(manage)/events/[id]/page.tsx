@@ -68,7 +68,7 @@ export default async function EventPage({ params }: Props) {
         </div>
       </PageHeader>
 
-      <div className="grid gap-4 sm:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6">
         {event.status === 'cancelled' && (
           <Notice title={t('page.cancelledTitle')} action={!event.closed && <RestoreEvent event={ref} />}>
             {t('page.cancelledText')} {event.closed && t('page.cancelledClosed')}

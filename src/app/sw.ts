@@ -23,13 +23,31 @@ const serwist = new Serwist({
           {
             cacheWillUpdate: async ({ response }) => {
               if (response.status === 401 || response.status === 403) await caches.delete(COPY_CACHE) // signed out, or access removed
-              return response.status === 200 ? response : null
+              // A hotel network can answer everything with its own page.
+              const ours = response.status === 200 && !response.redirected && response.headers.get('content-type')?.includes('json')
+              return ours ? response : null
             },
           },
         ],
       }),
     },
-    { matcher: ({ request }) => request.mode === 'navigate', handler: new NetworkOnly({ networkTimeoutSeconds: PATIENCE_SECONDS }) },
+    {
+      matcher: ({ request }) => request.mode === 'navigate',
+      handler: new NetworkOnly({
+        networkTimeoutSeconds: PATIENCE_SECONDS,
+        plugins: [
+          {
+            // The proxy answers, but the app behind it does not: the same as no connection.
+            fetchDidSucceed: async ({ response }) => {
+              if (response.status >= 502 && response.status <= 504) throw new Error(`no app: ${response.status}`)
+              return response
+            },
+          },
+        ],
+      }),
+    },
+    // The data of a page, when a link is tapped. If it does not come, Next.js loads the whole page, which ends above.
+    { matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.has('rsc'), handler: new NetworkOnly({ networkTimeoutSeconds: PATIENCE_SECONDS }) },
   ],
   fallbacks: { entries: [{ url: '/~offline', matcher: ({ request }) => request.destination === 'document' }] },
 })

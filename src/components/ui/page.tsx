@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { LinkLoading } from '../loading'
 
 /** Top of every page: where it belongs, its name, what can be done. */
 export function PageHeader({ title, back, children, actions }: {
@@ -16,6 +17,7 @@ export function PageHeader({ title, back, children, actions }: {
         <Link href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1.5 px-1 font-medium text-congo hover:underline">
           <ArrowLeft aria-hidden className="size-4" />
           {back.label}
+          <LinkLoading />
         </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

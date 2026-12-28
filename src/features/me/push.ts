@@ -1,4 +1,5 @@
 import { forgetCopy } from './saved-copy'
+import { stored } from './stored'
 
 // Push on this device. The server keeps one row per device; the browser holds the subscription itself.
 
@@ -22,7 +23,7 @@ export async function pushState(): Promise<PushState> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return isApplePhone() && !isInstalled() ? 'install-first' : 'unsupported'
   if (Notification.permission === 'default') return 'ask'
   if (Notification.permission === 'denied') return 'blocked'
-  if (localStorage.getItem(OFF_KEY)) return 'off'
+  if (stored.get(OFF_KEY)) return 'off'
   return (await subscription()) ? 'on' : 'off'
 }
 
@@ -36,8 +37,12 @@ const send = async (method: 'POST' | 'DELETE', body: unknown) => {
 
 const keyOf = (s: PushSubscription) => btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey ?? new ArrayBuffer()))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
+/** `ready` waits for ever if the service worker could not be installed, for example on a bad signal. */
+const ready = () =>
+  Promise.race([navigator.serviceWorker.ready, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('no service worker')), 10_000))])
+
 async function subscribe(vapidKey: string) {
-  const { pushManager } = await navigator.serviceWorker.ready
+  const { pushManager } = await ready()
   let current = await pushManager.getSubscription()
   if (current && keyOf(current) !== vapidKey) {
     await current.unsubscribe() // made with an earlier key of ours
@@ -50,19 +55,19 @@ async function subscribe(vapidKey: string) {
 export async function turnOnPush(vapidKey: string): Promise<PushState> {
   if ((await Notification.requestPermission()) === 'granted') {
     await subscribe(vapidKey)
-    localStorage.removeItem(OFF_KEY)
+    stored.remove(OFF_KEY)
   }
   return pushState()
 }
 
 export async function turnOffPush() {
-  localStorage.setItem(OFF_KEY, '1')
+  stored.set(OFF_KEY, '1')
   await dropSubscription()
 }
 
 /** At each start: repairs a subscription that ended or was made with an old key, and hands the device to who is signed in. */
 export async function renewPush(vapidKey: string) {
-  if ('Notification' in window && Notification.permission === 'granted' && !localStorage.getItem(OFF_KEY)) await subscribe(vapidKey)
+  if ('Notification' in window && Notification.permission === 'granted' && !stored.get(OFF_KEY)) await subscribe(vapidKey)
 }
 
 /** Ends it in the browser first: the push service then refuses this device, even if our server cannot be told now. */
@@ -73,11 +78,21 @@ async function dropSubscription() {
   await send('DELETE', { endpoint: current.endpoint }).catch(() => {})
 }
 
-/** Push first: afterwards the server no longer knows who is asking. Fails without a connection; the person is then still signed in. */
+/**
+ * The server forgets the device first: afterwards it no longer knows who is asking. The browser ends the subscription
+ * last, so that push goes on if signing out fails, for example without a connection.
+ */
 export async function signOut() {
-  await dropSubscription()
-  const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-  if (!response.ok) throw new Error(`sign-out ${response.status}`)
+  const device = await subscription()
+  const forgotten = device !== null && (await send('DELETE', { endpoint: device.endpoint }).then(() => true, () => false))
+  try {
+    const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    if (!response.ok) throw new Error(`sign-out ${response.status}`)
+  } catch (error) {
+    if (forgotten) await send('POST', device).catch(() => {}) // otherwise repaired at the next start
+    throw error
+  }
+  await device?.unsubscribe().catch(() => {})
   await forgetCopy()
   window.location.replace('/sign-in') // a full load, so nothing of this login stays in memory
 }

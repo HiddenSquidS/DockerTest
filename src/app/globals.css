@@ -55,3 +55,9 @@
   border: 1.5px dashed var(--color-congo);
   color: var(--color-ink);
 }
+
+/* For signs of waiting: only shown if it takes long enough to notice. */
+@utility appear-late {
+  animation: appear-late 0.2s 0.3s both;
+}
+@keyframes appear-late { from { opacity: 0; } }

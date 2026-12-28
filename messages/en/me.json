@@ -1,6 +1,7 @@
 {
   "title": "My shifts",
   "needsAnswer": "Needs your answer",
+  "allAnswered": "All answered",
   "upcoming": "Upcoming",
   "today": "Today, {day}",
   "tomorrow": "Tomorrow, {day}",
@@ -22,8 +23,9 @@
     "acceptInstead": "Accept instead",
     "declineInstead": "Decline instead",
     "label": "{action}: {shift}, {times}",
-    "accepted": "Shift accepted",
-    "declined": "Shift declined",
+    "saving": "Saving",
+    "accepted": "{shift}, {day}: accepted",
+    "declined": "{shift}, {day}: declined",
     "offline": "Connect to answer"
   },
   "refused": {
@@ -96,8 +98,8 @@
     "done": "The app is installed on this device.",
     "iphone": {
       "1": "Open this page in Safari.",
-      "2": "Tap the Share button: the square with an arrow pointing up.",
-      "3": "Scroll down and tap Add to Home Screen, then Add.",
+      "2": "Tap Share, the square with an arrow pointing up. If you do not see it, tap the three dots first.",
+      "3": "Scroll down (tap View More if it is there) and tap Add to Home Screen, then Add.",
       "4": "Open the app from your Home Screen. It may ask you to sign in once more."
     },
     "android": {
