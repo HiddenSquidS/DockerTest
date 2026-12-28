@@ -44,7 +44,7 @@ export async function getCrew(member: Member, eventId: string) {
     const readOnly = event.status === 'cancelled' ? ('cancelled' as const) : event.closes_at <= now ? ('closed' as const) : null
     const crew = await crewOf(tx, eventId)
     const undelivered = await undeliveredOf(tx, eventId)
-    const overlaps = await findOverlaps(tx, sql`a.event_id = ${eventId}`)
+    const overlaps = await findOverlaps(tx, sql`s.event_id = ${eventId}`)
     const shifts = await rows<{ id: string; name: string; starts_at: Date; ends_at: Date }>(
       tx, sql`select id, name, starts_at, ends_at from event_shifts where event_id = ${eventId} order by starts_at, ends_at, name`, ['starts_at', 'ends_at'],
     )
