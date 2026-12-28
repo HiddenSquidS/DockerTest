@@ -50,7 +50,7 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
             if (!(e.target as HTMLElement).closest('[type=search], [role=search], [data-rows]')) changed.current = true
           }}
           onInteractOutside={(e) => {
-            if (changed.current) e.preventDefault()
+            if (changed.current || (e.target as Element).closest('[data-sonner-toaster]')) e.preventDefault()
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(

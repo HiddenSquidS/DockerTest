@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </SerwistProvider>
           <OpenFromPush />
-          <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-base!' }} />
+          <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-base! pointer-events-auto' }} />
         </NextIntlClientProvider>
       </body>
     </html>
