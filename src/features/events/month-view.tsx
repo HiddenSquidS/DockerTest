@@ -6,6 +6,8 @@ import classicTheme from '@fullcalendar/react/themes/classic'
 import '@fullcalendar/react/themes/classic/theme.css'
 import './month-view.css'
 import { useRouter } from 'next/navigation'
+import { useTransition } from 'react'
+import { Loading } from '@/components/loading'
 import { cn } from '@/lib/cn'
 import type { CalledOffMark, EventStatus } from './queries'
 
@@ -25,6 +27,7 @@ const looks: Record<Look, { color: string; contrastColor: string; className?: st
 /** One month as a grid. Moving between months is ordinary navigation, done by the page around it. */
 export function MonthView({ month, today, events, label }: { month: string; today: string; events: MonthEvent[]; label: string }) {
   const router = useRouter()
+  const [opening, start] = useTransition()
   return (
     <div role="region" aria-label={label} className="month-view">
       <FullCalendar
@@ -54,9 +57,10 @@ export function MonthView({ month, today, events, label }: { month: string; toda
         eventClick={({ jsEvent, event }) => {
           if (jsEvent.metaKey || jsEvent.ctrlKey || jsEvent.shiftKey) return
           jsEvent.preventDefault()
-          router.push(`/events/${event.id}`)
+          start(() => router.push(`/events/${event.id}`))
         }}
       />
+      {opening && <Loading />}
     </div>
   )
 }

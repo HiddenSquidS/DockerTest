@@ -58,16 +58,38 @@ test('tapping twice on one spot answers one shift only', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Upcoming' }).getByText('Accepted')).toHaveCount(2)
 })
 
-test('with a keyboard, focus stays on the shift that was answered', async ({ page }) => {
+test('with a keyboard, focus stays with the shift that was answered, and Enter once more changes nothing', async ({ page }) => {
   const world = makeWorld()
   await signInAs(page, world.lea)
-  await page.getByRole('button', { name: /^Accept:/ }).focus()
+  const sent: string[] = []
+  page.on('request', (r) => r.url().endsWith('/api/actions/me/answerShift') && sent.push(r.postDataJSON().answer))
+  await page.getByRole('button', { name: /^Accept:/ }).press('Enter')
+  await expect(page.getByRole('group', { name: /^Accepted: Show/ })).toBeFocused()
   await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: /^Decline instead:/ })).toBeFocused()
+
   await page.goto(`/me/events/${world.one.id}`)
   await page.getByRole('button', { name: /^Decline instead:/ }).focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: /^Accept instead:/ })).toBeFocused()
+  for (let i = 0; i < 12; i++) { // held down: the browser repeats the key
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(100)
+  }
+  await page.keyboard.up('Enter')
+  await expect(page.getByRole('group', { name: /^Declined: Show/ })).toBeFocused()
+  expect(sent).toEqual(['accepted', 'declined'])
+
+  // Held down while the server refuses: one try, not one after the other
+  await page.route('**/api/actions/me/answerShift', (route) => { sent.push('failed'); return route.abort() })
+  await page.getByRole('button', { name: /^Accept instead:/ }).focus()
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(100)
+  }
+  await page.keyboard.up('Enter')
+  await expect(page.getByText('No answer from the server')).toHaveCount(1)
+  expect(sent.filter((s) => s === 'failed')).toHaveLength(1)
 })
 
 test('signed out in the meantime: the answer says so, and signing in leads back', async ({ page }) => {
@@ -108,7 +130,7 @@ test('the event page: place with a map link, crew names, gear, a phone number to
   const world = makeWorld()
   await signInAs(page, world.lea)
   await page.goto(`/me/events/${world.one.id}`)
-  await expect(page.getByRole('link', { name: 'Open in maps' })).toHaveAttribute('href', /google\.com\/maps.*Harbour/)
+  await expect(page.getByRole('link', { name: 'Open in maps' })).toHaveAttribute('href', /google\.com\/maps.*query=Harbour%2C%20Harbour%20street%201/)
   await expect(page.getByText('Door code of Harbour')).toBeVisible()
   await fits(page) // with a long link in the notes
   await expect(page.getByText('Kim Crew').first()).toBeVisible()
@@ -288,7 +310,7 @@ test('a push message is shown, also one the app cannot read', async ({ page, con
 
 test('only devices of real push services are saved, and only for people who are signed in', async ({ page, request }) => {
   expect((await request.get('/api/me/events')).status()).toBe(401)
-  expect((await request.post('/api/push', { data: {} })).status()).toBe(401)
+  expect((await request.post('/api/push', { headers: { origin: new URL(test.info().project.use.baseURL!).origin }, data: {} })).status()).toBe(401)
   await signInAs(page, 'ana')
   const post = (endpoint: string) => page.evaluate((e) => fetch('/api/push', { method: 'POST', body: JSON.stringify({ endpoint: e, keys: { p256dh: 'k', auth: 'a' } }) }).then((r) => r.status), endpoint)
   expect(await post('https://db:5432/')).toBe(400)

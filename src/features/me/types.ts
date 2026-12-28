@@ -49,6 +49,8 @@ export type SavedCopy = {
 /** The service worker (src/app/sw.ts) stores every good answer of COPY_URL in COPY_CACHE. */
 export const COPY_URL = '/api/me/events'
 export const COPY_CACHE = 'my-events'
+/** Backstage there is often a weak signal rather than none: after this long the saved copy is more useful than waiting. */
+export const PATIENCE_MS = 10_000
 /** Message to the service worker: also serve the pages that were open before it started. */
 export const TAKE_OVER = 'take-over'
 

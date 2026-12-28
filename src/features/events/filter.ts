@@ -15,6 +15,18 @@ export function readFilter(query: Record<string, string | string[] | undefined>)
   }
 }
 
+/** The address for a filter, with changes. Another choice starts at the first page again. */
+export function eventsHref(filter: EventsFilter, change: Partial<EventsFilter> = {}) {
+  const f = { ...filter, page: 1, ...change }
+  const query = new URLSearchParams()
+  if (f.view !== 'upcoming') query.set('view', f.view)
+  if (f.view === 'month' && f.month) query.set('month', f.month)
+  if (f.search) query.set('q', f.search)
+  if (f.cancelled) query.set('cancelled', '1')
+  if (f.page > 1) query.set('page', String(f.page))
+  return `/events${query.size ? `?${query}` : ''}`
+}
+
 /** "2026-12", 1 is "2027-01" */
 export function shiftMonth(month: string, by: number): string {
   const [year, m] = month.split('-').map(Number) as [number, number]

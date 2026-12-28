@@ -9,16 +9,14 @@ import * as people from '@/features/people/handlers'
 import * as settings from '@/features/settings/handlers'
 import type { ActionResult } from '@/lib/action'
 import { fromJson, toJson } from '@/lib/json'
+import { forOwnPages } from '@/lib/own-pages'
 import { BUILD_HEADER, KEY_HEADER } from '@/lib/send-action'
 
 type Handler = (input: unknown, key: string) => Promise<ActionResult<unknown>>
 const areas = new Map<string, object>(Object.entries({ attention, 'event-crew': crew, 'event-gear': gear, events, inventory, me, people, settings }))
 
-/**
- * Every action of the app arrives here, see send-action.ts. The key must be there: it also keeps other sites out,
- * because a browser does not send a header of this kind to us from another address without asking us first.
- */
-export async function POST(request: Request, { params }: { params: Promise<{ area: string; name: string }> }) {
+/** Every action of the app arrives here, see send-action.ts. */
+export const POST = forOwnPages(async (request, { params }: { params: Promise<{ area: string; name: string }> }) => {
   const { area, name } = await params
   const handler = Object.entries(areas.get(area) ?? {}).find(([known]) => known === name)?.[1] as Handler | undefined
   const key = z.uuid().safeParse(request.headers.get(KEY_HEADER))
@@ -32,4 +30,4 @@ export async function POST(request: Request, { params }: { params: Promise<{ are
     if (!result.ok && result.error === 'invalid' && !sameBuild) result = { ok: false, error: 'app_updated' }
   }
   return new Response(toJson(result), { headers: { 'content-type': 'application/json' } })
-}
+})

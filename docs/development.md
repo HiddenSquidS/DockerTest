@@ -31,6 +31,7 @@ The service worker (offline reading, push) runs only in the production build, no
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
 - `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.
 - An action goes from a component through `src/lib/send-action.ts` to `src/app/api/actions` and its handler. There are no Next.js Server Actions; `tech-stack.md`, section 5, says why. A new feature is added to the list in that route.
+- `src/components/use-filter.ts`: for filters and searches that live in the address. On a slow connection a second choice adds to the first.
 - `src/worker` takes messages from the queue, `src/messages` writes their text, `src/channels` hands them to email, push and the SMS provider.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
 - `drizzle`: the migrations. `db/init`: the database roles. `scripts`: commands for the developer and the server. `deploy`: scripts that run on the server, see `operations.md`.
@@ -39,7 +40,7 @@ The service worker (offline reading, push) runs only in the production build, no
 ## Rules
 
 1. **Business data only through `withCompany()`** (or `editEvent()`, which includes it). Never import `db/client` in a feature.
-2. **Every page and every action checks the member itself**: `managerPage()`, `memberPage()`, or `action(...)`, whose service starts with `requireManager(member)` or similar. A hidden button is not a check. The company comes from `member`, never from the browser.
+2. **Every page and every action checks the member itself**: `managerPage()`, `memberPage()`, or `action(...)`, whose service starts with `requireManager(member)` or similar. A hidden button is not a check. The company comes from `member`, never from the browser. A route handler that uses the login is wrapped in `forOwnPages()`; the route for actions is too.
 3. **Every change to an event goes through `editEvent()`.** It locks, refuses cancelled and closed events, and writes the messages to the crew. Nothing else writes `notifications`, except an employee's "no" (query 5.9).
 4. **Services take `(member, input)`** and throw `AppError(code)`. Codes are in `src/lib/errors.ts`, their texts in `messages/en/errors.json`. Check first and give details; the constraints in the database are the safety net.
 5. **Nothing personal in logs, errors or addresses**: no names, emails, phone numbers, tokens or request bodies. Log only with `log` and `errorFields()`.

@@ -39,6 +39,8 @@
 @layer base {
   :root { --toast-bottom: calc(4.5rem + env(safe-area-inset-bottom)); } /* above the menu at the bottom of small screens */
   @media (width >= 64rem) { :root { --toast-bottom: 1.5rem; } }
+  /* While a dialog is open, messages stand at the top: below they would cover its main button. */
+  :root:has([role='dialog'][data-state='open']) [data-sonner-toaster] { --toast-bottom: calc(100dvh - var(--front-toast-height) - max(0.5rem, env(safe-area-inset-top))); }
   html { color-scheme: light; -webkit-text-size-adjust: 100%; }
   body { @apply bg-floor text-ink font-sans antialiased; font-size: 1.0625rem; line-height: 1.5; }
   h1, h2, h3 { @apply font-condensed; text-wrap: balance; line-height: 1.15; }

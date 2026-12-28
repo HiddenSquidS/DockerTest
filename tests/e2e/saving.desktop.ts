@@ -30,7 +30,7 @@ test('one answer is cut off: the browser asks again by itself, and one press mak
   const name = uniqueName('One loss')
   await fillEvent(page, name)
   await page.evaluate(() => fetch('/health').then((r) => r.text())) // it repeats only on a connection it has used before
-  line.fail('dropped', ACTIONS, 1)
+  line.fail('dropped', ACTIONS, { times: 1 })
   await create(page).click()
   await isOnPageOf(page, name)
   await expect(page.getByText(savedBefore)).toHaveCount(0) // the person pressed once and need not know

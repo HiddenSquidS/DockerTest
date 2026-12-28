@@ -14,7 +14,7 @@ export function PageHeader({ title, back, children, actions }: {
     <header className="mb-6">
       {back && (
         <Link href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1.5 px-1 font-medium text-congo hover:underline">
-          <ArrowLeft aria-hidden className="size-4" />
+          <ArrowLeft aria-hidden className="size-4 shrink-0" />
           {back.label}
         </Link>
       )}

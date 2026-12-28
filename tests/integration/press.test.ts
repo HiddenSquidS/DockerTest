@@ -152,10 +152,11 @@ test('signed out: nothing is done, and the press works after signing in', async 
 test('the address of the actions: unknown ones, other sites, and pages of an older version', async () => {
   const ask = (path: string, headers: Record<string, string>, body = '{}') => {
     const [area, name] = path.split('/') as [string, string]
-    return POST(new Request(`http://localhost/api/actions/${path}`, { method: 'POST', headers, body }), { params: Promise.resolve({ area, name }) })
+    return POST(new Request(`http://localhost/api/actions/${path}`, { method: 'POST', headers: { origin: process.env.APP_URL!, ...headers }, body }), { params: Promise.resolve({ area, name }) })
   }
   const key = { 'idempotency-key': randomUUID() }
   expect((await ask('events/createEventAction', {})).status).toBe(400)
+  expect((await ask('events/createEventAction', { ...key, origin: 'https://www.firm.example' })).status).toBe(403)
   for (const path of ['events/gone', 'gone/gone', 'constructor/assign', 'events/toString'])
     expect(await (await ask(path, key)).json()).toEqual({ ok: false, error: 'app_updated' })
   vi.stubEnv('BUILD', 'this')

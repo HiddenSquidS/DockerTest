@@ -1,13 +1,49 @@
 /// <reference lib="webworker" />
-import { NetworkFirst, NetworkOnly, Serwist, type PrecacheEntry } from 'serwist'
-import { COPY_CACHE, COPY_URL, TAKE_OVER } from '@/features/me/types'
+import { NetworkFirst, Serwist, Strategy, type PrecacheEntry, type StrategyHandler } from 'serwist'
+import { COPY_CACHE, COPY_URL, PATIENCE_MS, TAKE_OVER } from '@/features/me/types'
 import common from '#messages/en/common.json'
 import me from '#messages/en/me.json'
 
 declare const self: ServiceWorkerGlobalScope & { __SW_MANIFEST: (PrecacheEntry | string)[] | undefined }
 
-// Backstage there is often a weak signal rather than none: after this long the saved copy is more useful than waiting.
-const PATIENCE_SECONDS = 10
+/**
+ * A page, or its data when a link is tapped: all of it from the network, or nothing, which leads to the offline page.
+ * A half page would stay empty or say "Loading" for ever, because nothing can take its place once it is handed on.
+ */
+class WholePage extends Strategy {
+  async _handle(request: Request, handler: StrategyHandler) {
+    const { pathname } = new URL(request.url)
+    // The crew's pages; / leads them to /me.
+    const saved = /^\/(me(\/.*)?)?$/.test(pathname) && (await caches.has(COPY_CACHE).catch(() => false)) // storing can be blocked
+    let page: Response | undefined
+    let reader: ReadableStreamDefaultReader | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const patience = (giveUp: (reason: Error) => void) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => giveUp(new Error('no answer in time')), PATIENCE_MS)
+    }
+    const read = async (giveUp: (reason: Error) => void) => {
+      patience(giveUp)
+      page = await handler.fetch(request)
+      // The proxy answers, but not the app behind it. With 500 the app itself has failed: its own page says so where nothing is saved.
+      if (page.status > 500 || (page.status === 500 && saved)) throw new Error(`no app: ${page.status}`)
+      reader = page.clone().body?.getReader() // none in a redirect, which the browser follows itself
+      while (reader && !(await reader.read()).done) {
+        if (!saved || pathname === '/') patience(giveUp) // without a copy to show instead, slow is better than nothing; / is a manager's page
+      }
+      return page
+    }
+    try {
+      return await new Promise<Response>((done, giveUp) => void read(giveUp).then(done, giveUp))
+    } catch (error) {
+      void reader?.cancel().catch(() => {})
+      void page?.body?.cancel().catch(() => {})
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -22,32 +58,19 @@ const serwist = new Serwist({
         plugins: [
           {
             cacheWillUpdate: async ({ response }) => {
-              if (response.status === 401 || response.status === 403) await caches.delete(COPY_CACHE) // signed out, or access removed
-              // A hotel network can answer everything with its own page.
-              const ours = response.status === 200 && !response.redirected && response.headers.get('content-type')?.includes('json')
-              return ours ? response : null
+              // Read in full, because a hotel network can answer everything with its own page, with any status.
+              const answer = await response.clone().json().catch(() => null)
+              if (answer?.signedOut) await caches.delete(COPY_CACHE) // or access removed
+              return answer?.events ? response : null
             },
           },
         ],
       }),
     },
-    {
-      matcher: ({ request }) => request.mode === 'navigate',
-      handler: new NetworkOnly({
-        networkTimeoutSeconds: PATIENCE_SECONDS,
-        plugins: [
-          {
-            // The proxy answers, but the app behind it does not: the same as no connection.
-            fetchDidSucceed: async ({ response }) => {
-              if (response.status >= 502 && response.status <= 504) throw new Error(`no app: ${response.status}`)
-              return response
-            },
-          },
-        ],
-      }),
-    },
-    // The data of a page, when a link is tapped. If it does not come, Next.js loads the whole page, which ends above.
-    { matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.has('rsc'), handler: new NetworkOnly({ networkTimeoutSeconds: PATIENCE_SECONDS }) },
+    // Not /health and /health/messages: their 503 says what is wrong, and the operator reads it in a browser.
+    { matcher: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/health'), handler: new WholePage() },
+    // The data of a page. If it does not come, Next.js loads the whole page, which ends above.
+    { matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.has('rsc'), handler: new WholePage() },
   ],
   fallbacks: { entries: [{ url: '/~offline', matcher: ({ request }) => request.destination === 'document' }] },
 })

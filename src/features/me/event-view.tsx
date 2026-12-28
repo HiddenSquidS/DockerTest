@@ -54,7 +54,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           <h2 className="mb-3">{t('event.whereWhen')}</h2>
           <p className="font-semibold break-words">{event.place}</p>
           {event.address && <p className="break-words text-soft">{event.address}</p>}
-          <MapLink address={event.address ?? event.place}>{t('event.map')}</MapLink>
+          <MapLink address={[event.place, event.address].filter(Boolean).join(', ')}>{t('event.map')}</MapLink>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 [&_dd]:num [&_dd]:font-condensed [&_dd]:text-lg [&_dd]:leading-[1.6rem] [&_dd]:font-semibold [&_dt]:text-soft">
             <dt>{t('event.eventTime')}</dt><dd>{range(event.startsAt, event.endsAt)}</dd>
             <dt>{t('event.gearOut')}</dt><dd>{at(event.gearOutAt)}</dd>

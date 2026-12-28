@@ -34,11 +34,12 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
   const { place, address, timeZone } = event
   const t = useTranslations('me')
   const te = useTranslations('errors')
+  const response = useTranslations('common.response')
   const router = useRouter()
   const noteId = useId()
   const offline = !useOnline() || saved
   const [tapped, setTapped] = useState<'accepted' | 'declined' | null>(null)
-  const other = useRef<HTMLButtonElement>(null)
+  const group = useRef<HTMLDivElement>(null)
   const toFocus = useRef(false)
   const action = useAction(async (input: AnswerInput) => {
     const result = await answerShift(input)
@@ -58,24 +59,25 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
       if (refusal || isOldPage(error) || error === 'not_signed_in') router.refresh() // without an answer, that would fail too
     },
   })
-  // The button that was pressed is gone. The other one is a better place for the focus than the heading that KeepFocus chose.
+  // The button that was pressed is gone. The focus stays with this shift, but not on the other button: pressing Enter
+  // once more would turn the answer round.
   useEffect(() => {
     if (action.busy || !toFocus.current) return
     toFocus.current = false
-    if (document.activeElement?.matches('body, h1, h2, h3')) other.current?.focus({ preventScroll: true })
+    if (document.activeElement?.matches('body, h1, h2, h3')) group.current?.focus({ preventScroll: true })
   }, [action.busy, answer])
 
   const times = formatRange(new Date(shift.startsAt), new Date(shift.endsAt), timeZone)
   const pending = answer === 'pending'
   const button = (to: 'accepted' | 'declined', variant: 'accept' | 'danger' | 'secondary', text: string, icon: React.ReactNode) => (
     <Button
-      ref={pending ? undefined : other}
       variant={variant}
       className={cn('px-2', to === 'declined' && 'col-start-2', pending && 'min-h-14 text-lg')}
       busy={action.busy}
       disabled={offline}
       aria-label={t('answer.label', { action: text, shift: shift.name, times })}
       aria-describedby={offline ? noteId : undefined}
+      onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault() }} // held down
       onClick={() => {
         setTapped(to)
         action.submit({ shiftId: shift.id, answer: to, startsAt: shift.startsAt, endsAt: shift.endsAt, place, address })
@@ -85,7 +87,7 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
     </Button>
   )
   return (
-    <div className="grid gap-2">
+    <div ref={group} role="group" tabIndex={-1} aria-label={t('answer.label', { action: response(answer), shift: shift.name, times })} className="grid gap-2">
       {action.failure && isOldPage(action.failure.error) && (
         <Notice tone="warn">{action.failure.error === 'place_changed' ? t('refused.place_changed', { place: String(action.failure.details?.place) }) : action.message}</Notice>
       )}
