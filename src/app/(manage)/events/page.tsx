@@ -133,10 +133,10 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
       </div>
       <p className="mt-3 flex gap-2"><Tag look="confirmed">{t('month.confirmed')}</Tag><Tag look="tentative">{t('month.tentative')}</Tag>{filter.cancelled && <Tag look="cancelled">{t('month.cancelled')}</Tag>}</p>
       {inMonth.length === 0 ? (
-        <p className="mt-4 text-soft">
-          {filter.search ? t('month.noMatch', { search: filter.search, month: name }) : t('month.empty', { month: name })}{' '}
-          {cancelled > 0 && <CancelledMatches count={cancelled} filter={filter} />}
-        </p>
+        <div className="mt-4 text-soft">
+          <p>{filter.search ? t('month.noMatch', { search: filter.search, month: name }) : t('month.empty', { month: name })}</p>
+          {cancelled > 0 && <p><CancelledMatches count={cancelled} filter={filter} /></p>}
+        </div>
       ) : (
         <div className="mt-6 sm:hidden">
           <h2 className="mb-2 text-xl">{t('month.listTitle', { month: name })}</h2>
