@@ -1,0 +1,28 @@
+{
+	# Error lines would hold the address of the request, and invitation and reset links are secret.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Browsers never go back to an unencrypted address. The other security headers come from the app.
+	header Strict-Transport-Security "max-age=31536000"
+
+	request_body {
+		max_size 2MB
+	}
+
+	# Caddy passes on the visitor's real address and drops one that the visitor made up. While the app restarts
+	# during an update, requests wait for a moment instead of failing.
+	reverse_proxy web:3000 {
+		lb_try_duration 20s
+	}
+}

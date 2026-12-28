@@ -1,0 +1,147 @@
+# Production: one server. Settings come from .env beside this file; docs/operations.md explains each step.
+#   docker compose up -d --wait                                start, or apply changed settings
+#   bash update.sh                                             update to the newest version
+#   docker compose run --rm backup                             back up now
+#   docker compose run --rm migrate node create-company.mjs    create a company with its first owner
+name: backline
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-app: &app
+  <<: *service
+  image: ${IMAGE:?}:${TAG:-latest}
+  stop_grace_period: 30s
+  cap_drop: [ALL]
+
+x-mail: &mail
+  SMTP_HOST: ${SMTP_HOST:?}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:?}
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2.11
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates
+      - caddy_config:/config
+    mem_limit: 200m
+
+  web:
+    <<: *app
+    command: ['node', 'server.js']
+    environment:
+      <<: *mail
+      SERVICE_NAME: web
+      APP_URL: https://${DOMAIN:?}
+      DATABASE_URL: postgres://app:${APP_PASSWORD:?}@db:5432/eventapp
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
+      SMS_PROVIDER: ${SMS_PROVIDER:-off}
+      SMS_REPORT_SECRET: ${SMS_REPORT_SECRET:-}
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 40s
+    mem_limit: 800m
+
+  worker:
+    <<: *app
+    command: ['node', 'worker.mjs']
+    environment:
+      <<: *mail
+      SERVICE_NAME: worker
+      APP_URL: https://${DOMAIN:?}
+      DATABASE_URL: postgres://app:${APP_PASSWORD:?}@db:5432/eventapp
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:?}
+      SMS_PROVIDER: ${SMS_PROVIDER:-off}
+      SMS_SENDER: ${SMS_SENDER:-}
+      SMS_BASE_URL: ${SMS_BASE_URL:-}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 300m
+
+  # Runs once at each start and brings the database up to date. Also used for the server commands.
+  migrate:
+    <<: *app
+    restart: 'no'
+    command: ['node', 'migrate.mjs']
+    environment:
+      APP_URL: https://${DOMAIN:?}
+      MIGRATOR_DATABASE_URL: postgres://migrator:${MIGRATOR_PASSWORD:?}@db:5432/eventapp
+      DATABASE_URL: postgres://app:${APP_PASSWORD:?}@db:5432/eventapp
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 400m
+
+  db:
+    <<: *service
+    image: postgres:18.7
+    # terse: an error in the log names the rule, never the values that were being saved
+    command: ['postgres', '-c', 'log_error_verbosity=terse', '-c', 'shared_buffers=384MB', '-c', 'effective_cache_size=1GB']
+    environment:
+      POSTGRES_DB: eventapp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?}
+      APP_PASSWORD: ${APP_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/postgresql # this path is new in version 18
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over the network: while the database is being created it answers only on its local socket
+      test: ['CMD', 'pg_isready', '--host', '127.0.0.1', '--username', 'postgres', '--dbname', 'eventapp']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 60s
+    shm_size: 128m
+    mem_limit: 1400m
+
+  # Not started with the others: cron runs it every night (setup.sh)
+  backup:
+    <<: *service
+    image: ${IMAGE:?}-backup:${TAG:-latest}
+    profiles: [backup]
+    restart: 'no'
+    cap_drop: [ALL]
+    environment:
+      PGHOST: db
+      PGDATABASE: eventapp
+      PGUSER: migrator
+      PGPASSWORD: ${MIGRATOR_PASSWORD:?}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      RESTIC_CACHE_DIR: /tmp/restic
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 500m
+
+volumes:
+  caddy_data:
+  caddy_config:
+  db_data:
