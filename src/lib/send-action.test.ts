@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { actionsOf, forgetUnanswered, KEY_HEADER, loaded } from './send-action'
 
 type Answer = Promise<{ ok: true; data: string; repeated?: boolean }>
-type Answers = { save: (input: { n: number }, key: string) => Answer; saveFor: (input: { id: string; answer: string }, key: string) => Answer }
+type Answers = { save: (input: { n: number }, key: string) => Answer; saveFor: (input: { id: string; answer: string; asOf?: Date; allowed?: string[] }, key: string) => Answer }
 const { save, saveFor } = actionsOf<Answers>('test')
 
 const ask = vi.fn<(path: string, init: RequestInit) => Promise<Response>>()
@@ -44,6 +44,14 @@ test('yes, no and yes again to one shift, all without an answer: the second yes 
   ask.mockImplementation(breaks)
   for (const answer of ['yes', 'no', 'yes']) await saveFor({ id: one, answer })
   expect(new Set([0, 1, 2].map(key)).size).toBe(3)
+})
+
+test('what the page has learned between two presses does not make the second a new one, and is sent', async () => {
+  ask.mockImplementationOnce(breaks).mockImplementationOnce(done)
+  await saveFor({ id: one, answer: 'yes', asOf: new Date(1) })
+  await saveFor({ id: one, answer: 'yes', asOf: new Date(2), allowed: [`${one} ${two}`] })
+  expect(key(1)).toBe(key(0))
+  expect(ask.mock.calls[1]![1].body).toBe(JSON.stringify({ id: one, answer: 'yes', asOf: { $date: 2 }, allowed: [`${one} ${two}`] }))
 })
 
 test('after something else was saved, only a button that is still there sends the same key', async () => {

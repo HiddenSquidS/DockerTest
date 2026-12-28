@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { crewData, crewSection } from './crew-data'
 import { inDays, setTime, uniqueName } from './events'
 import { test } from './faulty-proxy'
 import { gearData } from './gear-data'
@@ -206,4 +207,98 @@ test('a dialog that was closed while waiting: the person still hears that no ans
   await expect(dialog).toBeHidden()
   end()
   await expect(page.getByText(unknown)).toBeVisible()
+})
+
+// Between two presses the page can learn more, such as what the server's clock says or which shifts overlap.
+test('an event saved while its preview is on its way: pressing again once that is there is still the same press', async ({ page, line }) => {
+  const id = await data.event('Hasty edit', 'confirmed', 1900, 1904)
+  await page.goto(`/events/${id}/edit`)
+  let show = () => {}
+  const shown = new Promise<void>((resolve) => { show = resolve })
+  const looked = new Promise<void>((resolve) => page.route('**/api/actions/events/tryEditAction', async (route) => {
+    const response = await route.fetch()
+    resolve()
+    await shown
+    await route.fulfill({ response })
+  }))
+  line.fail('dropped', /editEventAction/)
+  await page.getByLabel('Place').fill('New hall')
+  await looked
+  const save = page.getByRole('button', { name: 'Save changes' })
+  await save.click()
+  await expect(page.getByText(unknown)).toBeVisible()
+  show()
+  await expect(page.getByText('Checking gear and crew')).toHaveCount(0)
+  line.repair()
+  await save.click()
+  await expect(page.getByText(savedBefore)).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`))
+})
+
+test('two shifts at once, allowed without an answer: adding the person again is the same press', async ({ page, line }) => {
+  const crew = await crewData()
+  const ana = await crew.person('Ana')
+  await crew.shift(await crew.event('Rival', 210), 'Load-out', 2, 6, [ana])
+  const event = await crew.event('Concert', 210)
+  await crew.shift(event, 'Show', 0, 5)
+  await page.goto(`/events/${event.id}`)
+  await crewSection(page).getByRole('button', { name: 'Add people to Show' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: ana.name }).check()
+  await dialog.getByRole('button', { name: 'Add 1 person' }).click()
+  line.fail('dropped', ACTIONS)
+  await dialog.getByRole('button', { name: 'Allow and save' }).click()
+  await expect(dialog.getByText(unknown)).toBeVisible()
+  line.repair()
+  await dialog.getByRole('button', { name: 'Add 1 person' }).click()
+  await expect(page.getByText(savedBefore)).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await crew.close()
+})
+
+test('a running event: closing the picker shows gear whose answer got lost', async ({ page, line }) => {
+  const cable = await data.pieces('Late cable', 60)
+  await page.goto(`/events/${await data.event('Running gig', 'confirmed', -5, 40)}`)
+  const gear = page.getByRole('region', { name: 'Equipment' })
+  await gear.getByRole('button', { name: 'Add equipment' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  await dialog.getByRole('searchbox').fill(cable.name)
+  await dialog.getByLabel(`How many ${cable.name}`).fill('5')
+  line.fail('dropped', ACTIONS)
+  await dialog.getByRole('button', { name: `Add ${cable.name}` }).click()
+  await expect(dialog.getByText(unknown)).toBeVisible()
+  line.repair()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  // Opened again, the gear would leave a minute later, so the app could not tell that it is the same.
+  await expect(gear.getByRole('listitem').filter({ hasText: cable.name })).toContainText('5')
+})
+
+test('a dialog closed while saving and opened again stays open with what was typed', async ({ page }) => {
+  const own = await crewData()
+  const event = await own.event('Opened again', 220)
+  await own.shift(event, 'Show', 0, 5) // with the first shift, the button moves to another place on the page
+  await own.close()
+  await page.goto(`/events/${event.id}`)
+  const crew = crewSection(page)
+  const dialog = page.getByRole('dialog')
+  let end = () => {}
+  const ended = new Promise<void>((resolve) => { end = resolve })
+  await page.route('**/api/actions/event-crew/addShift', async (route) => {
+    await ended
+    await route.continue()
+  })
+  const [first, second] = [uniqueName('First'), uniqueName('Second')]
+  await crew.getByRole('button', { name: 'Add shift' }).click()
+  await dialog.getByLabel('Name').fill(first)
+  await dialog.getByRole('button', { name: 'Add shift' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await crew.getByRole('button', { name: 'Add shift' }).click()
+  await dialog.getByLabel('Name').fill(second)
+  end()
+  await expect(page.getByText('Changes saved')).toBeVisible()
+  await expect(dialog.getByLabel('Name')).toHaveValue(second)
+  await dialog.getByRole('button', { name: 'Add shift' }).click()
+  await expect(dialog).toBeHidden()
+  for (const name of [first, second]) await expect(crew.getByRole('heading', { name })).toBeVisible()
 })
