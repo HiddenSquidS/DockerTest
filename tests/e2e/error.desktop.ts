@@ -20,7 +20,9 @@ test('after a short fault of the server, "Try again" brings the page back', asyn
         await open()
         await expect(failed).toBeVisible()
         await page.getByRole('button', { name: 'Try again' }).click()
-        await expect(failed).toBeVisible() // still away
+        // Still away. The button is busy until that is known; repaired sooner, this first try would bring the page back.
+        await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled()
+        await expect(failed).toBeVisible()
         line.repair()
         // The crew's page looks for the server by itself too.
         if (path !== '/me') await page.getByRole('button', { name: 'Try again' }).click()
