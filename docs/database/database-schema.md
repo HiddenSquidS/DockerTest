@@ -7,7 +7,7 @@ PostgreSQL 16 or newer. Files in this folder:
 
 Tested on PostgreSQL 18.7, the version planned for production, and on 16.16: all 377 checks pass on both.
 
-**In short:** 16 business tables and 1 small one against saving twice, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
+**In short:** 21 business tables and 1 small one against saving twice, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
 ## 1. Diagram
 
@@ -32,6 +32,13 @@ erDiagram
   events ||--o{ notifications : about
   employees ||--o{ notifications : receives
   notifications ||--|{ notification_deliveries : "one per channel"
+  companies ||--o{ teams : has
+  teams ||--o{ team_members : "people, leaders"
+  employees ||--o{ team_members : "is in"
+  events ||--o{ event_teams : "worked by"
+  teams ||--o{ event_teams : "works on"
+  employees ||--o{ calendar_connections : "Google Calendar"
+  calendar_connections ||--o{ calendar_entries : "as last sent"
   companies ||--o{ audit_log : records
   companies ||--o{ saved_requests : "saved once"
 
@@ -51,7 +58,8 @@ erDiagram
     text full_name
     text email
     text phone "with country code"
-    timestamptz deactivated_at }
+    timestamptz deactivated_at
+    boolean sees_only_teams "managers only" }
   equipment_items { uuid id PK
     uuid company_id FK
     text item_group "musical, miscellaneous"
@@ -134,6 +142,28 @@ erDiagram
     int attempts
     timestamptz next_attempt_at
     uuid[] told_shifts "what the text said" }
+  teams { uuid id PK
+    uuid company_id FK
+    text name }
+  team_members { uuid team_id PK
+    uuid employee_id PK
+    boolean is_leader }
+  event_teams { uuid event_id PK
+    uuid team_id PK }
+  calendar_connections { uuid id PK
+    uuid employee_id FK
+    text kind "personal, company"
+    text google_sub
+    text google_email
+    text refresh_token "encrypted"
+    boolean shares_busy
+    text calendar_id "null until made"
+    timestamptz ended_at
+    timestamptz refused_at }
+  calendar_entries { uuid connection_id PK
+    uuid subject_id PK "shift or event"
+    text content_hash
+    timestamptz ends_at }
   saved_requests { text user_id PK
     uuid key PK
     timestamptz created_at }
@@ -160,6 +190,10 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `push_subscriptions` | One browser or installed app that agreed to receive push messages. A person can have several |
 | `notifications` | One message about an event to one person. Stores values, not finished text, so it can be translated. Invitation and password-reset emails never go here, because the queue would then hold a usable link |
 | `notification_deliveries` | The sending queue: one row per message and channel, each with its own status, attempts and next try |
+| `teams`, `team_members` | Named groups of people. A person can be in several, and a team can have several leaders (`is_leader`). `employees.sees_only_teams` limits a manager to the teams they are in. It is a switch of its own, so that leaving the last team shows such a manager nothing, not everything |
+| `event_teams` | The teams that work on an event. Decides which team leaders and limited managers see it |
+| `calendar_connections` | Permission to write into one Google account: a person's own shifts, or the company calendar. The app ends one by setting `ended_at`; the worker then empties the calendar, gives the permission back and deletes the row |
+| `calendar_entries` | What stands in a Google calendar, as last sent. `app.calendar_changes($connection)` compares it with what should stand there, so no code has to remember to report a change |
 | `audit_log` | Who changed what on events, shifts, crew, gear and people. Written by triggers; the app can only read it. This is how "who changed it, and when" (NFR-11) is kept; v1 has no screen for it |
 | `saved_requests` | The key of each press of a button that saved something, in the same transaction as the change. When the same press arrives again, its key is refused and the whole transaction with it. The worker deletes keys after two days |
 | `auth.users`, `sessions`, `accounts`, `verifications` | **Owned by the login library** (a stand-in shaped like Better Auth's tables). Generate the real ones with the library. Our tables only refer to `auth.users(id)` |
@@ -244,9 +278,13 @@ Windows include their start but not their end. Gear back at 18:00 can go out aga
 | Phone number in international form | `employees_phone_international`, `companies_phone_international` |
 | **Other** | |
 | At least one active owner with a login; one login once per company | Trigger `company_keeps_an_owner`, unique constraint |
+| Team names are unique, whatever their capitals; nobody is in a team twice | `teams_name_key`, primary key |
+| Only managers can be limited to teams | `employees_only_managers_are_limited`: set the switch off in the same update as a new role |
+| One Google calendar per person, one per company | Partial unique indexes on `calendar_connections` |
+| Deactivating a person ends their calendars; the company calendar ends with its owner's role | Trigger `close_access` |
 | Time zone is `UTC` or a real `Area/City` name | Check on `events` and `companies`. Offsets like `UTC+3` are refused: PostgreSQL would read that one as 3 hours behind UTC |
 | Two people editing one event | App: `UPDATE … WHERE id = $1 AND version = $2`; 0 rows means "reload". Shifts and own gear times: compare with the old times in the same way (query 5.5) |
-| **App only, on purpose** | Role permissions; crew overlap warning; hiding tentative events from employees; read-only after closing or while cancelled; no assigning deactivated people; gear back not earlier than now; time limits for cancelling and restoring; declining the shifts ahead of a person who is deactivated; which shifts and own times move along with an event; local times skipped or repeated when clocks change; calling `app.start_change` and `app.tell_crew`. Each needs its own test |
+| **App only, on purpose** | Role permissions; what limited managers and team leaders see and may do (`src/db/scope.ts`); crew overlap warning; hiding tentative events from employees; read-only after closing or while cancelled; no assigning deactivated people; gear back not earlier than now; time limits for cancelling and restoring; declining the shifts ahead of a person who is deactivated; which shifts and own times move along with an event; local times skipped or repeated when clocks change; calling `app.start_change` and `app.tell_crew`. Each needs its own test |
 
 **What the app must do**
 
@@ -489,4 +527,4 @@ Details that matter:
 | Kits | Two tables that expand into normal lines |
 | Hired-in gear, prices, customers | New tables. For now, add hired gear as temporary stock |
 
-**Removing a former employee's personal details (NFR-7).** Clear `full_name` (to a placeholder), `email`, `phone` and `notes` in `employees`, delete the login in `auth.users`, and delete their rows in `push_subscriptions`, `invitations`, `auth.login_attempts` and `auth.verifications`. Keep people's names, phone numbers and addresses out of `notifications.data` and `notification_deliveries.last_error`; `data` does hold shift names and the event's old place. The audit log leaves out names, emails, phone numbers and notes of people, but it does record the free text in event names, shift names and notes.
+**Removing a former employee's personal details (NFR-7).** Clear `full_name` (to a placeholder), `email`, `phone` and `notes` in `employees`, delete the login in `auth.users`, and delete their rows in `push_subscriptions`, `team_members`, `calendar_connections`, `invitations`, `auth.login_attempts` and `auth.verifications`. Keep people's names, phone numbers and addresses out of `notifications.data` and `notification_deliveries.last_error`; `data` does hold shift names and the event's old place. The audit log leaves out names, emails, phone numbers and notes of people, but it does record the free text in event names, shift names and notes.
