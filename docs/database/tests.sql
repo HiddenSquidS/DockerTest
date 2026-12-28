@@ -557,7 +557,7 @@ SELECT t.fails('the spare stays booked during the extension', pg_temp.book(42, '
 -- BR-7 "Call off, gear still out", before the event has started
 SELECT t.unit(:A, 78, 43), t.shift(:A, 88, 78, '17:00', '23:00', 2), t.assign(:A, 88, 2) \g /dev/null
 SELECT t.says('called off with the gear out: crew told, SMS too', 78, $$DELETE FROM event_shifts WHERE event_id = t.a(4,78) AND ends_at > now();
-  UPDATE events SET starts_at = least(starts_at, now()), ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78)$$, '2 cancelled+sms: cancelled 88');
+  UPDATE events SET called_off_at = now(), starts_at = least(starts_at, now()), ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78)$$, '2 cancelled+sms: cancelled 88');
 SELECT t.fails('its gear stays booked until it is back', pg_temp.book(43, '1 hour', '2 hours'), 'event_units_no_double_booking');
 SELECT t.ok('and is free afterwards', t.save(2, pg_temp.book(43, '3 hours', '4 hours')) = 0);
 -- a line changed by someone else since the form was opened
@@ -605,7 +605,21 @@ UPDATE employees SET deactivated_at = now() WHERE id = t.a(1,90);
 UPDATE employees SET deactivated_at = NULL WHERE id = t.a(1,90);
 SELECT t.ok('reactivating does not revive an old link', NOT EXISTS (SELECT FROM app.find_invitation('h90')));
 INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'e90@example.test', 'h91');
+SELECT t.fails('it cannot start later after all', $$UPDATE events SET starts_at = starts_at + interval '1 hour' WHERE id = t.a(4,78)$$, 'events_called_off');
+SELECT t.fails('nor lose the mark', $$UPDATE events SET called_off_at = NULL WHERE id = t.a(4,78)$$, 'events_called_off');
+SELECT t.fails('nor get a new shift', $$SELECT t.shift('a0000000-0000-0000-0000-000000000000', 87, 78, '17:00', '23:00', 2)$$, 'events_called_off');
+INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,87), :A, t.a(4,78), 'shift 87', now() - interval '3 hours', now() - interval '1 hour');
+SELECT t.fails('a shift already worked cannot be moved ahead', $$UPDATE event_shifts SET ends_at = now() + interval '1 hour' WHERE id = t.a(5,87)$$, 'events_called_off');
+UPDATE event_shifts SET ends_at = now() - interval '2 hours' WHERE id = t.a(5,87);
+SELECT t.ok('only corrected', (SELECT ends_at < now() - interval '1 hour' FROM event_shifts WHERE id = t.a(5,87)));
+UPDATE events SET ends_at = now() + interval '5 hours', gear_back_at = now() + interval '5 hours' WHERE id = t.a(4,78);
+UPDATE events SET ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78);
+SELECT t.ok('its gear can come back later or earlier', (SELECT gear_back_at < now() + interval '4 hours' FROM events WHERE id = t.a(4,78)));
 UPDATE employees SET email = 'new90@example.test' WHERE id = t.a(1,90);
+SELECT t.status(78, 'cancelled') \g /dev/null
+SELECT t.ok('cancelling it frees the gear at once', t.save(2, pg_temp.book(43, '1 hour', '2 hours')) = 0);
+SELECT t.fails('but it cannot be restored', $$SELECT t.status(78, 'tentative')$$, 'events_called_off');
+DELETE FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at < now() + interval '2 hours';
 SELECT t.ok('changing the email cancels an unused link', NOT EXISTS (SELECT FROM app.find_invitation('h91')));
 INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'a2@example.test', 'h92');
 SELECT t.ok('invitation: address already in use', (SELECT login_is_linked FROM app.find_invitation('h92')));

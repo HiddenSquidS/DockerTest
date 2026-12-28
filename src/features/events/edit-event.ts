@@ -13,6 +13,7 @@ export type EventNow = {
   ends_at: Date
   gear_out_at: Date
   gear_back_at: Date
+  called_off_at: Date | null
   /** When its last gear is back and its last shift is over (BR-15) */
   closes_at: Date
 }
@@ -22,8 +23,8 @@ type Change<T> = (tx: Tx, event: EventNow) => Promise<T>
 export async function eventNow(tx: Tx, eventId: string): Promise<EventNow> {
   const [event] = await rows<EventNow>(
     tx,
-    sql`select id, status, version, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, app.event_closes_at(id) as closes_at from events where id = ${eventId}`,
-    ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'closes_at'],
+    sql`select id, status, version, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, called_off_at, app.event_closes_at(id) as closes_at from events where id = ${eventId}`,
+    ['starts_at', 'ends_at', 'gear_out_at', 'gear_back_at', 'called_off_at', 'closes_at'],
   )
   if (!event) throw new AppError('not_found')
   return event

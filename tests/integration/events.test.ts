@@ -7,6 +7,7 @@ import { readPlan } from '@/features/events/plan'
 import { eventForm, eventPage, eventsBetween, listEvents, newEventDefaults } from '@/features/events/queries'
 import { saveEdit, saveMove, tryEditTimes, tryMove } from '@/features/events/save-times'
 import { createEventSchema, type EditEvent, type MoveEvent } from '@/features/events/schemas'
+import { addShift } from '@/features/event-crew/service'
 import { callOffEvent, cancelEvent, confirmEvent, createEvent, restoreEvent, saveNotes, tryCancel, tryConfirm } from '@/features/events/service'
 import { proposeEdit, proposeMove, toInput, type EventPlan } from '@/features/events/times'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
@@ -289,8 +290,34 @@ describe('call off, gear still out', () => {
 
     // It cannot be restored, and its name is not marked twice.
     await expect(restoreEvent(a.owner, await ref(a, e.id))).rejects.toMatchObject({ code: 'status_step' })
+    const { calledOffAt } = await read(a, e.id)
     await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(5)) })
-    expect((await read(a, e.id)).name).toBe('Concert (called off)')
+    expect(await read(a, e.id)).toMatchObject({ name: 'Concert (called off)', calledOffAt })
+  })
+
+  test('called off is for good: no later start, no new shift, and no restoring once the truck is back and it is cancelled', async () => {
+    const { e, pa } = await concert(a)
+    await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(4)) })
+    const [start, end] = [hoursFromNow(26), hoursFromNow(29)].map(local) as [LocalTime, LocalTime]
+    await expect(saveMove(a.owner, moveInput(await planOf(a, e.id), start))).rejects.toMatchObject({ constraint: 'events_called_off' })
+    await expect(addShift(a.owner, { eventId: e.id, name: 'Load-out', start, end })).rejects.toMatchObject({ constraint: 'events_called_off' })
+
+    await cancelEvent(a.owner, { ...(await ref(a, e.id)), gearIsHere: true })
+    const next = await a.event({ inHours: 1, hours: 2 })
+    await book(a, next.id, pa.units[0]!.id)
+    await confirm(a, next.id)
+    await expect(restoreEvent(a.owner, await ref(a, e.id))).rejects.toMatchObject({ code: 'event_called_off' })
+    await expect(a.run((tx) => tx.update(events).set({ status: 'tentative' }).where(eq(events.id, e.id)))).rejects.toMatchObject({ constraint: 'events_called_off' })
+  })
+
+  test('its gear can still come back earlier or later', async () => {
+    const { e } = await concert(a)
+    await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(4)) })
+    for (const back of [hoursFromNow(6), hoursFromNow(2)]) {
+      const plan = await planOf(a, e.id)
+      await saveEdit(a.owner, editInput(plan, { end: local(back), gearBack: local(back) }))
+      expect(await read(a, e.id)).toMatchObject({ endsAt: back, gearBackAt: back })
+    }
   })
 
   test('an event that has started keeps its start', async () => {

@@ -33,6 +33,7 @@
   "local_time_missing": "This time does not exist: the clocks go forward that night. Choose another time.",
   "local_time_twice": "This time happens twice, because the clocks go back that night. Choose which one you mean.",
   "restore_too_late": "This event is over and cannot be restored. Create a new one.",
+  "event_called_off": "This event was called off and only waits for its gear, so it cannot take place after all. Create a new one.",
   "label_taken": "Another unit already has this label.",
   "category_taken": "This category already exists.",
   "tracking_locked": "The way of counting can no longer change: the item has units or bookings. Archive it and create a new one.",

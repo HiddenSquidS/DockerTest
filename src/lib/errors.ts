@@ -9,7 +9,7 @@ export const errorCodes = [
   // events and crew
   'event_times_order', 'shift_times_order', 'event_closed', 'event_cancelled', 'event_not_confirmed', 'status_step', 'shift_over',
   'shift_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'local_time_missing',
-  'local_time_twice', 'restore_too_late',
+  'local_time_twice', 'restore_too_late', 'event_called_off',
   // inventory
   'label_taken', 'category_taken', 'tracking_locked', 'has_history',
   // people
@@ -40,6 +40,7 @@ const byConstraint: Record<string, ErrorCode> = {
   event_bulk_items_own_times_in_order: 'own_times_order',
   events_times_in_order: 'event_times_order',
   events_status_step: 'status_step',
+  events_called_off: 'event_called_off',
   event_shifts_times_in_order: 'shift_times_order',
   shift_assignments_asked_before_yes: 'event_not_confirmed',
   shift_assignments_pkey: 'already_on_shift',

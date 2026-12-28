@@ -248,6 +248,7 @@ CREATE TABLE events (
   gear_out_at      timestamptz NOT NULL,         -- default for every gear line without its own times
   gear_back_at     timestamptz NOT NULL,
   status           text NOT NULL DEFAULT 'tentative' CHECK (status IN ('tentative','confirmed','cancelled')),
+  called_off_at    timestamptz,                  -- called off with gear still out; see trigger called_off below
   notes            text,
   version          integer NOT NULL DEFAULT 1,   -- bumped on every update; used to detect a stale form
   created_at       timestamptz NOT NULL DEFAULT now(),
@@ -258,6 +259,7 @@ CREATE TABLE events (
                    (CASE WHEN gear_out_at < gear_back_at THEN tstzrange(gear_out_at, gear_back_at) ELSE 'empty' END) STORED,
   CONSTRAINT events_times_in_order
     CHECK (gear_out_at <= starts_at AND starts_at < ends_at AND ends_at <= gear_back_at),
+  CONSTRAINT events_called_off CHECK (called_off_at IS NULL OR status <> 'tentative'),
   UNIQUE (company_id, id),
   UNIQUE (company_id, id, gear_window, status)       -- target for the gear lines, see section 5
 );
@@ -275,6 +277,20 @@ CREATE TRIGGER status_step BEFORE UPDATE OF status ON events
   FOR EACH ROW EXECUTE FUNCTION app.check_status_step();
 
 -- ============================================================================
+-- An event called off with gear still out is over for good: it only waits for the gear. So it never becomes
+-- tentative again (check above) and never starts later. Its gear may still come back earlier or later, and
+-- cancelling it frees the gear at once.
+CREATE FUNCTION app.keep_called_off() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  IF NEW.called_off_at IS NULL OR NEW.starts_at > OLD.starts_at THEN
+    RAISE EXCEPTION 'An event that was called off cannot take place after all'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'events_called_off';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER called_off BEFORE UPDATE ON events
+  FOR EACH ROW WHEN (OLD.called_off_at IS NOT NULL) EXECUTE FUNCTION app.keep_called_off();
+
 -- 4. CREW: SHIFTS, ASSIGNMENTS, OVERLAPS
 -- ============================================================================
 -- A named working time on an event ("Stage set-up, Fri 08:00-12:00"). It may lie outside the event's
@@ -294,6 +310,17 @@ CREATE TABLE event_shifts (
   FOREIGN KEY (company_id, event_id) REFERENCES events (company_id, id)
 );
 
+-- Nobody works on an event that was called off. Work already done stays, and can be corrected.
+CREATE FUNCTION app.check_shift_event() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  IF EXISTS (SELECT FROM public.events WHERE company_id = NEW.company_id AND id = NEW.event_id AND called_off_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'An event that was called off has no shifts ahead'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'events_called_off';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER event_open BEFORE INSERT OR UPDATE ON event_shifts
+  FOR EACH ROW WHEN (NEW.ends_at > now()) EXECUTE FUNCTION app.check_shift_event();
 -- One person on one shift, with their own answer. Several shifts = several rows.
 -- asked_at says whether the person has been told: NULL means never, for example while the event is
 -- tentative. Triggers maintain it, and app.tell_crew() writes the messages.

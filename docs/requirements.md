@@ -286,7 +286,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - **If gear has already left**, releasing it would let another event book gear that is not back. The app says so and offers **"Call off, gear still out"** instead [A]:
   - All shifts not yet over are deleted, so their crew are told it is cancelled, by SMS too. The shifts then disappear from "My shifts".
   - Gear that has not left is taken off. For the rest the manager enters when it will be back.
-  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name. It then closes by itself and cannot be restored.
+  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name. It then closes by itself and cannot be restored, also if it is cancelled to free the gear earlier. It cannot be moved to a later start or get new shifts.
 - *Example: a concert is called off an hour before it starts, with the PA on site. The crew get an SMS at once. The PA stays blocked until 23:00, when the truck is back.*
 
 **BR-8 Restoring.** Allowed until the event would have closed. It returns as **tentative**: gear can be changed freely, and confirming checks everything as usual. Accepted answers to shifts not yet over return to pending, declined ones stay declined, and nobody is asked, or can say yes, until it is confirmed again. Shifts already worked keep their answers. An event postponed past its old closing time cannot be restored; create a new one.

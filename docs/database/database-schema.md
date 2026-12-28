@@ -74,6 +74,7 @@ erDiagram
     timestamptz gear_out_at "default for its lines"
     timestamptz gear_back_at "default for its lines"
     text status "tentative, confirmed, cancelled"
+    timestamptz called_off_at
     int version
     tstzrange gear_window "generated" }
   event_shifts { uuid id PK
@@ -145,7 +146,7 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `equipment_categories` | The company's own list, optional on an item |
 | `equipment_items` | A kind of equipment. `tracking` says whether stock is counted by units or by `bulk_quantity` |
 | `equipment_units` | One physical piece: label, serial number, condition, status |
-| `events` | Name, place, time zone, event times, default gear times, status |
+| `events` | Name, place, time zone, event times, default gear times, status. `called_off_at` is set when it is called off while gear is still out: it stays confirmed until the gear is back, but never takes place |
 | `event_shifts` | A named working time on an event, for example "Stage set-up". May lie outside the event's gear times |
 | `shift_assignments` | A person on a shift, their duty and their own answer to that shift. `asked_at` is empty until the person is asked; `asked_because` gives the reason, for the "time changed" mark. To move someone to another shift, delete and insert: a yes cannot be carried over |
 | `crew_overlap_confirmations` | A manager accepted that one person is on two overlapping shifts. One row per person and pair, with both shift times as they were. If either shift moves, the row no longer matches and the overlap counts as unconfirmed again |
@@ -223,6 +224,7 @@ Windows include their start but not their end. Gear back at 18:00 can go out aga
 | **Events and crew** | |
 | Gear out ≤ start < end ≤ gear back; shift start < end | `events_times_in_order`, `event_shifts_times_in_order` |
 | Confirmed cannot become tentative; cancelled cannot jump to confirmed | Trigger `events_status_step` |
+| An event that was called off is never restored, starts no later and gets no shift that is not over; its gear times can still change, and cancelling frees the gear | `events_called_off`: a check, and triggers on `events` and `event_shifts` |
 | One person once per shift | Primary key |
 | Nobody is asked while the event is tentative; everyone not declined is asked when it is confirmed, except for shifts already over | Triggers `ask` maintain `asked_at` |
 | Changing a shift's times sets that shift's yes answers back to pending, unless it was running and still is | Trigger `ask` on `event_shifts` |

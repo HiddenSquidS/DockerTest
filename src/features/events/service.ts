@@ -125,6 +125,7 @@ export async function callOffEvent(member: Member, input: Ref & { gearBack: Loca
       startsAt: event.starts_at > now ? now : undefined,
       gearOutAt: event.gear_out_at > now ? now : undefined,
       endsAt: back, gearBackAt: back,
+      calledOffAt: event.called_off_at ?? now,
     }).where(eq(events.id, event.id))
 
     const clashes = (await gearClashes(tx, event.id)).filter(stopsMoving)
@@ -140,10 +141,11 @@ const mergeEqualLines = (tx: Tx, eventId: string) =>
          merged as (delete from event_bulk_items b using g where b.id = any (g.ids) and b.id <> g.keep)
     update event_bulk_items b set quantity = g.total from g where b.id = g.keep`)
 
-/** Restore as tentative (BR-8), until the event would have closed. */
+/** Restore as tentative (BR-8), until the event would have closed. Never one that was called off (BR-7). */
 export async function restoreEvent(member: Member, input: Ref) {
   return editEvent(member, input.eventId, async (tx, event) => {
     if (event.status !== 'cancelled') throw new AppError('status_step')
+    if (event.called_off_at) throw new AppError('event_called_off')
     if (event.closes_at <= new Date()) throw new AppError('restore_too_late')
     sameVersion(event, input)
     await setStatus(tx, event, 'tentative')

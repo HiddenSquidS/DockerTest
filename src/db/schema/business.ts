@@ -96,6 +96,7 @@ export const events = pgTable('events', {
   gearOutAt: at('gear_out_at').notNull(),
   gearBackAt: at('gear_back_at').notNull(),
   status: text('status', { enum: ['tentative', 'confirmed', 'cancelled'] }).notNull().default('tentative'),
+  calledOffAt: at('called_off_at'),
   notes: text('notes'),
   version: integer('version').notNull().default(1),
   createdAt: createdAt(),
