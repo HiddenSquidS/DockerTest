@@ -356,7 +356,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
 | NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
 | NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
-| NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale |
+| NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale. Lists of names follow the Macedonian alphabet |
 | NFR-11 | Traceability | For events, shifts, bookings and answers, the system stores who changed what, and when |
 | NFR-12 | Monitoring | Health check addresses for the app and for waiting messages, so that a stopped message worker is noticed within minutes, and an error log the operator can read. Messages on all three channels leave within 2 minutes under normal conditions |
 
