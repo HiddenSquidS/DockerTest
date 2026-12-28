@@ -19,6 +19,7 @@ npm run dev                         # http://localhost:3000, sign in as owner@de
 | `npm run build && npm run e2e` | Browser tests against the production build. `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
 | `docs/database/run-tests.sh` | The rules inside the database |
 | `npx tsx scripts/make-icons.ts` | Draws the app icons again after a change to the logo |
+| `python3 scripts/make-fonts.py` | Makes the Macedonian letters again after an update of the Sofia Sans packages (needs `pip install fonttools brotli`) |
 
 The service worker (offline reading, push) runs only in the production build, not in `npm run dev`.
 

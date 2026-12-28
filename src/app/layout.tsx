@@ -1,5 +1,6 @@
 import '@fontsource-variable/sofia-sans/wght.css'
 import '@fontsource-variable/sofia-sans-condensed/wght.css'
+import './fonts/macedonian.css'
 import './globals.css'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import type { Metadata, Viewport } from 'next'
