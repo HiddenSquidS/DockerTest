@@ -6,7 +6,7 @@ import type { MyAnswer, MyEvent } from './types'
 
 /** Tape on the left edge of a row, in the colour of its state. The tag beside it says the same in a word. */
 export const tape = (mine: MyAnswer, cancelled: boolean) =>
-  cancelled ? 'border-field' : { pending: 'border-wait', accepted: 'border-go', declined: 'border-stop' }[mine.answer]
+  cancelled ? 'border-l-field' : { pending: 'border-l-wait', accepted: 'border-l-go', declined: 'border-l-stop' }[mine.answer]
 
 export function AnswerTag({ mine, cancelled }: { mine: MyAnswer; cancelled: boolean }) {
   const t = useTranslations('common')

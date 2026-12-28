@@ -76,7 +76,7 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
         <DateTimeInput label={t('out')} value={out} onChange={(value) => { setOut(value); setWarned(false) }} timeZone={event.timeZone} error={problem.out} />
         <div>
           <DateTimeInput label={t('back')} value={back} onChange={setBack} timeZone={event.timeZone} error={problem.back} />
-          {left && start.back > event.now && <Button variant="quiet" size="small" className="mt-1 -ml-3" onClick={() => setBack(writeLocalTime(new Date(), event.timeZone))}>{t('backNow')}</Button>}
+          {left && start.back > event.now && <Button variant="secondary" size="small" className="mt-1" onClick={() => setBack(writeLocalTime(new Date(), event.timeZone))}>{t('backNow')}</Button>}
         </div>
       </div>
       <div className="mt-4 grid gap-2 empty:hidden">

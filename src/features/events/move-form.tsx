@@ -162,14 +162,14 @@ function Row({ name, was, wasText, now, note, zoneChanged, problem, extra, child
     <li className="py-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_5.5rem]">
         <div>
-          <p className="font-semibold break-words">{name}</p>
+          <p className="font-medium break-words">{name}</p>
           {note && <p className="text-soft">{note}</p>}
         </div>
-        <div className="font-condensed max-sm:order-last max-sm:col-span-2">
-          <p className="text-lg leading-snug font-semibold">{typedRange(now)}</p>
+        <div className="tabular-nums max-sm:order-last max-sm:col-span-2">
+          <p className="font-medium">{typedRange(now)}</p>
           <p className="text-soft">{same ? t('same') : t('was', { time: wasText })}</p>
         </div>
-        {!open && <Button variant="quiet" size="small" className="-mt-1 -mr-3 self-start justify-self-end" aria-label={t('changeOf', { name })} onClick={() => setAsked(true)}>{t('change')}</Button>}
+        {!open && <Button variant="secondary" size="small" className="-mt-1 self-start justify-self-end" aria-label={t('changeOf', { name })} onClick={() => setAsked(true)}>{t('change')}</Button>}
       </div>
       {extra}
       {open && <div className="mt-3 grid gap-4 sm:grid-cols-2">{children}</div>}

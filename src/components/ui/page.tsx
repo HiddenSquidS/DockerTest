@@ -13,7 +13,7 @@ export function PageHeader({ title, back, children, actions }: {
   return (
     <header className="mb-6">
       {back && (
-        <Link href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1.5 px-1 font-medium text-congo hover:underline">
+        <Link href={back.href} className="-ml-1 mb-1 inline-flex tap items-center gap-1.5 px-1 text-soft hover:text-ink">
           <ArrowLeft aria-hidden className="size-4 shrink-0" />
           {back.label}
         </Link>
@@ -29,11 +29,11 @@ export function PageHeader({ title, back, children, actions }: {
   )
 }
 
-/** A sheet of paper on the floor. For lists and forms; do not nest. */
-export const Panel = ({ className, ...props }: ComponentProps<'section'>) => <section className={cn('rounded-panel bg-paper p-4 sm:p-6', className)} {...props} />
+/** A white card with a thin line around it. For lists and forms; do not nest. */
+export const Panel = ({ className, ...props }: ComponentProps<'section'>) => <section className={cn('rounded-panel border border-line bg-paper p-4 sm:p-5', className)} {...props} />
 
 export const SectionHeader = ({ title, children, actions, className }: { title: ReactNode; children?: ReactNode; actions?: ReactNode; className?: string }) => (
-  <div className={cn('mb-4 flex flex-wrap items-start justify-between gap-3', className)}>
+  <div className={cn('mb-4 flex flex-wrap items-center justify-between gap-3', className)}>
     <div>
       <h2>{title}</h2>
       {children && <p className="mt-0.5 text-soft">{children}</p>}

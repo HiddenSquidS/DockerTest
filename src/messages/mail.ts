@@ -19,7 +19,7 @@ type Content = {
 }
 
 /** Yellow waits for an answer, red is off, blue is a promise: as in the app (globals.css). */
-const colourOf = (change: Change) => (change.needsAnswer ? '#ffd21f' : ['cancelled', 'removed', 'declined'].includes(change.kind) ? '#b3202c' : '#3520a5')
+const colourOf = (change: Change) => (change.needsAnswer ? '#eab308' : ['cancelled', 'removed', 'declined'].includes(change.kind) ? '#dc2626' : '#2563eb')
 
 /** The email about one message: everything that changed, with old and new times on the clock each of them was meant for. */
 export function eventMail(message: Message): { subject: string; text: string; html: string } {
@@ -88,25 +88,25 @@ const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCode
 function asHtml(c: Content): string {
   const p = (text: string, style = '') => `<p style="margin:0 0 16px;${style}">${escape(text)}</p>`
   const shift = (s: Shift) =>
-    `<tr><td style="padding:10px 0 10px 14px;border-left:5px solid ${s.colour}"><strong>${escape(s.name)}</strong>${s.lines.map((l) => `<br>${escape(l)}`).join('')}</td></tr><tr><td style="height:8px"></td></tr>`
+    `<tr><td style="padding:10px 0 10px 14px;border-left:3px solid ${s.colour}"><strong>${escape(s.name)}</strong>${s.lines.map((l) => `<br>${escape(l)}`).join('')}</td></tr><tr><td style="height:8px"></td></tr>`
   const section = (s: Content['sections'][number]) => `${p(s.intro)}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px">${s.shifts.map(shift).join('')}</table>`
   const fact = ([label, value]: Content['facts'][number]) =>
-    `<tr><td style="padding:3px 12px 3px 0;color:#5b5775;vertical-align:top;white-space:nowrap">${escape(label)}</td><td style="padding:3px 0">${escape(value)}</td></tr>`
+    `<tr><td style="padding:3px 12px 3px 0;color:#525252;vertical-align:top;white-space:nowrap">${escape(label)}</td><td style="padding:3px 0">${escape(value)}</td></tr>`
   const button = c.action
-    ? `<p style="margin:4px 0 24px"><a href="${escape(c.action.url)}" style="display:inline-block;padding:13px 22px;background:#3520a5;color:#ffffff;font-weight:bold;text-decoration:none;border-radius:6px">${escape(c.action.label)}</a></p>`
+    ? `<p style="margin:4px 0 24px"><a href="${escape(c.action.url)}" style="display:inline-block;padding:13px 22px;background:#000000;color:#ffffff;font-weight:500;text-decoration:none;border-radius:8px">${escape(c.action.label)}</a></p>`
     : ''
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(c.subject)}</title></head>
-<body style="margin:0;padding:16px 8px;background:#f3f2f8;color:#1c1930;font:16px/1.5 'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="width:100%;max-width:560px;background:#ffffff;border-radius:10px"><tr><td style="padding:26px 20px 10px">
-<h1 style="margin:0 0 16px;font-size:24px;line-height:1.2">${escape(c.heading)}</h1>
+<body style="margin:0;padding:16px 8px;background:#f5f5f5;color:#171717;font:16px/1.5 Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e5e5e5;border-radius:12px"><tr><td style="padding:26px 20px 10px">
+<h1 style="margin:0 0 16px;font-size:22px;font-weight:500;line-height:1.3">${escape(c.heading)}</h1>
 ${p(c.hello)}
 ${c.sections.map(section).join('\n')}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${c.facts.map(fact).join('')}</table>
 ${c.advice ? p(c.advice) : ''}
 ${button}
 ${c.contact ? p(c.contact.replace(/(?<=\d) (?=\d)/g, '\u00a0')) : ''}
-${p(c.footer, 'color:#5b5775;font-size:14px')}
+${p(c.footer, 'color:#525252;font-size:14px')}
 </td></tr></table>
 </body></html>
 `

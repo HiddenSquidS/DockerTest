@@ -21,7 +21,7 @@ export function ClashText({ clash, event, inRow, tagged }: { clash: ClashGroup; 
   const about = (o: ClashGroup['others'][number]) => ({
     quantity: o.quantity ?? 0,
     times: formatRange(o.outAt, o.backAt, event.timeZone),
-    event: () => <Link href={`/events/${o.id}`} className="font-semibold underline underline-offset-2">{o.name}</Link>,
+    event: () => <Link href={`/events/${o.id}`} className="font-medium underline underline-offset-2">{o.name}</Link>,
   })
 
   const archived = clash.state === 'archived' && (clash.problem === 'not_in_service' || !labels)
@@ -49,7 +49,7 @@ export function ClashList({ clashes, event, className }: { clashes: ClashGroup[]
     <ul className={cn('divide-y divide-line', className)}>
       {clashes.map((clash) => (
         <li key={clash.key} className="py-2.5 break-words sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
-          <p className="font-semibold">{clash.itemName}</p>
+          <p className="font-medium">{clash.itemName}</p>
           <div className="min-w-0"><ClashText clash={clash} event={event} inRow /></div>
         </li>
       ))}

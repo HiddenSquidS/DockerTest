@@ -12,14 +12,14 @@ export function Menu({ label, actions }: { label: string; actions: MenuAction[] 
   const chosen = useRef<(() => void) | null>(null)
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger ref={button} aria-label={label} className="grid size-11 shrink-0 place-items-center rounded-control text-congo hover:bg-congo-pale data-[state=open]:bg-congo-pale">
-        <Ellipsis aria-hidden className="size-5" />
+      <DropdownMenu.Trigger ref={button} aria-label={label} className="grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink data-[state=open]:bg-floor">
+        <Ellipsis aria-hidden className="size-4" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-40 min-w-56 rounded-control border border-field bg-paper p-1"
+          className="z-40 min-w-52 rounded-panel border border-line bg-paper p-1 shadow-float"
           onCloseAutoFocus={(e) => {
             // Runs the action once the button has the focus again, so that a dialog can give it back later.
             e.preventDefault()
@@ -32,7 +32,7 @@ export function Menu({ label, actions }: { label: string; actions: MenuAction[] 
             <DropdownMenu.Item
               key={label}
               onSelect={() => { chosen.current = onSelect }}
-              className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 outline-none data-highlighted:bg-congo-pale [&_svg]:size-5', danger && 'text-stop data-highlighted:bg-stop-pale')}
+              className={cn('flex tap cursor-pointer items-center gap-2.5 rounded-control px-3 outline-none data-highlighted:bg-floor [&_svg]:size-4', danger && 'text-stop-ink data-highlighted:bg-stop-pale')}
             >
               {icon}
               {label}

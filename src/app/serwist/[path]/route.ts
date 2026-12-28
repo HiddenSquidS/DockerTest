@@ -10,7 +10,7 @@ const notes = () => ['page_client-reference-manifest.js', 'page/build-manifest.j
 export const { dynamic, dynamicParams, revalidate, generateStaticParams, GET } = createSerwistRoute({
   swSrc: 'src/app/sw.ts',
   useNativeEsbuild: true,
-  globPatterns: ['.next/static/chunks/*.{js,css}', '.next/static/media/sofia-sans{,-condensed}-{latin-wght-normal,macedonian}.*.woff2'],
+  globPatterns: ['.next/static/chunks/*.{js,css}', '.next/static/media/inter-{latin,cyrillic}-wght-normal.*.woff2'],
   manifestTransforms: [
     async (files) => {
       const named = notes()

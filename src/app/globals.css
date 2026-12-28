@@ -1,36 +1,45 @@
 @import 'tailwindcss';
 
 /*
-  The look comes from the stage. Congo blue is the classic deep stage-light colour. State colours are the tape on
-  the stage floor: yellow waits for someone, green is agreed, red is off. A plan is an outline, a promise is solid.
-  Sofia Sans, with the Macedonian letters from src/app/fonts; its condensed cut is for headings and for times and numbers in rows.
+  The look is described in docs/design.md: white surfaces held by thin grey lines, black for the one main action,
+  blue for links and what is active, and small tinted pills for states. A plan is a dashed outline, a promise is solid.
 */
 @theme {
-  --font-sans: 'Sofia Sans Variable', system-ui, sans-serif;
-  --font-condensed: 'Sofia Sans Condensed Variable', 'Sofia Sans Variable', system-ui, sans-serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif; /* has the Macedonian letters */
 
-  --color-ink: #1c1930;
-  --color-soft: #5b5775; /* secondary text, 6.6:1 on white */
-  --color-line: #dbd8e6;
-  --color-field: #8a86a3; /* borders of inputs, 3.5:1 on white */
-  --color-floor: #f3f2f8; /* page background */
+  --color-ink: #171717;
+  --color-soft: #525252; /* secondary text, 7.8:1 on white */
+  --color-field: #737373; /* borders of inputs, 4.7:1 on white */
+  --color-line: #e5e5e5;
+  --color-floor: #f5f5f5; /* sidebar, hover, what cannot be changed */
   --color-paper: #ffffff;
 
-  --color-congo: #3520a5; /* actions, links, confirmed */
-  --color-congo-deep: #1f1168; /* navigation */
-  --color-congo-pale: #e8e4fb;
-  --color-gear: #a99bf5; /* equipment on the timeline, as in the logo */
-  --color-wait: #ffd21f; /* yellow tape */
-  --color-wait-pale: #fff4c4;
-  --color-wait-ink: #5c4500;
-  --color-go: #0b7345;
-  --color-go-pale: #dcf2e6;
-  --color-stop: #b3202c;
-  --color-stop-pale: #fbe4e5;
+  --color-blue: #2563eb; /* links, active, the event on the timeline */
+  --color-blue-deep: #1e40af; /* text on blue-pale */
+  --color-blue-pale: #dbeafe;
 
-  --radius-control: 6px;
-  --radius-panel: 10px;
+  /* Each state and kind has one colour for bars, one for text and one for the ground behind that text. */
+  --color-gear: #a78bfa;
+  --color-gear-ink: #7c3aed;
+  --color-gear-pale: #ede9fe;
+  --color-wait: #eab308;
+  --color-wait-ink: #854d0e;
+  --color-wait-pale: #fef9c3;
+  --color-go: #16a34a;
+  --color-go-ink: #166534;
+  --color-go-pale: #dcfce7;
+  --color-stop: #dc2626;
+  --color-stop-ink: #b91c1c;
+  --color-stop-pale: #fee2e2;
 
+  /* No other corners, except the pill (rounded-full) */
+  --radius-input: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-sheet: 16px;
+
+  --shadow-button: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-float: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); /* only for what lies above the page */
 }
 
 /* What is left of a phone's screen above its keyboard */
@@ -42,14 +51,17 @@
   /* While a dialog is open, messages stand at the top: below they would cover its main button. */
   :root:has([role='dialog'][data-state='open']) [data-sonner-toaster] { --toast-bottom: calc(100dvh - var(--front-toast-height) - max(0.5rem, env(safe-area-inset-top))); }
   html { color-scheme: light; -webkit-text-size-adjust: 100%; }
-  body { @apply bg-floor text-ink font-sans antialiased; font-size: 1.0625rem; line-height: 1.5; }
-  h1, h2, h3 { @apply font-condensed; text-wrap: balance; line-height: 1.15; }
-  h1 { @apply text-[2rem] font-bold; }
-  h2 { @apply text-2xl font-bold; }
-  h3 { @apply text-xl font-semibold; }
+  /* 16 px on phones, held at arm's length; 14 px at a desk, where more has to fit. */
+  body { @apply bg-paper text-ink font-sans antialiased; font-size: 1rem; line-height: 1.5; }
+  @media (width >= 64rem) { body { font-size: 0.875rem; } }
+  h1, h2, h3 { font-weight: 500; text-wrap: balance; line-height: 1.3; }
+  h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
+  h2 { font-size: 1.125rem; letter-spacing: -0.01em; }
+  h3 { font-size: 1rem; }
+  @media (width >= 64rem) { h1 { font-size: 1.75rem; } }
+  strong, b { font-weight: 600; }
   :is(h1, h2, h3):focus { outline: none; } /* focused only by the app, see KeepFocus */
-  :focus-visible { outline: 3px solid var(--color-congo); outline-offset: 2px; border-radius: 3px; }
-  .on-dark :focus-visible { outline-color: var(--color-wait); }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 4px; }
   button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }
   time, .num { font-variant-numeric: tabular-nums; }
 }
@@ -58,11 +70,40 @@
   *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
+/* Height of anything to tap or click: 44 px on touch screens (NFR-8). */
+@utility tap {
+  min-height: 2.25rem;
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+/* The same for a button that is only an icon */
+@utility tap-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+}
+
+/* For a name that is a link within text: a finger can also hit just above and below it. */
+@utility tap-text {
+  position: relative;
+  @media (pointer: coarse) { &::after { content: ''; position: absolute; inset: -0.75rem 0; } }
+}
+
 /* A plan that is not a promise yet: hatched, with a dashed edge. Used for tentative events in every view. */
 @utility tentative-fill {
-  background: repeating-linear-gradient(-45deg, var(--color-paper) 0 6px, var(--color-congo-pale) 6px 8px);
-  border: 1.5px dashed var(--color-congo);
+  background: repeating-linear-gradient(-45deg, var(--color-paper) 0 5px, var(--color-line) 5px 6px);
+  border: 1px dashed var(--color-field);
   color: var(--color-ink);
+}
+
+/* The arrow of a select, in place of the browser's own */
+@utility chevron {
+  background: var(--color-paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23525252' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0.625rem center / 1rem;
+}
+
+/* Fine dots, for the ground behind a page that is almost empty */
+@utility dotted {
+  background-image: radial-gradient(#d4d4d4 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 /* For signs of waiting: only shown if it takes long enough to notice. */

@@ -56,13 +56,13 @@ export function NewItemForm({ categories }: { categories: { id: string; name: st
       <form onSubmit={save(false)} noValidate className="grid gap-5">
         <ItemFields categories={categories} autoFocus />
         <fieldset className="grid gap-2">
-          <legend className="font-semibold">{t('tracking')}</legend>
+          <legend className="font-medium">{t('tracking')}</legend>
           <p className="mb-1 text-soft">{t('trackingHint')}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {trackings.map((way) => (
-              <label key={way} className="flex items-start gap-3 rounded-control border border-field p-4 has-checked:border-congo has-checked:bg-congo-pale has-checked:outline has-checked:outline-congo">
-                <input type="radio" value={way} className="mt-1 size-5 shrink-0 accent-congo" {...form.register('tracking')} />
-                <span><span className="font-semibold">{t(way)}</span><span className="block text-soft">{t(`${way}Hint`)}</span></span>
+              <label key={way} className="flex items-start gap-3 rounded-panel border border-line p-4 has-checked:border-ink has-checked:ring has-checked:ring-ink">
+                <input type="radio" value={way} className="mt-1 size-5 shrink-0 accent-ink" {...form.register('tracking')} />
+                <span><span className="font-medium">{t(way)}</span><span className="block text-soft">{t(`${way}Hint`)}</span></span>
               </label>
             ))}
           </div>
@@ -75,7 +75,7 @@ export function NewItemForm({ categories }: { categories: { id: string; name: st
         {tracking === 'individual' && (
           <div className="grid gap-2">
             <NumberedFields value={numbered} onChange={setNumbered} countFirst />
-            <p className="text-base text-soft">{t('unitsHint')}</p>
+            <p className="text-sm text-soft">{t('unitsHint')}</p>
             <UnitsPreview units={units} problem={badUnits} />
           </div>
         )}

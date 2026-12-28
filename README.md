@@ -5,5 +5,6 @@ Event, crew and equipment management for a company that supplies musical and oth
 - [What it does](docs/requirements.md)
 - [Technology](docs/tech-stack.md)
 - [Database](docs/database/database-schema.md)
+- [Look and feel](docs/design.md)
 - [Development guide](docs/development.md)
 - [Operations guide](docs/operations.md): installing, updating, backups, and what to do when something fails

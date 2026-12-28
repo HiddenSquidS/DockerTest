@@ -167,7 +167,7 @@ function OutList({ out }: { out: CancelPreview['out'] }) {
     return labels.length && labels.length <= LABELS ? `${name}: ${labels.join(', ')}` : `${name} × ${lines.reduce((sum, o) => sum + o.quantity, 0)}`
   })
   return (
-    <ul className="gap-x-6 font-condensed sm:columns-2">
+    <ul className="gap-x-6 tabular-nums sm:columns-2">
       {items.slice(0, SHOWN).map((item) => <li key={item} className="break-inside-avoid break-words">{item}</li>)}
       {items.length > SHOWN && <li>{t('moreOut', { count: items.length - SHOWN })}</li>}
     </ul>
@@ -225,7 +225,7 @@ export function EditNotes({ event, notes }: { event: EventRef; notes: string | n
   const { submit, busy, failure, message } = useAction(saveNotesAction, { done: t('page.notesSaved'), onDone: () => setOpen(false) })
   return (
     <>
-      <Button variant="quiet" size="small" onClick={() => { setText(notes ?? ''); setOpen(true) }}>{t(notes ? 'page.editNotes' : 'page.addNotes')}</Button>
+      <Button variant="secondary" size="small" onClick={() => { setText(notes ?? ''); setOpen(true) }}>{t(notes ? 'page.editNotes' : 'page.addNotes')}</Button>
       <Dialog open={open} onOpenChange={setOpen} title={t(notes ? 'page.editNotes' : 'page.addNotes')}>
         <form onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), notes: text }) }}>
           <Field label={t('fields.notes')} hint={t('fields.notesHint')} error={failure?.fields?.notes && t('fields.tooLong')}>

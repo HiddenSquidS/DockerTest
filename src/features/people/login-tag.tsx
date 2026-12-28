@@ -9,7 +9,7 @@ const looks = { none: 'plain', invited: 'wait', expired: 'stop' } as const
 export function LoginTag({ login }: { login: LoginState }) {
   const t = useTranslations('people.login')
   return login === 'active' ? (
-    <span className="inline-flex items-center gap-1 text-base text-soft whitespace-nowrap"><Check aria-hidden className="size-4 text-go" />{t('active')}</span>
+    <span className="inline-flex items-center gap-1 text-sm text-soft whitespace-nowrap"><Check aria-hidden className="size-4 text-go-ink" />{t('active')}</span>
   ) : (
     <Tag look={looks[login]}>{t(login)}</Tag>
   )

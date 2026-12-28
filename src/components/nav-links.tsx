@@ -7,9 +7,9 @@ import Link from './link'
 export type NavItem = { href: string; label: string; icon: ReactNode }
 
 const looks = {
-  rail: { nav: 'hidden lg:block', list: 'grid gap-1', link: 'flex min-h-11 items-center gap-3 rounded-control px-3 font-medium hover:bg-white/10 [&_svg]:size-5', on: 'bg-white text-congo-deep hover:bg-white' },
-  tabs: { nav: '', list: 'grid auto-cols-fr grid-flow-col', link: 'flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-4 border-transparent text-sm font-medium text-white/80 [&_svg]:size-5', on: 'border-wait text-white' },
-  icons: { nav: '', list: 'flex', link: 'grid size-11 place-items-center rounded-control [&_svg]:size-6 [&>span]:sr-only', on: 'text-wait' },
+  rail: { nav: 'hidden lg:block', list: 'grid gap-0.5', link: 'flex tap items-center gap-2.5 rounded-control px-2.5 text-sm font-medium text-soft hover:bg-line/60 hover:text-ink [&_svg]:size-4', on: 'bg-blue-pale text-blue-deep hover:bg-blue-pale hover:text-blue-deep' },
+  tabs: { nav: '', list: 'grid auto-cols-fr grid-flow-col', link: 'flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-soft [&_svg]:size-5', on: 'text-blue' },
+  icons: { nav: '', list: 'flex', link: 'grid size-11 place-items-center rounded-control text-soft [&_svg]:size-5 [&>span]:sr-only', on: 'text-blue' },
 }
 
 export function NavLinks({ items, look, label }: { items: NavItem[]; look: keyof typeof looks; label: string }) {

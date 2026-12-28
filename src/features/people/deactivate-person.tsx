@@ -34,7 +34,7 @@ export function DeactivatePerson({ person, isMe }: { person: Person; isMe: boole
           <p>{t(isMe ? 'self' : 'text')}</p>
           {shifts.length > 0 ? (
             <div>
-              <p className="mb-2 font-semibold">{t('shifts', { count: shifts.length })}</p>
+              <p className="mb-2 font-medium">{t('shifts', { count: shifts.length })}</p>
               <ShiftList shifts={shifts} />
             </div>
           ) : (
@@ -44,7 +44,7 @@ export function DeactivatePerson({ person, isMe }: { person: Person; isMe: boole
             <div>
               <p>{t('tellThem')}</p>
               {person.phone && (
-                <a href={`tel:${person.phone}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-congo hover:underline">
+                <a href={`tel:${person.phone}`} className="inline-flex tap items-center gap-2 font-medium text-blue hover:underline">
                   <Phone aria-hidden className="size-4" />
                   {t('call', { phone: formatPhone(person.phone) })}
                 </a>

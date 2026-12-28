@@ -38,15 +38,15 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
       {open.length > 0 && (
         <section aria-labelledby="needs-answer" className="mb-8">
           <h2 id="needs-answer" className="mb-3">{waiting ? <>{t('needsAnswer')} <span className="num text-soft">({waiting})</span></> : t('allAnswered')}</h2>
-          <ul className="overflow-hidden rounded-panel bg-paper">
+          <ul className="overflow-hidden rounded-panel border border-line bg-paper">
             {open.map((s) => (
-              <li key={s.id} className={cn('grid gap-3 border-l-8 py-4 pr-4 pl-3 sm:pr-6 sm:pl-4 not-first:shadow-[inset_0_1px_var(--color-line)]', tape(s.mine, false))}>
+              <li key={s.id} className={cn('grid gap-3 border-l-4 py-4 pr-4 pl-3 sm:pr-6 sm:pl-4 not-first:border-t not-first:border-t-line', tape(s.mine, false))}>
                 <div>
                   <p className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-condensed text-lg font-semibold">{heading(s)}</span>
+                    <span className="tabular-nums font-medium">{heading(s)}</span>
                     {!needsAnswer(s) && <AnswerTag mine={s.mine} cancelled={false} />}
                   </p>
-                  <p className="num font-condensed text-3xl leading-tight font-bold">{hours(s.startsAt, s.endsAt, s.event.timeZone)}</p>
+                  <p className="num text-2xl font-semibold">{hours(s.startsAt, s.endsAt, s.event.timeZone)}</p>
                   <ZoneNote timeZone={s.event.timeZone} at={new Date(s.startsAt)} />
                 </div>
                 <AskedAgain mine={s.mine} event={s.event} />
@@ -64,12 +64,12 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
             {[...groups].map(([day, inDay]) => (
               <div key={day}>
                 <h3 className="mb-1.5 text-lg">{day}</h3>
-                <ul className="overflow-hidden rounded-panel bg-paper">
+                <ul className="overflow-hidden rounded-panel border border-line bg-paper">
                   {inDay.map((s) => (
-                    <li key={s.id} className={cn('border-l-8 not-first:shadow-[inset_0_1px_var(--color-line)]', tape(s.mine, s.event.cancelled))}>
-                      <Link href={`/me/events/${s.event.id}`} className="block py-3 pr-4 pl-3 sm:pr-6 sm:pl-4 hover:bg-congo-pale/40">
+                    <li key={s.id} className={cn('border-l-4 not-first:border-t not-first:border-t-line', tape(s.mine, s.event.cancelled))}>
+                      <Link href={`/me/events/${s.event.id}`} className="block py-3 pr-4 pl-3 sm:pr-6 sm:pl-4 hover:bg-floor">
                         <span className="grid grid-cols-[1fr_auto] items-start gap-x-3">
-                          <span className={cn('num font-condensed text-2xl leading-tight font-bold', (s.event.cancelled || s.mine.answer === 'declined') && 'text-soft')}>{hours(s.startsAt, s.endsAt, s.event.timeZone)}</span>
+                          <span className={cn('num text-lg font-semibold', (s.event.cancelled || s.mine.answer === 'declined') && 'text-soft')}>{hours(s.startsAt, s.endsAt, s.event.timeZone)}</span>
                           <AnswerTag mine={s.mine} cancelled={s.event.cancelled} />
                         </span>
                         <span className="block break-words"><NameAndDuty shift={s} /></span>
@@ -87,14 +87,14 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
   )
 }
 
-const NameAndDuty = ({ shift: { name, mine } }: { shift: OwnShift }) => <><span className="font-semibold">{name}</span>{mine.duty && `, ${mine.duty}`}</>
+const NameAndDuty = ({ shift: { name, mine } }: { shift: OwnShift }) => <><span className="font-medium">{name}</span>{mine.duty && `, ${mine.duty}`}</>
 
 function Description({ shift }: { shift: OwnShift }) {
   const { event } = shift
   return (
     <div className="break-words">
       <p><NameAndDuty shift={shift} /></p>
-      <Link href={`/me/events/${event.id}`} className="-my-1 inline-flex min-h-11 items-center font-medium text-congo underline underline-offset-4">{event.name}, {event.place}</Link>
+      <Link href={`/me/events/${event.id}`} className="-my-1 inline-flex tap items-center font-medium text-blue underline underline-offset-4">{event.name}, {event.place}</Link>
     </div>
   )
 }

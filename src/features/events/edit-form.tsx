@@ -65,7 +65,7 @@ export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventP
       </Panel>
       <Panel className="grid gap-5">
         <SectionHeader title={t('edit.times')} className="mb-0">
-          {!calledOff && t.rich('edit.timesText', { link: (chunks) => <Link href={`/events/${plan.eventId}/move`} className="font-medium text-congo underline underline-offset-2">{chunks}</Link> })}
+          {!calledOff && t.rich('edit.timesText', { link: (chunks) => <Link href={`/events/${plan.eventId}/move`} className="font-medium text-blue underline underline-offset-2">{chunks}</Link> })}
         </SectionHeader>
         <div className="grid gap-5 sm:grid-cols-2">
           <DateTimeInput label={t('fields.start')} value={times.start} onChange={(start) => setTyped({ ...typed, start })} timeZone={zone} error={problem('start')} />
@@ -86,12 +86,12 @@ export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventP
                   key={item.key}
                   checked={!left.has(item.key)}
                   onChange={(e) => tick(item.key, e.target.checked)}
-                  label={<span className="font-semibold">{item.name}</span>}
+                  label={<span className="font-medium">{item.name}</span>}
                   hint={
                     <>
-                      {will !== was && <span className="block font-condensed text-ink">{will}</span>}
-                      <span className="font-condensed">{will === was ? t('edit.stays', { time: was }) : t('move.was', { time: was })}</span>
-                      {wrong && <span className="block font-medium text-stop">{wrong}</span>}
+                      {will !== was && <span className="block tabular-nums text-ink">{will}</span>}
+                      <span className="tabular-nums">{will === was ? t('edit.stays', { time: was }) : t('move.was', { time: was })}</span>
+                      {wrong && <span className="block font-medium text-stop-ink">{wrong}</span>}
                     </>
                   }
                 />
@@ -102,7 +102,7 @@ export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventP
         {outside.length > 0 && (
           <Notice title={t('edit.outsideTitle')}>
             {t('edit.outsideText')}
-            <ul>{outside.map((i) => <li key={i.key} className="font-condensed">{i.name}, {typedRange(times.items[i.key]!)}</li>)}</ul>
+            <ul>{outside.map((i) => <li key={i.key} className="tabular-nums">{i.name}, {typedRange(times.items[i.key]!)}</li>)}</ul>
           </Notice>
         )}
       </Panel>

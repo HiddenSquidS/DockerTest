@@ -45,7 +45,7 @@ export function ForgotForm() {
         {error && <Notice tone="error">{t(error)}</Notice>}
         <Field label={t('email')}>{(p) => <Input {...p} name="email" type="email" autoComplete="username" required autoFocus />}</Field>
         <Button type="submit" busy={busy}>{t('forgotSubmit')}</Button>
-        <Link href="/sign-in" className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('toSignIn')}</Link>
+        <Link href="/sign-in" className="inline-flex tap items-center font-medium text-blue hover:underline">{t('toSignIn')}</Link>
       </form>
     </>
   )

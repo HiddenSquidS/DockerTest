@@ -287,7 +287,7 @@ test('installable: manifest, icons and service worker; company pages are not sto
   const offlinePage = await (await request.get('/~offline')).text()
   const files = new Set(offlinePage.match(/\/_next\/static\/[^"\\ ]+/g))
   expect(stored.filter((path) => !path.endsWith('.woff2')).sort()).toEqual(['/api/me/events', ...files, '/~offline'].sort())
-  expect(stored.filter((path) => path.endsWith('.woff2')).map((path) => path.split('/').at(-1)!.split('.')[0]).sort()).toEqual(['sofia-sans-condensed-latin-wght-normal', 'sofia-sans-condensed-macedonian', 'sofia-sans-latin-wght-normal', 'sofia-sans-macedonian'])
+  expect(stored.filter((path) => path.endsWith('.woff2')).map((path) => path.split('/').at(-1)!.split('.')[0]).sort()).toEqual(['inter-cyrillic-wght-normal', 'inter-latin-wght-normal'])
 })
 
 test('a push message is shown, also one the app cannot read', async ({ page, context }) => {

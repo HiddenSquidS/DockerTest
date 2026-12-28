@@ -98,7 +98,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
                 <span>{t('window', { times: formatRange(window.out, window.back, event.timeZone) })}</span>
               </p>
             )}
-            <Button variant="quiet" size="small" className="-mr-3" disabled={!window} onClick={() => setChoosingTimes(true)}>{t('changeTimes')}</Button>
+            <Button variant="secondary" size="small" disabled={!window} onClick={() => setChoosingTimes(true)}>{t('changeTimes')}</Button>
           </div>
           {/* Above a phone's keyboard there is little room: only the search stays in place, and the whole sheet scrolls. */}
           <div role="search" className="mb-3 grid grid-cols-[2fr_3fr] gap-2 sm:grid-cols-[1fr_10rem_11rem] short:sticky short:top-0 short:z-10 short:-mx-5 short:mb-0 short:block short:bg-paper short:px-5 short:py-2">
@@ -146,7 +146,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
             )}
           </div>
           <div className={cn('-mx-5 flex min-h-16 items-center justify-between gap-4 border-t border-line bg-paper px-5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6', last && 'short:sticky short:bottom-0')}>
-            <p role="status" className="min-w-0 text-base leading-5">
+            <p role="status" className="min-w-0 text-sm leading-5">
               {last ? <LastAdded {...last} /> : matches && <span className="text-soft">{t('count', { count: matches.length })}</span>}
             </p>
             <Button variant={last ? 'primary' : 'secondary'} onClick={close}>{t('done')}</Button>
@@ -159,7 +159,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
 
 const Nothing = ({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) => (
   <div className="py-8">
-    <p className="font-condensed text-xl font-semibold">{title}</p>
+    <p className="tabular-nums text-base font-medium">{title}</p>
     <p className="mt-1 mb-4 text-soft">{text}</p>
     {children}
   </div>
@@ -170,7 +170,7 @@ function LastAdded({ item, result }: { item: StockItem; result: Added }) {
   const clashes = result.clashes.some((c) => c.problem !== 'also_tentative')
   const Icon = clashes ? TriangleAlert : CircleCheck
   return (
-    <span className={cn('flex items-start gap-2 font-medium', clashes ? 'text-wait-ink' : 'text-go')}>
+    <span className={cn('flex items-start gap-2 font-medium', clashes ? 'text-wait-ink' : 'text-go-ink')}>
       <Icon aria-hidden className="size-5 shrink-0" />
       <span className="line-clamp-3">
         {result.labels.length ? t('addedUnits', { quantity: result.quantity, item: item.name, labels: result.labels.join(', ') }) : t('added', { quantity: result.quantity, item: item.name })}
@@ -202,17 +202,17 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
     <li className="py-3">
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[1fr_auto_auto]">
         <div className="col-span-2 min-w-0 sm:col-span-1">
-          <p className="font-semibold break-words">{item.name}</p>
-          <p className="text-base leading-5 text-soft">
+          <p className="font-medium break-words">{item.name}</p>
+          <p className="text-sm leading-5 text-soft">
             {about}
-            {onEvent > 0 && <>{about && ', '}<span className="font-semibold text-congo">{t('onEvent', { count: onEvent })}</span></>}
+            {onEvent > 0 && <>{about && ', '}<span className="font-medium text-blue">{t('onEvent', { count: onEvent })}</span></>}
           </p>
         </div>
         <div className="sm:text-right">
-          <p className={cn('num font-condensed text-lg leading-6 font-semibold', item.free === 0 && 'text-stop')}>{t('free', { free: item.free, total: item.total })}</p>
+          <p className={cn('num font-medium', item.free === 0 && 'text-stop-ink')}>{t('free', { free: item.free, total: item.total })}</p>
           {item.tracking === 'individual' && (
             <Button
-              variant="quiet" size="small" className="-ml-3 min-h-8 sm:ml-0 sm:-mr-3" aria-expanded={choosing} aria-label={choosing ? undefined : t('chooseUnitsOf', { item: item.name })}
+              variant="secondary" size="small" className="mt-1" aria-expanded={choosing} aria-label={choosing ? undefined : t('chooseUnitsOf', { item: item.name })}
               onClick={() => { if (!choosing) units.load({ eventId: event.id, itemId: item.id, times }); setChoosing(!choosing) }}
             >
               {choosing ? t('hideUnits') : t('chooseUnits')}
@@ -234,7 +234,7 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
         </form>
       </div>
       {item.wantedBy.length > 0 && item.free > 0 && (
-        <p className="mt-1.5 flex items-start gap-2 text-base leading-5 text-wait-ink">
+        <p className="mt-1.5 flex items-start gap-2 text-sm leading-5 text-wait-ink">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t('wantedBy', { events: item.wantedBy.join(', '), count: item.wantedBy.length, left: item.freeIfAll })}
         </p>

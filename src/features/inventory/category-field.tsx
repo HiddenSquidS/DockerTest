@@ -27,7 +27,7 @@ export function CategoryField({ categories }: { categories: { id: string; name: 
       {(p) => (
         <div className={row}>
           <Input {...p} {...register('newCategory')} />
-          <Button variant="quiet" className="px-3 max-sm:-ml-3" onClick={() => swap(false)}>{t('chooseCategory')}</Button>
+          <Button variant="secondary" className="px-3" onClick={() => swap(false)}>{t('chooseCategory')}</Button>
         </div>
       )}
     </Field>
@@ -39,7 +39,7 @@ export function CategoryField({ categories }: { categories: { id: string; name: 
             <option value="">{t('noCategory')}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
-          <Button variant="quiet" className="px-3 max-sm:-ml-3" onClick={() => swap(true)}><Plus aria-hidden />{t('newCategory')}</Button>
+          <Button variant="secondary" className="px-3" onClick={() => swap(true)}><Plus aria-hidden />{t('newCategory')}</Button>
         </div>
       )}
     </Field>

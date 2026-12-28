@@ -2,19 +2,19 @@ import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 const control =
-  'w-full min-h-11 rounded-control border border-field bg-paper px-3 py-2 text-ink placeholder:text-soft disabled:bg-floor disabled:text-soft aria-invalid:border-stop aria-invalid:border-2'
+  'w-full min-h-10 pointer-coarse:min-h-11 rounded-input border border-field bg-paper px-3 py-2 text-base text-ink pointer-fine:text-sm placeholder:text-soft hover:border-ink focus:border-ink disabled:bg-floor disabled:text-soft aria-invalid:border-stop aria-invalid:border-2'
 
 export const Input = ({ className, ...props }: ComponentProps<'input'>) => <input className={cn(control, className)} {...props} />
 export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) => <textarea rows={3} className={cn(control, className)} {...props} />
-export const Select = ({ className, ...props }: ComponentProps<'select'>) => <select className={cn(control, 'pr-8', className)} {...props} />
+export const Select = ({ className, ...props }: ComponentProps<'select'>) => <select className={cn(control, 'chevron appearance-none truncate pr-9', className)} {...props} />
 
 export function Checkbox({ label, hint, className, ...props }: ComponentProps<'input'> & { label: ReactNode; hint?: ReactNode }) {
   return (
-    <label className={cn('flex min-h-11 items-start gap-3 py-2', className)}>
-      <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-congo" {...props} />
+    <label className={cn('flex tap items-start gap-3 py-2', className)}>
+      <input type="checkbox" className="mt-[0.15em] size-[1.15em] shrink-0 accent-ink" {...props} />
       <span>
         {label}
-        {hint && <span className="block text-base text-soft">{hint}</span>}
+        {hint && <span className="block text-sm text-soft">{hint}</span>}
       </span>
     </label>
   )
@@ -36,12 +36,12 @@ export function Field({ label, hint, error, optional, className, children }: {
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
     <div className={cn('grid content-start gap-1.5', className)}>
-      <label htmlFor={id} className="font-semibold">
+      <label htmlFor={id} className="font-medium">
         {label} {optional && <span className="font-normal text-soft">({optional})</span>}
       </label>
       {children({ id, 'aria-describedby': described, 'aria-invalid': error ? true : undefined })}
-      {hint && <p id={`${id}-hint`} className="text-base text-soft">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-base font-medium text-stop">{error}</p>}
+      {hint && <p id={`${id}-hint`} className="text-sm text-soft">{hint}</p>}
+      {error && <p id={`${id}-error`} className="text-sm font-medium text-stop-ink">{error}</p>}
     </div>
   )
 }

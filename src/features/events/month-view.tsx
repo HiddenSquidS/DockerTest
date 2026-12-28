@@ -17,8 +17,8 @@ export type MonthEvent = { id: string; name: string; place: string; look: Look; 
 
 /** The calendar's theme draws the background itself, so it is given the colours; a class would lose. */
 const looks: Record<Look, { color: string; contrastColor: string; className?: string }> = {
-  tentative: { color: 'var(--color-congo)', contrastColor: 'var(--color-ink)', className: 'tentative-fill' },
-  confirmed: { color: 'var(--color-congo)', contrastColor: 'white' },
+  tentative: { color: 'var(--color-field)', contrastColor: 'var(--color-ink)', className: 'tentative-fill' },
+  confirmed: { color: 'var(--color-blue-pale)', contrastColor: 'var(--color-blue-deep)', className: 'confirmed' },
   cancelled: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
   gearStillOut: { color: 'var(--color-wait)', contrastColor: 'var(--color-ink)' },
   calledOff: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
@@ -49,7 +49,7 @@ export function MonthView({ month, today, events, label }: { month: string; toda
         events={events.map((e) => ({ id: e.id, title: e.name, start: e.start, end: e.end, url: `/events/${e.id}`, ...looks[e.look], extendedProps: { cancelled: e.look === 'cancelled', statusText: e.statusText, place: e.place } }))}
         eventContent={({ event, timeText }) => (
           <span title={event.title} className="line-clamp-2 min-w-0 px-1.5 text-sm break-words max-sm:h-2.5">
-            {timeText && <span className="max-sm:sr-only font-condensed tabular-nums">{timeText} </span>}
+            {timeText && <span className="max-sm:sr-only tabular-nums">{timeText} </span>}
             <span className={cn('font-medium max-sm:sr-only', event.extendedProps.cancelled && 'line-through')}>{event.title}</span>
             <span className="sr-only">, {event.extendedProps.place}, {event.extendedProps.statusText}</span>
           </span>

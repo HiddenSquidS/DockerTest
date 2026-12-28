@@ -37,7 +37,7 @@ export function UnitsPreview({ units, problem }: { units: { assetLabel: string }
   const t = useTranslations('inventory.add')
   return (
     <div aria-live="polite" className="empty:hidden">
-      {problem ? <p className="font-medium text-stop">{problem}</p> : units.length > 0 && <p>{t('preview', { count: units.length, first: units[0]!.assetLabel, last: units.at(-1)!.assetLabel })}</p>}
+      {problem ? <p className="font-medium text-stop-ink">{problem}</p> : units.length > 0 && <p>{t('preview', { count: units.length, first: units[0]!.assetLabel, last: units.at(-1)!.assetLabel })}</p>}
     </div>
   )
 }

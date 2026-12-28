@@ -28,7 +28,7 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <Radix.Trigger asChild>{trigger}</Radix.Trigger>}
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 bg-congo-deep/50" />
+        <Radix.Overlay className="fixed inset-0 z-40 bg-ink/25 backdrop-blur-xs" />
         <Radix.Content
           // Focus starts on the field marked data-autofocus, else on the dialog itself, and goes back to where it was.
           // (With React's autoFocus, Radix cannot tell where it was unless the dialog has a trigger.)
@@ -54,18 +54,18 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-paper p-5 outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]',
-            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-panel sm:p-6',
+            'fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-line bg-paper p-5 shadow-float outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(36rem,calc(100vw-2rem))] sm:-translate-1/2 sm:rounded-sheet sm:p-6',
             className,
           )}
         >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <Radix.Title className="text-2xl">{title}</Radix.Title>
-              {description && <Radix.Description className="mt-1 text-soft">{description}</Radix.Description>}
+              <Radix.Title>{title}</Radix.Title>
+              {description && <Radix.Description className="mt-0.5 text-soft">{description}</Radix.Description>}
             </div>
-            <Radix.Close className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-control hover:bg-floor" aria-label={t('close')}>
-              <X aria-hidden className="size-5" />
+            <Radix.Close className="-mt-1.5 -mr-2 grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink" aria-label={t('close')}>
+              <X aria-hidden className="size-4" />
             </Radix.Close>
           </div>
           {children}

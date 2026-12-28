@@ -33,7 +33,7 @@ export function SignInForm({ next }: { next: string }) {
       <Field label={t('email')}>{(p) => <Input {...p} name="email" type="email" autoComplete="username" required autoFocus />}</Field>
       <Field label={t('password')}>{(p) => <Input {...p} name="password" type="password" autoComplete="current-password" required />}</Field>
       <Button type="submit" busy={busy}>{t('submit')}</Button>
-      <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('forgot')}</Link>
+      <Link href="/forgot-password" className="inline-flex tap items-center font-medium text-blue hover:underline">{t('forgot')}</Link>
     </form>
   )
 }

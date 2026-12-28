@@ -10,7 +10,7 @@ export function PasswordInput(props: Omit<ComponentProps<'input'>, 'type'>) {
   return (
     <div className="relative">
       <Input {...props} type={visible ? 'text' : 'password'} className="pr-20" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-      <button type="button" onClick={() => setVisible(!visible)} className="absolute inset-y-0 right-0 min-w-16 rounded-control px-3 font-semibold text-congo hover:underline">
+      <button type="button" onClick={() => setVisible(!visible)} className="absolute inset-y-0 right-0 min-w-16 rounded-input px-3 text-sm font-medium text-soft hover:text-ink">
         {visible ? t('hide') : t('show')}
       </button>
     </div>

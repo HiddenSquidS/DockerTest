@@ -40,9 +40,9 @@ export function Views() {
   const { shown } = useShown()
   const choice = useChoice()
   return (
-    <nav aria-label={t('label')} className="flex w-full overflow-hidden rounded-control border border-congo sm:w-auto">
+    <nav aria-label={t('label')} className="flex w-full gap-1 rounded-control bg-floor p-1 sm:w-auto">
       {(['upcoming', 'past', 'month'] as const).map((view) => (
-        <Link key={view} {...choice({ view })} aria-current={shown.view === view ? 'page' : undefined} className={cn('grid min-h-11 flex-1 place-items-center px-4 font-semibold sm:px-5', shown.view === view ? 'bg-congo text-white' : 'bg-paper text-congo hover:bg-congo-pale')}>
+        <Link key={view} {...choice({ view })} aria-current={shown.view === view ? 'page' : undefined} className={cn('grid min-h-8 flex-1 place-items-center rounded-input border border-transparent px-4 text-sm font-medium text-soft hover:text-ink pointer-coarse:min-h-11', shown.view === view && 'border-line bg-paper text-ink shadow-button')}>
           {t(view)}
         </Link>
       ))}
@@ -71,7 +71,7 @@ export function ShowCancelled() {
   const { shown } = useShown()
   const choice = useChoice()
   return (
-    <Link {...choice({ cancelled: !shown.cancelled })} className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">
+    <Link {...choice({ cancelled: !shown.cancelled })} className="inline-flex tap items-center font-medium text-blue hover:underline">
       {t(shown.cancelled ? 'hideCancelled' : 'showCancelled')}
     </Link>
   )
@@ -84,7 +84,7 @@ export function Months({ thisMonth }: { thisMonth: string }) {
   const month = shown.month ?? thisMonth
   return (
     <>
-      {month !== thisMonth && <ButtonLink variant="quiet" size="small" {...choice({ month: undefined })}>{t('today')}</ButtonLink>}
+      {month !== thisMonth && <ButtonLink variant="secondary" size="small" {...choice({ month: undefined })}>{t('today')}</ButtonLink>}
       <ButtonLink variant="secondary" size="small" className="px-2.5" {...choice({ month: shiftMonth(month, -1) })} aria-label={t('previous')}><ChevronLeft aria-hidden /></ButtonLink>
       <ButtonLink variant="secondary" size="small" className="px-2.5" {...choice({ month: shiftMonth(month, 1) })} aria-label={t('next')}><ChevronRight aria-hidden /></ButtonLink>
     </>

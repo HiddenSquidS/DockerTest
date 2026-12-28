@@ -36,12 +36,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const common = await getTranslations('common')
   const isMe = person.id === member.employeeId
   const canManage = member.role === 'owner' || person.role === 'employee'
-  const contact = 'inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 text-congo hover:underline'
+  const contact = 'inline-flex tap max-w-full min-w-0 items-center gap-2 text-blue hover:underline'
   return (
     <>
       <PageHeader title={person.name} back={{ href: '/people', label: t('title') }} actions={canManage && <EditPerson person={person} canSetRole={member.role === 'owner' && !person.only_owner} />}>
         {common(`role.${person.role}`)}
-        {isMe && <p>{t.rich('person.ownProfile', { link: (text) => <Link href="/profile" className="font-medium text-congo hover:underline">{text}</Link> })}</p>}
+        {isMe && <p>{t.rich('person.ownProfile', { link: (text) => <Link href="/profile" className="font-medium text-blue hover:underline">{text}</Link> })}</p>}
         {!canManage && !isMe && <p>{t('person.onlyOwners')}</p>}
       </PageHeader>
 

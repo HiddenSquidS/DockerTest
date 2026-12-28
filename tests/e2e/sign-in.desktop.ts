@@ -42,16 +42,14 @@ test('signing in leads on to the page that was asked for, but never to another s
   }
 })
 
-test('Cyrillic is drawn with Macedonian letters, not Bulgarian ones', async ({ page }) => {
+test('Cyrillic is drawn with the same typeface as everything else', async ({ page }) => {
   await page.goto('/sign-in')
-  await page.getByRole('heading', { level: 1 }).evaluate((h) => (h.textContent = 'Свадба'))
-  await page.getByLabel('Email').fill('дигитален')
+  await page.getByRole('heading', { level: 1 }).evaluate((h) => (h.textContent = 'Ѓорѓи, Ќирил, Ѕвезда, Љубов, Џез'))
   const files = await page.evaluate(async () => {
     await document.fonts.ready
     return performance.getEntriesByType('resource').map((r) => r.name.split('/').at(-1)!).filter((name) => name.endsWith('.woff2'))
   })
-  expect(files.filter((name) => name.includes('macedonian'))).toHaveLength(2)
-  expect(files.filter((name) => name.includes('cyrillic'))).toEqual([])
+  expect(files.filter((name) => name.startsWith('inter-cyrillic-wght-normal'))).toHaveLength(1)
 })
 
 test('the name of the app on the sign-in page is in the banner', async ({ page }) => {

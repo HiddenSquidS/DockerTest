@@ -10,7 +10,7 @@ export function MapLink({ address, label, className, children }: { address: stri
   const apple = useSyncExternalStore(never, () => /iPhone|iPad|Macintosh/.test(navigator.userAgent), () => false)
   const query = encodeURIComponent(address)
   return (
-    <a href={apple ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noreferrer" aria-label={label} className={cn('inline-flex min-h-11 items-center gap-2 font-semibold text-congo underline underline-offset-4', className)}>
+    <a href={apple ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noreferrer" aria-label={label} className={cn('inline-flex tap items-center gap-2 font-medium text-blue underline underline-offset-4', className)}>
       <MapPin aria-hidden className="size-5 shrink-0" /> {children}
     </a>
   )

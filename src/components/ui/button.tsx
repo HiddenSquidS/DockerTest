@@ -3,20 +3,19 @@ import { cn } from '@/lib/cn'
 import Link from '../link'
 
 const variants = {
-  primary: 'bg-congo text-white hover:bg-congo-deep',
-  secondary: 'bg-paper text-congo border border-congo hover:bg-congo-pale',
-  quiet: 'text-congo hover:bg-congo-pale',
-  accept: 'bg-go text-white hover:brightness-90',
-  danger: 'bg-paper text-stop border border-stop hover:bg-stop-pale',
+  primary: 'border border-black bg-black text-white shadow-button hover:bg-ink hover:ring-4 hover:ring-line',
+  secondary: 'border border-line bg-paper text-ink shadow-button hover:bg-floor',
+  quiet: 'text-ink hover:bg-floor',
+  danger: 'border border-line bg-paper text-stop-ink shadow-button hover:border-stop-pale hover:bg-stop-pale',
 }
 type Look = { variant?: keyof typeof variants; size?: 'normal' | 'small' }
 
 // 44 px high on touch screens in both sizes (NFR-8).
 const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
   cn(
-    'inline-flex items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition-colors',
-    'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-[1.15em] [&_svg]:shrink-0 pointer-coarse:min-h-11',
-    size === 'small' ? 'min-h-9 px-3 text-base' : 'min-h-11 px-5',
+    'inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium whitespace-nowrap transition-all',
+    'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-4 [&_svg]:shrink-0 pointer-coarse:min-h-11 pointer-coarse:text-base',
+    size === 'small' ? 'min-h-8 px-3' : 'min-h-10 px-4',
     variants[variant],
     className,
   )

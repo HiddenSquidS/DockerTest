@@ -27,9 +27,9 @@ export function CrewStrip({ counts, t, className }: { counts: CrewCounts; t: Ret
   return (
     <div className={className}>
       <div aria-hidden className="mb-1 flex h-2 max-w-48 gap-0.5">
-        {present.flatMap(([key, look]) => Array.from({ length: counts[key] }, (_, i) => <span key={`${key}${i}`} className={cn('min-w-0 flex-1 rounded-[1px]', look)} />))}
+        {present.flatMap(([key, look]) => Array.from({ length: counts[key] }, (_, i) => <span key={`${key}${i}`} className={cn('h-1.5 min-w-0 flex-1 self-center rounded-full', look)} />))}
       </div>
-      <p className="num font-condensed text-soft">{present.map(([key]) => t(`counts.${key}`, { count: counts[key] })).join(', ')}</p>
+      <p className="num text-soft">{present.map(([key]) => t(`counts.${key}`, { count: counts[key] })).join(', ')}</p>
     </div>
   )
 }

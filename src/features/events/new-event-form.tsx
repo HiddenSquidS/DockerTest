@@ -69,12 +69,12 @@ export function NewEventForm({ company, zones }: { company: Company; zones: stri
           <div className="grid gap-5 sm:grid-cols-2">
             <DateTimeInput label={t('fields.gearOut')} value={times.gearOut} onChange={(gearOut) => setTimes({ ...times, gearOut })} timeZone={zone} error={problem('gearOut')} />
             <DateTimeInput label={t('fields.gearBack')} value={times.gearBack} onChange={(gearBack) => setTimes({ ...times, gearBack })} timeZone={zone} error={problem('gearBack')} />
-            <div className="sm:col-span-2"><Button variant="quiet" size="small" className="-ml-3" onClick={() => setTimes({ ...times, gearOut: null, gearBack: null })}>{t('create.gearUsual')}</Button></div>
+            <div className="sm:col-span-2"><Button variant="secondary" size="small" onClick={() => setTimes({ ...times, gearOut: null, gearBack: null })}>{t('create.gearUsual')}</Button></div>
           </div>
         ) : (
           <p className="flex flex-wrap items-center gap-x-1 text-soft">
             {!read ? t('create.gearLater') : !company.prepMinutes && !company.returnMinutes ? t('create.gearSame') : t('create.gearFrom', { out: formatDateTime(read.gearOut, zone), back: formatDateTime(read.gearBack, zone) })}
-            <Button variant="quiet" size="small" className="-ml-3 sm:ml-0" onClick={setGear}>{t('create.gearChange')}</Button>
+            <Button variant="secondary" size="small" className="ml-1.5 max-sm:mt-1.5 max-sm:ml-0" onClick={setGear}>{t('create.gearChange')}</Button>
           </p>
         )}
         <ZoneField timeZone={zone} zones={zones} onChange={(timeZone) => setTimes({ ...times, timeZone })} />

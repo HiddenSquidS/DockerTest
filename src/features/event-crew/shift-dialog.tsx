@@ -44,7 +44,7 @@ export function EditShiftButton({ event, shift }: { event: CrewEvent; shift: Cre
       open={open}
       onOpenChange={change}
       title={t(deleting ? 'deleteTitle' : 'editTitle', { name: shift.name })}
-      trigger={<Button size="small" variant="quiet" aria-label={t('editNamed', { name: shift.name })}>{t('edit')}</Button>}
+      trigger={<Button size="small" variant="secondary" aria-label={t('editNamed', { name: shift.name })}>{t('edit')}</Button>}
     >
       {deleting ? (
         <DeleteShift event={event} shift={shift} onClose={() => change(false)} onBack={() => setDeleting(false)} />

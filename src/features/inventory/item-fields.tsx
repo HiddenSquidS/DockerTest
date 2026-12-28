@@ -18,11 +18,11 @@ export function ItemFields({ categories, autoFocus }: { categories: { id: string
     <>
       <Field label={t('form.name')} hint={t('form.nameHint')} error={problem(errors.name)}>{(p) => <Input {...p} autoFocus={autoFocus} {...register('name')} />}</Field>
       <fieldset>
-        <legend className="mb-1.5 font-semibold">{t('form.group')}</legend>
+        <legend className="mb-1.5 font-medium">{t('form.group')}</legend>
         <div className="flex flex-wrap gap-x-6">
           {itemGroups.map((group) => (
-            <label key={group} className="flex min-h-11 items-center gap-2.5">
-              <input type="radio" value={group} className="size-5 accent-congo" {...register('itemGroup')} />
+            <label key={group} className="flex tap items-center gap-2.5">
+              <input type="radio" value={group} className="size-5 accent-ink" {...register('itemGroup')} />
               {t(`group.${group}`)}
             </label>
           ))}

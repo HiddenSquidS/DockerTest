@@ -60,7 +60,7 @@ export function Filters({ categories }: { categories: { id: string; name: string
         {select('archived', t('list.show'), t('list.current'), [['1', t('list.archived')]])}
       </div>
       {keys.some((key) => shown[key]) && (
-        <Button size="small" variant="quiet" className="-ml-3 justify-self-start" onClick={() => go(none, 'push')}>{t('list.clear')}</Button>
+        <Button size="small" variant="secondary" className="justify-self-start" onClick={() => go(none, 'push')}>{t('list.clear')}</Button>
       )}
       {opening && <Loading />}
     </form>

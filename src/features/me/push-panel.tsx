@@ -53,12 +53,12 @@ export function PushSettings({ vapidKey, appName }: { vapidKey: string; appName:
         )}
         {push.state === 'on' && (
           <>
-            <p className="font-semibold text-go">{t('on')}</p>
+            <p className="font-medium text-go-ink">{t('on')}</p>
             <Button variant="secondary" busy={push.busy} onClick={push.turnOff}>{t('turnOff')}</Button>
           </>
         )}
         {push.state === 'unsupported' && <p>{t('unsupported')}</p>}
-        {push.state === 'install-first' && <Notice title={t('installFirst')}><a href="#install" className="inline-flex min-h-11 items-center font-semibold text-congo underline">{t('installLink')}</a></Notice>}
+        {push.state === 'install-first' && <Notice title={t('installFirst')}><a href="#install" className="inline-flex tap items-center font-medium text-blue underline">{t('installLink')}</a></Notice>}
         {push.state === 'blocked' && <Notice tone="warn" title={t('blocked')}>{t(`unblock.${deviceKind()}`, { app: appName })}</Notice>}
       </div>
     </Panel>
@@ -79,7 +79,7 @@ export function PushInvitation({ vapidKey }: { vapidKey: string }) {
   }
   return (
     <Panel className="mt-8">
-      <h2 className="text-xl">{t('title')}</h2>
+      <h2>{t('title')}</h2>
       <p className="mt-1 text-soft">{t('why')} {push.state === 'install-first' && t('installFirst')}</p>
       {push.failed && <Notice tone="error" className="mt-3">{t('failed')}</Notice>}
       <div className="mt-4 flex flex-wrap gap-2">

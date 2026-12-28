@@ -27,7 +27,7 @@ export async function AttentionList({ member, eventId, all = false }: { member: 
   if (!events.length)
     return (
       <Panel className="flex items-start gap-4">
-        <CircleCheck aria-hidden className="mt-0.5 size-7 shrink-0 text-go" />
+        <CircleCheck aria-hidden className="mt-0.5 size-7 shrink-0 text-go-ink" />
         <div>
           <h2>{t('none')}</h2>
           <p className="mt-1 max-w-prose text-soft">{t('noneText')}</p>
@@ -59,8 +59,8 @@ async function EventLine({ event }: { event: AttentionEvent }) {
   const common = await getTranslations('common.status')
   return (
     <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <Link href={`/events/${event.id}`} className="break-words text-congo hover:underline">{event.name}</Link>
-      <span className="num text-lg font-normal text-soft">{formatRange(event.startsAt, event.endsAt, event.timeZone)}</span>
+      <Link href={`/events/${event.id}`} className="tap-text break-words text-blue hover:underline">{event.name}</Link>
+      <span className="num text-sm font-normal text-soft">{formatRange(event.startsAt, event.endsAt, event.timeZone)}</span>
       {event.status !== 'confirmed' && <Tag look={event.status} className="font-sans">{common(event.status)}</Tag>}
     </h3>
   )
@@ -78,7 +78,7 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
     range: old?.timeZone ? formatRangeWithZone(shift.startsAt, shift.endsAt, event.timeZone) : range(shift),
     old: old?.timeZone ? formatRangeWithZone(old.startsAt, old.endsAt, old.timeZone) : old ? range(old) : '',
   })
-  const b = (chunks: ReactNode) => <b className="font-semibold">{chunks}</b>
+  const b = (chunks: ReactNode) => <b className="font-medium">{chunks}</b>
   const page = onItsPage ? '' : `/events/${event.id}`
   const openShift = (shift: { id: string; name: string }) => (
     <ButtonLink size="small" variant="secondary" href={`${page}#shift-${shift.id}`} aria-label={t('seeShiftNamed', { name: shift.name })}>{t('seeShift')}</ButtonLink>
@@ -130,12 +130,12 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
             {cause.oldPlace && <li>{t.rich('change.location_changed', { b, place: event.place, old: cause.oldPlace })}</li>}
           </ul>
           {cause.phone ? (
-            <a href={`tel:${cause.phone.number}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-congo hover:underline">
+            <a href={`tel:${cause.phone.number}`} className="inline-flex tap items-center gap-2 font-medium text-blue hover:underline">
               <Phone aria-hidden className="size-4" />
               {crew('person.call', { phone: cause.phone.text })}
             </a>
           ) : (
-            <Link href={`/people/${cause.employeeId}`} className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('addPhone')}</Link>
+            <Link href={`/people/${cause.employeeId}`} className="inline-flex tap items-center font-medium text-blue hover:underline">{t('addPhone')}</Link>
           )}
         </>
       )

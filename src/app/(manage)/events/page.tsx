@@ -68,7 +68,7 @@ async function CancelledMatches({ count, filter }: { count: number; filter: Even
   return (
     <>
       {t('cancelledMatches', { count })}{' '}
-      <Link href={hrefOf(filter, { cancelled: true })} className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('showMatches', { count })}</Link>
+      <Link href={hrefOf(filter, { cancelled: true })} className="inline-flex tap items-center font-medium text-blue hover:underline">{t('showMatches', { count })}</Link>
     </>
   )
 }
@@ -94,7 +94,7 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
         <h2 className="mr-auto">{name}</h2>
         <Months thisMonth={today.slice(0, 7)} />
       </div>
-      <div className="overflow-hidden rounded-panel bg-paper">
+      <div className="overflow-hidden rounded-panel border border-line bg-paper">
         <MonthView
           month={month}
           today={today}
@@ -113,7 +113,7 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
         </div>
       ) : (
         <div className="mt-6 sm:hidden">
-          <h2 className="mb-2 text-xl">{t('month.listTitle', { month: name })}</h2>
+          <h2 className="mb-2">{t('month.listTitle', { month: name })}</h2>
           <EventList events={inMonth} headings={false} />
         </div>
       )}

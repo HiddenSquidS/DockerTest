@@ -1,6 +1,4 @@
-import '@fontsource-variable/sofia-sans/wght.css'
-import '@fontsource-variable/sofia-sans-condensed/wght.css'
-import './fonts/macedonian.css'
+import '@fontsource-variable/inter/wght.css'
 import './globals.css'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import type { Metadata, Viewport } from 'next'
@@ -21,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 // resizes-content: Android's keyboard makes the page lower instead of covering the lower half of a dialog.
-export const viewport: Viewport = { themeColor: '#1f1168', viewportFit: 'cover', interactiveWidget: 'resizes-content' }
+export const viewport: Viewport = { themeColor: '#ffffff', viewportFit: 'cover', interactiveWidget: 'resizes-content' }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -33,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </SerwistProvider>
           <OpenFromPush />
-          <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-base! pointer-events-auto' }} />
+          <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-sm! text-ink! border-line! rounded-panel! shadow-float! pointer-events-auto' }} />
         </NextIntlClientProvider>
       </body>
     </html>

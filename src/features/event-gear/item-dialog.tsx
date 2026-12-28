@@ -104,8 +104,8 @@ function Lines({ group: { itemName, lines }, event, onView, onClock }: { group: 
           return (
             <li key={line.id} className={cn('grid items-center gap-x-6 gap-y-1 py-2.5', line.unitId ? 'sm:grid-cols-[1fr_auto]' : 'sm:grid-cols-[1fr_auto_auto]')}>
               <div className="min-w-0">
-                {line.label && <p className="font-condensed text-xl leading-6 font-semibold">{line.label}</p>}
-                <p className="flex items-center gap-1.5 text-base leading-6 text-soft">
+                {line.label && <p className="tabular-nums text-base font-medium">{line.label}</p>}
+                <p className="flex items-center gap-1.5 text-sm leading-6 text-soft">
                   {line.ownTimes && <Clock aria-hidden className="size-4 shrink-0" />}
                   <span>
                     {line.ownTimes ? `${t('line.ownTimes')}: ` : ''}
@@ -114,15 +114,15 @@ function Lines({ group: { itemName, lines }, event, onView, onClock }: { group: 
                 </p>
               </div>
               {!line.unitId && <Quantity key={line.quantity} line={line} event={event} />}
-              <div className="-mx-3 flex flex-wrap">
+              <div className="flex flex-wrap gap-2">
                 {line.unitId && !over && (
-                  <Button variant="quiet" size="small" aria-label={t(isOut(line, event) ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: name })} onClick={() => onView(swapView(event, line))}>
+                  <Button variant="secondary" size="small" aria-label={t(isOut(line, event) ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: name })} onClick={() => onView(swapView(event, line))}>
                     {t(isOut(line, event) ? 'dialog.swapNow' : 'dialog.swap')}
                   </Button>
                 )}
-                <Button variant="quiet" size="small" aria-label={t('dialog.timesOf', { unit: name })} onClick={() => onView({ show: 'times', ids: [line.id] })}>{t('dialog.times')}</Button>
+                <Button variant="secondary" size="small" aria-label={t('dialog.timesOf', { unit: name })} onClick={() => onView({ show: 'times', ids: [line.id] })}>{t('dialog.times')}</Button>
                 <Button
-                  variant="quiet" size="small" className="text-stop hover:bg-stop-pale" aria-label={t('dialog.removeUnit', { unit: name })} busy={remove.busy}
+                  variant="danger" size="small" aria-label={t('dialog.removeUnit', { unit: name })} busy={remove.busy}
                   onClick={() => (event.confirmed && isOut(line, event) ? onView({ show: 'remove', ids: [line.id] }) : remove.submit({ eventId: event.id, lineIds: [line.id], asOf: event.now }))}
                 >
                   {t('dialog.remove')}

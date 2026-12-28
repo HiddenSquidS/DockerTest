@@ -29,7 +29,7 @@ export function PersonButton(props: Props) {
       onOpenChange={onOpenChange}
       title={person.name}
       description={`${shift.name}, ${formatRange(shift.startsAt, shift.endsAt, event.timeZone)}`}
-      trigger={<Button size="small" variant="quiet" aria-label={t('changeNamed', { name: person.name, shift: shift.name })}>{t('change')}</Button>}
+      trigger={<Button size="small" variant="secondary" aria-label={t('changeNamed', { name: person.name, shift: shift.name })}>{t('change')}</Button>}
     >
       <PersonActions {...props} onClose={close} />
     </Dialog>
@@ -77,7 +77,7 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
           <h3>{t('answer')}</h3>
           <p className="mt-1 text-soft">{confirmed ? t('answerHint', { name: person.name }) : t('notConfirmed')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {confirmed && person.response !== 'accepted' && <Button variant="accept" busy={busy} onClick={() => record('accepted')}>{t('yes')}</Button>}
+            {confirmed && person.response !== 'accepted' && <Button variant="primary" busy={busy} onClick={() => record('accepted')}>{t('yes')}</Button>}
             {confirmed && person.response !== 'declined' && <Button variant="danger" busy={busy} onClick={() => record('declined')}>{t('no')}</Button>}
             {person.response === 'declined' && <Button variant="secondary" busy={busy} onClick={() => again.submit(place)}>{t('askAgain')}</Button>}
           </div>
@@ -102,7 +102,7 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
 }
 
 const Contact = ({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) => (
-  <a href={href} className="inline-flex min-h-11 min-w-0 items-center gap-2 font-medium break-all text-congo hover:underline [&_svg]:size-4 [&_svg]:shrink-0">
+  <a href={href} className="inline-flex tap min-w-0 items-center gap-2 font-medium break-all text-blue hover:underline [&_svg]:size-4 [&_svg]:shrink-0">
     {icon}
     {children}
   </a>

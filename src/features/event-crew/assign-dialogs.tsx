@@ -81,7 +81,7 @@ function PeopleForm({ event, shift, candidates, onClose }: { event: CrewEvent; s
       {!groups.length && <p className="text-soft">{t('noMatch')}</p>}
       {groups.map((group) => (
         <fieldset key={group.title} className="mb-4">
-          <legend className="font-condensed text-lg font-semibold">{group.title}</legend>
+          <legend className="tabular-nums font-medium">{group.title}</legend>
           <div className="divide-y divide-line border-y border-line">
             {group.people.map((c) => (
               <PickRow
@@ -109,7 +109,7 @@ export function AddPersonButton({ event, shifts, candidates }: { event: CrewEven
   const t = useTranslations('crew.assign')
   const { open, onOpenChange, close } = useDialog()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('person')} trigger={<Button size="small" variant="quiet" className="max-sm:-ml-3">{t('person')}</Button>}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('person')} trigger={<Button size="small" variant="secondary">{t('person')}</Button>}>
       <ShiftsForm event={event} shifts={shifts} candidates={candidates} onClose={close} />
     </Dialog>
   )
@@ -154,11 +154,11 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
         <>
           <ReachWarning person={person} />
           <fieldset className="my-4">
-            <legend className="font-condensed text-lg font-semibold">{t('shifts')}</legend>
+            <legend className="tabular-nums font-medium">{t('shifts')}</legend>
             <div className="divide-y divide-line border-y border-line">
               {shifts.map((s) => {
                 const on = s.crew.some((c) => c.employeeId === person.id)
-                const range = <span className="num font-condensed">{formatRange(s.startsAt, s.endsAt, event.timeZone)}</span>
+                const range = <span className="num">{formatRange(s.startsAt, s.endsAt, event.timeZone)}</span>
                 const clashes = person.busy.filter((b) => b.shiftId === s.id)
                 return (
                   <PickRow
@@ -199,11 +199,11 @@ function PickRow({ label, notes, picked, disabled, onToggle, duty, onDuty, dutyL
   const id = useId()
   return (
     <div>
-      <label className="flex min-h-11 items-start gap-3 py-2.5 has-disabled:text-soft">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-congo" aria-label={label} aria-describedby={notes.length ? id : undefined} checked={picked} disabled={disabled} onChange={onToggle} />
+      <label className="flex tap items-start gap-3 py-2.5 has-disabled:text-soft">
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-ink" aria-label={label} aria-describedby={notes.length ? id : undefined} checked={picked} disabled={disabled} onChange={onToggle} />
         <span className="min-w-0">
           <span className="font-medium">{label}</span>
-          <span id={id} className="block text-base text-soft">{notes.map((note, i) => <span key={i} className="block">{note}</span>)}</span>
+          <span id={id} className="block text-sm text-soft">{notes.map((note, i) => <span key={i} className="block">{note}</span>)}</span>
         </span>
       </label>
       {picked && (
@@ -240,7 +240,7 @@ function Footer({ event, busy, disabled, onClose, children }: { event: CrewEvent
   const common = useTranslations('common')
   return (
     <div className="sticky -bottom-5 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
-      <p className="mb-3 text-base text-soft short:hidden">{t(event.status === 'confirmed' ? 'confirmed' : 'tentative')}</p>
+      <p className="mb-3 text-sm text-soft short:hidden">{t(event.status === 'confirmed' ? 'confirmed' : 'tentative')}</p>
       <Actions className="mt-0">
         <Button type="submit" busy={busy} disabled={disabled}>{children}</Button>
         <Button variant="quiet" className="short:hidden" onClick={onClose}>{common('keep')}</Button>
@@ -251,5 +251,5 @@ function Footer({ event, busy, disabled, onClose, children }: { event: CrewEvent
 
 function AddPersonLink() {
   const t = useTranslations('crew.assign')
-  return <Link href="/people/new" className="inline-flex min-h-11 items-center font-semibold text-congo hover:underline">{t('addPerson')}</Link>
+  return <Link href="/people/new" className="inline-flex tap items-center font-medium text-blue hover:underline">{t('addPerson')}</Link>
 }

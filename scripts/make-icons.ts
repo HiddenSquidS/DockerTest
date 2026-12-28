@@ -5,11 +5,10 @@ import { createElement } from 'react'
 import { Mark } from '@/components/logo'
 
 // Draws the app icons in public/icons from the logo. Run it again after changing the logo: npx tsx scripts/make-icons.ts
-const CONGO_DEEP = '#1f1168'
-const mark = renderToStaticMarkup(createElement(Mark)).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+const mark = renderToStaticMarkup(createElement(Mark, { first: '#fff' })).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
 
 /** `share`: how much of the icon the logo fills. Android cuts maskable icons to a circle, 80% across. */
-async function icon(name: string, size: number, share: number, { corner = 0, background = CONGO_DEEP, svg = mark } = {}) {
+async function icon(name: string, size: number, share: number, { corner = 0, background = '#000', svg = mark } = {}) {
   const inner = Math.round(size * share)
   const logo = await sharp(Buffer.from(svg), { density: 72 * (inner / 32) }).resize(inner, inner).png().toBuffer()
   const sheet = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" rx="${size * corner}" fill="${background}"/></svg>`)

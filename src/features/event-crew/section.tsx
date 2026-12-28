@@ -42,13 +42,13 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
           <li key={shift.id} id={`shift-${shift.id}`} className="grid scroll-mt-4 gap-x-8 gap-y-3 border-t border-line py-5 last:pb-0 lg:grid-cols-[17rem_1fr]">
             <div>
               <h3 className="break-words">{shift.name}{shift.over && <> <Tag className="align-middle font-sans">{t('shift.over')}</Tag></>}</h3>
-              <p className="num font-condensed text-lg">{formatRange(shift.startsAt, shift.endsAt, event.timeZone)}</p>
+              <p className="num">{formatRange(shift.startsAt, shift.endsAt, event.timeZone)}</p>
               {(shift.startsAt < event.gearOutAt || shift.endsAt > event.gearBackAt) && (
-                <p className="text-base text-soft">{t('shift.outside', { range: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</p>
+                <p className="text-sm text-soft">{t('shift.outside', { range: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}</p>
               )}
               {shift.crew.length > 0 && <CrewStrip counts={countCrew(shift.crew)} t={t} className="mt-2" />}
               {!readOnly && (
-                <div className="mt-3 -ml-px flex flex-wrap gap-1">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {!shift.over && <AddPeopleButton event={event} shift={shift} candidates={candidates} />}
                   <EditShiftButton event={event} shift={shift} />
                 </div>
@@ -76,15 +76,15 @@ function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEve
   return (
     <li className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 py-3 first:pt-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] lg:first:pt-1">
       <div className="min-w-0">
-        <p className="font-semibold break-words">{person.name}</p>
-        {person.duty && <p className="text-base break-words text-soft">{person.duty}</p>}
-        {!person.active && <p className="text-base text-soft">{t('person.inactive')}</p>}
+        <p className="font-medium break-words">{person.name}</p>
+        {person.duty && <p className="text-sm break-words text-soft">{person.duty}</p>}
+        {!person.active && <p className="text-sm text-soft">{t('person.inactive')}</p>}
       </div>
       <Answer person={person} timeZone={event.timeZone} />
-      {readOnly ? <span /> : <div className="max-lg:col-start-2 max-lg:row-start-1 max-lg:row-span-2 -mt-1 -mr-3"><PersonButton event={event} shift={times} person={plain} /></div>}
-      {undelivered.length > 0 && <p className="col-span-full text-base text-soft">{undelivered.map((u) => undeliveredText(t, u)).join('. ')}.</p>}
+      {readOnly ? <span /> : <div className="max-lg:col-start-2 max-lg:row-start-1 max-lg:row-span-2 -mt-1"><PersonButton event={event} shift={times} person={plain} /></div>}
+      {undelivered.length > 0 && <p className="col-span-full text-sm text-soft">{undelivered.map((u) => undeliveredText(t, u)).join('. ')}.</p>}
       {overlaps.map((o) => (
-        <div key={o.key} className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 text-base text-wait-ink">
+        <div key={o.key} className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-wait-ink">
           <p className="flex min-w-0 items-start gap-2">
             <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />
             <span>
@@ -108,7 +108,7 @@ async function Answer({ person, timeZone }: { person: CrewMember; timeZone: stri
   const line = (tag: ReactNode, text?: string) => (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 max-lg:col-start-1">
       {tag}
-      {text && <span className="num font-condensed text-soft">{text}</span>}
+      {text && <span className="num text-soft">{text}</span>}
     </div>
   )
   if (person.response === 'pending') {

@@ -44,25 +44,25 @@ export function DateTimeInput({ label, value, onChange, timeZone, hint, error, d
   const shared = { disabled, 'aria-invalid': problem ? (true as const) : undefined, 'aria-describedby': described }
   return (
     <fieldset className={cn('grid min-w-0 content-start gap-1.5', className)}>
-      <legend className="mb-1.5 font-semibold">{label}</legend>
+      <legend className="mb-1.5 font-medium">{label}</legend>
       <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,3fr)] gap-2 max-sm:[&_input]:px-2">
         <Input type="date" aria-label={t('date')} value={date} onChange={(e) => set(e.target.value, time)} {...shared} />
         <Input type="time" aria-label={t('time')} value={time} onChange={(e) => set(date, e.target.value)} {...shared} />
       </div>
-      {words && <p id={`${id}-words`} className="num text-base text-soft">{words}</p>}
+      {words && <p id={`${id}-words`} className="num text-sm text-soft">{words}</p>}
       {special === 'twice' && (
         <div className="grid rounded-control bg-wait-pale px-3 py-2 text-wait-ink" role="radiogroup" aria-label={t('twice')}>
           <p>{t('twice')}</p>
           {(['earlier', 'later'] as const).map((which) => (
-            <label key={which} className="flex min-h-11 items-center gap-2">
-              <input type="radio" name={`${id}-which`} className="size-5 accent-congo" checked={value.which === which} onChange={() => onChange({ ...value, which })} />
+            <label key={which} className="flex tap items-center gap-2">
+              <input type="radio" name={`${id}-which`} className="size-5 accent-ink" checked={value.which === which} onChange={() => onChange({ ...value, which })} />
               {t(which)}
             </label>
           ))}
         </div>
       )}
-      {hint && <p id={`${id}-hint`} className="text-base text-soft">{hint}</p>}
-      {problem && <p id={`${id}-error`} className="text-base font-medium text-stop">{problem}</p>}
+      {hint && <p id={`${id}-hint`} className="text-sm text-soft">{hint}</p>}
+      {problem && <p id={`${id}-error`} className="text-sm font-medium text-stop-ink">{problem}</p>}
     </fieldset>
   )
 }

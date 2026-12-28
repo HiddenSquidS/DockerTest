@@ -28,7 +28,7 @@ function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpe
   ]
   return (
     <li className={`${columns} border-t border-line py-1.5`}>
-      <div className="col-start-1 font-condensed text-lg leading-snug font-semibold break-words">{unit.assetLabel}</div>
+      <div className="col-start-1 tabular-nums font-medium break-words">{unit.assetLabel}</div>
       <div className="col-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:contents">
         <span className="min-w-0 break-words text-soft">{unit.serialNumber ?? <span className="max-sm:hidden">–</span>}</span>
         <span className="max-sm:text-soft"><span className="sr-only">{t('units.condition')}: </span>{t(`condition.${unit.condition}`)}</span>
@@ -71,7 +71,7 @@ export function UnitsPanel({ item, now }: { item: ItemPage; now: Date }) {
       </SectionHeader>
       {item.units.length === 0 && (
         <>
-          <p className="font-semibold">{t('stock.none')}</p>
+          <p className="font-medium">{t('stock.none')}</p>
           {editable && (
             <>
               <p className="mt-1 max-w-prose text-soft">{t('units.emptyText')}</p>
@@ -82,7 +82,7 @@ export function UnitsPanel({ item, now }: { item: ItemPage; now: Date }) {
       )}
       {current.length > 0 && (
         <>
-          <div aria-hidden className={`${columns} pb-1.5 text-base font-medium text-soft max-sm:hidden`}>
+          <div aria-hidden className={`${columns} pb-1.5 text-soft max-sm:hidden`}>
             <span>{t('units.label')}</span><span>{t('units.serial')}</span><span>{t('units.condition')}</span><span>{t('units.status')}</span>
           </div>
           <ul>{current.map(row)}</ul>
@@ -90,7 +90,7 @@ export function UnitsPanel({ item, now }: { item: ItemPage; now: Date }) {
       )}
       {retired.length > 0 && (
         <details className="border-t border-line">
-          <summary className="flex min-h-11 items-center font-medium text-congo">{t('units.retiredList', { count: retired.length })}</summary>
+          <summary className="flex tap items-center font-medium text-blue">{t('units.retiredList', { count: retired.length })}</summary>
           <ul>{retired.map(row)}</ul>
         </details>
       )}

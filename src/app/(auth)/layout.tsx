@@ -5,13 +5,13 @@ import { ForgetDevice } from '@/features/me/forget-device'
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const t = await getTranslations('common')
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[2fr_3fr] lg:grid-rows-1">
+    <div className="dotted grid min-h-dvh grid-rows-[auto_1fr] justify-items-center px-4">
       <ForgetDevice />
-      <header className="flex items-center gap-3 bg-congo-deep px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-5 text-white lg:items-end lg:p-10">
-        <Mark className="size-9 lg:size-16" />
-        <p className="font-condensed text-3xl leading-none font-bold lg:text-6xl">{t('app')}</p>
+      <header className="flex items-center gap-2.5 pt-[max(2rem,env(safe-area-inset-top))] pb-6 sm:pt-20">
+        <Mark className="size-8" />
+        <p className="text-2xl font-medium tracking-tight">{t('app')}</p>
       </header>
-      <main className="w-full max-w-md px-6 py-8 lg:self-center lg:px-16 lg:py-10 lg:box-content">{children}</main>
+      <main className="mb-8 w-full max-w-md self-start rounded-sheet border border-line bg-paper p-5 sm:p-8">{children}</main>
     </div>
   )
 }

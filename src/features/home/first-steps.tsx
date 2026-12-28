@@ -20,7 +20,7 @@ export async function FirstSteps({ items, people }: { items: number; people: num
       <ol className="mt-5">
         {steps.map((step, i) => (
           <li key={step.href} className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-line py-4 last:pb-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
-            <span className={`num grid size-10 place-items-center rounded-full font-condensed text-xl font-bold ${step.done ? 'bg-go text-white' : 'border-2 border-congo text-congo'}`}>
+            <span className={`num grid size-7 place-items-center rounded-full border text-sm font-medium ${step.done ? 'border-transparent bg-go-pale text-go-ink' : 'border-line bg-paper'}`}>
               {step.done ? <Check role="img" aria-label={t('done')} className="size-5" /> : i + 1}
             </span>
             <div>

@@ -69,7 +69,7 @@ export function ZoneField({ timeZone, zones, onChange, hint }: { timeZone: strin
     return (
       <p className="flex flex-wrap items-center gap-x-1 text-soft">
         {t('zone.is', { zone: nice(timeZone) })}
-        <Button variant="quiet" size="small" className="-ml-3 sm:ml-0" onClick={() => setOpen(true)}>{t('zone.change')}</Button>
+        <Button variant="secondary" size="small" className="ml-1.5 max-sm:mt-1.5 max-sm:ml-0" onClick={() => setOpen(true)}>{t('zone.change')}</Button>
       </p>
     )
   return (

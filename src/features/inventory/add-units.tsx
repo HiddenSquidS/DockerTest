@@ -31,9 +31,9 @@ function AddUnitsForm({ itemId, labels, onClose }: { itemId: string; labels: str
     <form onSubmit={send} noValidate className="grid gap-5">
       <fieldset>
         <legend className="sr-only">{t('add.how')}</legend>
-        <div className="grid grid-cols-2 rounded-control border border-congo p-0.5">
+        <div className="grid grid-cols-2 gap-1 rounded-control bg-floor p-1">
           {ways.map((w) => (
-            <label key={w} className="grid min-h-11 place-items-center rounded-sm font-semibold text-congo has-checked:bg-congo has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-congo">
+            <label key={w} className="grid min-h-8 place-items-center rounded-input border border-transparent text-sm font-medium text-soft has-checked:border-line has-checked:bg-paper has-checked:text-ink has-checked:shadow-button has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink pointer-coarse:min-h-11">
               <input type="radio" name="way" className="sr-only" checked={way === w} onChange={() => { add.clear(); setWay(w) }} />
               {t(`add.${w}`)}
             </label>

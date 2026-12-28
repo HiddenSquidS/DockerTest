@@ -69,10 +69,10 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
 
   const times = formatRange(new Date(shift.startsAt), new Date(shift.endsAt), timeZone)
   const pending = answer === 'pending'
-  const button = (to: 'accepted' | 'declined', variant: 'accept' | 'danger' | 'secondary', text: string, icon: React.ReactNode) => (
+  const button = (to: 'accepted' | 'declined', variant: 'primary' | 'danger' | 'secondary', text: string, icon: React.ReactNode) => (
     <Button
       variant={variant}
-      className={cn('px-2', to === 'declined' && 'col-start-2', pending && 'min-h-14 text-lg')}
+      className={cn('px-2', to === 'declined' && 'col-start-2', pending && 'min-h-12 text-base')}
       busy={action.busy}
       disabled={offline}
       aria-label={t('answer.label', { action: text, shift: shift.name, times })}
@@ -92,7 +92,7 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
         <Notice tone="warn">{action.failure.error === 'place_changed' ? t('refused.place_changed', { place: String(action.failure.details?.place) }) : action.message}</Notice>
       )}
       <div className="grid grid-cols-2 gap-3">
-        {answer !== 'accepted' && button('accepted', pending ? 'accept' : 'secondary', pending ? t('answer.accept') : t('answer.acceptInstead'), pending && <Check aria-hidden />)}
+        {answer !== 'accepted' && button('accepted', pending ? 'primary' : 'secondary', pending ? t('answer.accept') : t('answer.acceptInstead'), pending && <Check aria-hidden />)}
         {answer !== 'declined' && button('declined', 'danger', pending ? t('answer.decline') : t('answer.declineInstead'), pending && <X aria-hidden />)}
       </div>
       {offline && <p id={noteId} className="font-medium">{t('answer.offline')}</p>}

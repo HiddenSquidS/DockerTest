@@ -48,10 +48,10 @@ export function OfflinePage({ withoutCopy }: { withoutCopy?: ReactNode }) {
   const event = copy?.events.find((e) => shown?.path === `/me/events/${e.id}`)
   return (
     <div className="min-h-dvh">
-      <div className="bg-congo-deep text-white">
+      <div className="border-b border-line">
         <div className="mx-auto flex min-h-14 max-w-2xl items-center gap-2.5 px-4 pt-[env(safe-area-inset-top)]">
-          <Mark className="size-7 shrink-0" />
-          <span className="truncate font-condensed text-xl font-bold">{copy?.company.name ?? app}</span>
+          <Mark className="size-6 shrink-0" />
+          <span className="truncate font-medium">{copy?.company.name ?? app}</span>
         </div>
       </div>
       <main className="mx-auto max-w-2xl px-4 pt-5 pb-16">

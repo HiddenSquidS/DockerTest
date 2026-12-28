@@ -35,7 +35,7 @@ function CountForm({ value, label, hint, submit, done, run, onClose }: {
   return (
     <form onSubmit={send} noValidate className="grid gap-4">
       <Field label={label} hint={hint} error={save.failure?.fields?.quantity && t('problems.count')}>
-        {(p) => <Input {...p} data-autofocus onFocus={(e) => e.target.select()} inputMode="numeric" className="num max-w-40 text-xl" value={quantity} onChange={(e) => setQuantity(e.target.value)} />}
+        {(p) => <Input {...p} data-autofocus onFocus={(e) => e.target.select()} inputMode="numeric" className="num max-w-40" value={quantity} onChange={(e) => setQuantity(e.target.value)} />}
       </Field>
       {refused ? (
         <>
@@ -55,8 +55,8 @@ function CountForm({ value, label, hint, submit, done, run, onClose }: {
 function PeakBar({ firm, everyone, count }: { firm: number; everyone: number; count: number }) {
   const width = (n: number) => ({ width: `${(100 * n) / Math.max(everyone, count)}%` })
   return (
-    <div aria-hidden className="mt-4 flex h-6 overflow-hidden rounded-sm bg-floor">
-      <span className="bg-congo" style={width(firm)} />
+    <div aria-hidden className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-line">
+      <span className="bg-blue" style={width(firm)} />
       <span className={everyone > firm ? 'tentative-fill' : ''} style={width(everyone - firm)} />
     </div>
   )
@@ -73,14 +73,14 @@ export function CountPanel({ item }: { item: ItemPage }) {
   return (
     <Panel aria-labelledby="stock" className="self-start">
       <h2 id="stock">{t('count.title')}</h2>
-      <p className="num mt-2 font-condensed text-5xl font-bold">{t('stock.pieces', { count })}</p>
+      <p className="num mt-2 text-3xl font-semibold">{t('stock.pieces', { count })}</p>
       {everyone > 0 && <PeakBar firm={firm} everyone={everyone} count={count} />}
       <p className="mt-2">{firm ? t('count.peak', { peak: firm }) : t('count.free')}{everyone > firm && everyone <= count && ` ${t('count.everyone', { needed: everyone })}`}</p>
       {everyone > count && <Notice tone="warn" className="mt-4">{t('count.tooMany', { needed: everyone, count })}</Notice>}
       {!item.archivedAt && (
         <div className="mt-5 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setOpen('count')}>{t('count.change')}</Button>
-          {!item.used && <Button variant="quiet" onClick={() => setOpen('units')}>{t('tracking.toUnits')}</Button>}
+          {!item.used && <Button variant="secondary" onClick={() => setOpen('units')}>{t('tracking.toUnits')}</Button>}
         </div>
       )}
       <Dialog open={open === 'count'} onOpenChange={close} title={t('count.changeTitle')}>
@@ -100,7 +100,7 @@ export function ToBulkButton({ id }: { id: string }) {
   const t = useTranslations('inventory')
   const [open, setOpen] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={setOpen} trigger={<Button variant="quiet" className="max-sm:-ml-5">{t('tracking.toBulk')}</Button>} title={t('tracking.toBulkTitle')} description={t('tracking.toBulkText')}>
+    <Dialog open={open} onOpenChange={setOpen} trigger={<Button variant="secondary">{t('tracking.toBulk')}</Button>} title={t('tracking.toBulkTitle')} description={t('tracking.toBulkText')}>
       <CountForm
         value="" label={t('form.quantity')} hint={t('form.quantityHint')} submit={t('tracking.toBulkConfirm')} done={t('tracking.changed')}
         run={(quantity) => changeTracking({ id, tracking: 'bulk', quantity })} onClose={() => setOpen(false)}

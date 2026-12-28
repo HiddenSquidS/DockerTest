@@ -54,14 +54,14 @@ export default async function EventPage({ params }: Props) {
       >
         <div className="mt-2 grid justify-items-start gap-1">
           <Tag look={event.mark ?? event.status}>{status(event.mark ?? (event.closed && event.status === 'confirmed' ? 'closed' : event.status))}</Tag>
-          <p className="mt-1 font-condensed text-xl font-semibold text-ink">
+          <p className="mt-1 tabular-nums text-base font-medium text-ink">
             {formatRange(show.from, show.to, zone)} {zone !== event.company_zone && <span className="font-normal text-soft">{zone.replaceAll('_', ' ')}</span>}
           </p>
           {zone === event.company_zone && <ZoneNote timeZone={zone} at={event.starts_at} />}
           <MapLink address={where} label={t('page.map', { place: where })} className="-ml-1 px-1">{where}</MapLink>
           <nav aria-label={t('page.parts')} className="-ml-1 flex flex-wrap gap-x-4">
             {([['#crew', 'page.crew', event.people], ['#gear', 'page.gear', event.items]] as const).map(([href, text, count]) => (
-              <a key={href} href={href} className="inline-flex min-h-11 items-center gap-1.5 px-1 font-medium text-congo hover:underline"><ArrowDown aria-hidden className="size-4" />{t(text, { count })}</a>
+              <a key={href} href={href} className="inline-flex tap items-center gap-1.5 px-1 font-medium text-blue hover:underline"><ArrowDown aria-hidden className="size-4" />{t(text, { count })}</a>
             ))}
           </nav>
         </div>
@@ -82,7 +82,7 @@ export default async function EventPage({ params }: Props) {
           <Panel className="py-3 sm:py-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-xl">{t('page.notes')} <span className="font-sans text-base font-normal text-soft">{t('page.notesHint')}</span></h2>
+                <h2>{t('page.notes')} <span className="font-sans text-sm font-normal text-soft">{t('page.notesHint')}</span></h2>
                 {event.notes && <p className="mt-1 max-w-prose break-words whitespace-pre-line">{event.notes}</p>}
               </div>
               {event.status !== 'cancelled' && <EditNotes event={ref} notes={event.notes} />}

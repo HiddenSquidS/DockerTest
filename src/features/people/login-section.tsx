@@ -52,7 +52,7 @@ export function LoginSection({ person, canManage }: { person: Person; canManage:
             <Button variant="secondary" busy={busy} onClick={() => invite.submit('link')}>{t(again ? 'newLink' : 'link')}</Button>
             {login === 'invited' && <Button variant="quiet" busy={busy} onClick={() => revoke.submit({ id: person.id })}>{t('revoke')}</Button>}
           </div>
-          {login === 'invited' && <p className="text-base text-soft">{t('replaces')}</p>}
+          {login === 'invited' && <p className="text-sm text-soft">{t('replaces')}</p>}
         </div>
       )}
     </div>

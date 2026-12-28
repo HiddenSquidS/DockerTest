@@ -20,7 +20,7 @@ export function OfflineBanner({ savedAt }: { savedAt: string }) {
   const [at, zone] = [new Date(savedAt), Intl.DateTimeFormat().resolvedOptions().timeZone]
   const today = toLocal(at, zone).slice(0, 10) === toLocal(now, zone).slice(0, 10)
   return (
-    <p role="status" className="sticky top-2 z-20 mb-4 flex items-center gap-3 rounded-panel bg-wait px-4 py-2.5 font-semibold">
+    <p role="status" className="sticky top-2 z-20 mb-4 flex items-center gap-3 rounded-panel border border-wait/50 bg-wait-pale px-4 text-wait-ink py-2.5 font-medium">
       <WifiOff aria-hidden className="size-5 shrink-0" />
       {t('offline.banner', { when: today ? formatTime(at, zone) : formatDateTime(at, zone) })}
     </p>

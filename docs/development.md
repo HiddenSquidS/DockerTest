@@ -22,7 +22,6 @@ The tests also need `bash` 4 or newer, `psql` and `pgbench`. On Ubuntu: `apt ins
 | `npm run build && npm run e2e` | Browser tests against the production build. Once before: `npx playwright install chromium`, or `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
 | `docs/database/run-tests.sh` | The rules inside the database. Another server than that of `compose.dev.yaml`: `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` |
 | `npx tsx scripts/make-icons.ts` | Draws the app icons again after a change to the logo |
-| `python3 scripts/make-fonts.py` | Makes the Macedonian letters again after an update of the Sofia Sans packages (needs `pip install fonttools brotli`) |
 
 The service worker (offline reading, push) runs only in the production build, not in `npm run dev`.
 
