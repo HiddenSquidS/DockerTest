@@ -155,3 +155,15 @@ test('home and event page list what needs attention until it is solved', async (
   await expect(page.getByRole('region', { name: 'Needs attention' })).toBeHidden()
   await data.close()
 })
+
+test('a plan with a no from before counts it as a no, also in the timeline', async ({ page }) => {
+  const data = await crewData()
+  const people = [await data.person('Asked'), await data.person('Refused')]
+  const event = await data.event('Restored', 130)
+  const shift = await data.shift(event, 'Stage', 0, 5, people)
+  await data.query("update shift_assignments set response = 'declined', responded_at = now() where shift_id = $1 and employee_id = $2", [shift, people[1]!.id])
+  await data.close()
+  await signInAs(page, 'owner')
+  await page.goto(`/events/${event.id}`)
+  await expect(page.getByText('1 not asked yet, 1 declined')).toBeVisible()
+})

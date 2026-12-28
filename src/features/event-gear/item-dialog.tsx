@@ -209,7 +209,7 @@ function Swap({ line, units, running, event, onDone, onClock }: { line: GearLine
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (chosen) save.submit({ eventId: event.id, lineId: line.id, unitId: chosen, asOf: event.now }) }}>
       {!possible && <Notice tone="warn" className="mb-3">{t('dialog.noReplacement')}</Notice>}
-      <UnitOptions units={found.data} event={event} type="radio" chosen={chosen ? [chosen] : []} onChange={([id]) => setChosen(id)} label={label} />
+      {found.data.length > 0 && <UnitOptions units={found.data} event={event} type="radio" chosen={chosen ? [chosen] : []} onChange={([id]) => setChosen(id)} label={label} />}
       <Refusal of={save} event={event} className="mt-4" />
       {possible && <Actions><Button type="submit" busy={save.busy} disabled={!unit}>{t('dialog.swapConfirm', { unit: unit ?? 'none' })}</Button></Actions>}
     </form>

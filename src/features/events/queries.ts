@@ -16,7 +16,7 @@ export type ListedEvent = {
   time_zone: string
   starts_at: Date
   ends_at: Date
-  /** Shown in place of the status while it is called off but not closed (BR-7): it does not take place */
+  /** Shown in place of the status of an event that was called off (BR-7): it did not or does not take place */
   mark: CalledOffMark | null
   closed: boolean
   accepted: number
@@ -27,7 +27,7 @@ export type ListedEvent = {
 }
 export type CalledOffMark = 'gearStillOut' | 'calledOff'
 /** The mark of an event `e`. All of its gear can be back before the time that was entered for it. */
-export const calledOffMark = sql`case when e.status = 'confirmed' and e.called_off_at is not null and e.id in (select app.open_events()) then
+export const calledOffMark = sql`case when e.status = 'confirmed' and e.called_off_at is not null then
   case when exists (select from event_equipment g where g.event_id = e.id and g.gear_back_at > now()) then 'gearStillOut' else 'calledOff' end end`
 export const PAGE_SIZE = 50
 type Filter = { search?: string; cancelled?: boolean }

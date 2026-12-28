@@ -34,8 +34,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
 
   const answersText = (answers: Answer[]) => {
     if (!answers.length) return t('nobody')
-    if (status === 'tentative') return t('notAsked', { count: answers.length })
-    return ORDER.map((a) => ({ a, count: answers.filter((x) => x === a).length })).filter((x) => x.count).map((x) => t(x.a, { count: x.count })).join(', ')
+    return ORDER.map((a) => ({ a, count: answers.filter((x) => x === a).length })).filter((x) => x.count).map((x) => t(x.a === 'pending' && status === 'tentative' ? 'notAsked' : x.a, { count: x.count })).join(', ')
   }
   const namesOf = (items: { name: string; quantity: number }[]) => {
     const names = items.map((i) => (i.quantity > 1 ? t('times', { name: i.name, quantity: i.quantity }) : i.name))

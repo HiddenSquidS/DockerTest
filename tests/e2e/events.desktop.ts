@@ -181,6 +181,19 @@ test('a called-off event waits for its gear and cannot come back', async ({ page
   await expect(page.getByRole('button', { name: 'Restore event' })).toHaveCount(0)
 })
 
+test('a tentative event whose time has come is not "on now", on the home page or in the list', async ({ page }) => {
+  const data = await gearData()
+  await data.event('Only a plan', 'tentative', -1, 3)
+  await data.close()
+  await signInAs(page, 'manager')
+  for (const path of ['/', `/events?q=${data.tag}`]) {
+    await page.goto(path)
+    const row = page.getByRole('main').getByRole('listitem').filter({ hasText: `Only a plan ${data.tag}` })
+    await expect(row).toContainText('Tentative')
+    await expect(row).not.toContainText('On now')
+  }
+})
+
 test('the second of two managers is asked to reload', async ({ page, context }) => {
   await signInAs(page, 'manager')
   await createEvent(page, uniqueName('Twice'), inDays(43))
