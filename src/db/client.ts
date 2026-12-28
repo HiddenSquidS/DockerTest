@@ -11,8 +11,10 @@ function pool() {
       max: Number(process.env.DATABASE_POOL_SIZE ?? 10),
       connectionTimeoutMillis: 10_000,
     })
-    // An idle connection that breaks (database restart) must not end the process.
+    // A connection that breaks (database restart) must not end the process: the pool reports the idle ones, a connection
+    // in use reports itself. The query that runs on it, or the next one, fails and is handled there.
     store.backlinePool.on('error', () => {})
+    store.backlinePool.on('connect', (client) => client.on('error', () => {}))
   }
   return store.backlinePool
 }

@@ -147,6 +147,21 @@ test('killed after the provider said yes, before it is stored: sent again, never
   expect(accepted.sms).toHaveLength(1)
 })
 
+test('the database breaks all connections while a message is being sent: the worker goes on', async () => {
+  await companyWithMessages(2)
+  let release = () => {}
+  react = (channel) => (channel === 'sms' && !accepted.sms.length ? new Promise((done) => { accepted.sms.push('first'); release = () => done('ok') }) : Promise.resolve('ok'))
+  const worker = startWorker()
+  await until(async () => accepted.sms.length === 1 && (await count("status = 'sent'")) === 4, 'only an SMS is still being sent')
+  await admin.query("select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and usename = 'app'")
+  await new Promise((r) => setTimeout(r, 300))
+  release()
+  await until(async () => (await count("status = 'pending'")) === 0, 'all messages are sent')
+  expect(worker.process.exitCode).toBeNull()
+  expect(await count("status = 'sent'")).toBe(6)
+  expect(accepted.sms.filter((id) => id !== 'first')).toHaveLength(2) // what the provider has accepted is not sent again
+})
+
 test('a normal stop finishes the message being sent', async () => {
   await companyWithMessages(1)
   let arrived = false
