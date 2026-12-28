@@ -221,7 +221,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - A person without a login gets the details and is asked to call the company's contact phone, not a link to a page they cannot open.
 
 **FR-NOT-2 Delivery [A].** Each channel is sent, retried and recorded separately.
-- A failed message never blocks or undoes the change. It is retried for 24 hours, then shown to managers as "not delivered" beside that person on the event page, per channel. A missing email address, phone number or device is shown as "not possible".
+- A failed message never blocks or undoes the change. It is retried for 24 hours. Beside that person on the event page, managers see per channel "not delivered yet, the app keeps trying" from the first failure, and "not delivered" once it is given up. A missing email address, phone number or device is shown as "not possible".
 - **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again.
 - A message to a crew member that got through on **no** channel appears in "Needs attention", so that someone can call. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
 

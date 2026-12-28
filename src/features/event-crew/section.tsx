@@ -127,7 +127,7 @@ async function Answer({ person, timeZone }: { person: CrewMember; timeZone: stri
 }
 
 export function undeliveredText(t: T, { channel, state, noAddress }: Undelivered) {
-  if (state === 'failed') return t('delivery.failed', { channel: t(`delivery.${channel}`) })
+  if (state !== 'impossible') return t(`delivery.${state}`, { channel: t(`delivery.${channel}`) })
   if (!noAddress) return t('delivery.impossible', { channel: t(`delivery.${channel}`) })
   return t(({ email: 'delivery.noEmail', push: 'delivery.noPush', sms: 'delivery.noSms' } as const)[channel])
 }

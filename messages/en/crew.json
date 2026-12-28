@@ -118,6 +118,7 @@
     "email": "Email",
     "push": "Push",
     "sms": "SMS",
+    "retrying": "{channel} not delivered yet, the app keeps trying",
     "failed": "{channel} not delivered",
     "impossible": "{channel} not possible",
     "noEmail": "Email not possible (no address)",

@@ -250,7 +250,7 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 
 Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 24 hours. After you have corrected a setting (`docker compose up -d --wait`), waiting messages leave by themselves within the hour.
 
-**3. Until it works again, call the crew.** Each event shows who has not been reached or has not answered.
+**3. Until it works again, call the crew.** Beside each person, the event shows "Email not delivered yet, the app keeps trying" from the first failure on. Emails with a password or invitation link are sent once only: if one fails, `docker compose logs web` shows `password reset email not sent` or `invitation email not sent` with a code from the table. Ask for a new link once it works.
 
 ## 15 Other problems
 

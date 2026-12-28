@@ -6,8 +6,8 @@ import { formatPhone } from '@/lib/phone'
 import { findOverlaps, type Overlap } from './overlaps'
 
 export type Channel = 'email' | 'push' | 'sms'
-/** `failed`: given up after a day of trying. `impossible`: nowhere to send it (FR-NOT-2). */
-export type Undelivered = { channel: Channel; state: 'failed' | 'impossible'; noAddress: boolean }
+/** `retrying`: it failed so far. `failed`: given up. `impossible`: nowhere to send it (FR-NOT-2). */
+export type Undelivered = { channel: Channel; state: 'retrying' | 'failed' | 'impossible'; noAddress: boolean }
 /** The number to dial, and as people write it */
 export type Phone = { number: string; text: string }
 /** How the app can contact someone (FR-CREW-3) */
@@ -90,11 +90,11 @@ function undeliveredOf(tx: Tx, eventId: string) {
     with live as materialized (
       select n.id, n.employee_id, n.created_at from notifications n
        where n.event_id = ${eventId} and n.kind <> 'declined' and n.handled_at is null and app.live_changes(n.id) is not null)
-    select employee_id, channel, case status when 'failed' then 'failed' else 'impossible' end as state
-      from (select distinct on (l.employee_id, d.channel) l.employee_id, d.channel, d.status, d.last_error
+    select employee_id, channel, case status when 'pending' then 'retrying' when 'failed' then 'failed' else 'impossible' end as state
+      from (select distinct on (l.employee_id, d.channel) l.employee_id, d.channel, d.status, d.attempts, d.last_error
               from live l join notification_deliveries d on d.notification_id = l.id
              order by l.employee_id, d.channel, l.created_at desc) newest
-     where status = 'failed' or status = 'skipped' and last_error is distinct from 'outdated'
+     where status = 'failed' or status = 'pending' and attempts > 0 or status = 'skipped' and last_error is distinct from 'outdated'
      order by channel`)
 }
 
