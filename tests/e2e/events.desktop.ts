@@ -69,7 +69,7 @@ test('move, confirm, cancel and restore', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Cancel event' }).click()
   await dialog.getByRole('button', { name: 'Cancel event' }).click()
-  await expect(page.getByText('This event is cancelled')).toBeVisible()
+  await expect(page.getByText('This event is cancelled', { exact: true })).toBeVisible()
   await page.goto(`/events?q=${encodeURIComponent(name)}`)
   await expect(page.getByText(`Nothing found for “${name}”`)).toBeVisible()
   await page.getByRole('link', { name: 'Show cancelled events' }).click()
