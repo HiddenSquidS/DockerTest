@@ -27,7 +27,7 @@ function withByHand(times: FormTimes, hand: ByHand): FormTimes {
   }
 }
 
-export function MoveForm({ plan, zones, now }: { plan: EventPlan; zones: string[]; now: Date }) {
+export function MoveForm({ plan, zones, now: opened }: { plan: EventPlan; zones: string[]; now: Date }) {
   const t = useTranslations('events')
   const common = useTranslations('common')
   const [start, setStart] = useState(() => writeLocalTime(new Date(plan.start), plan.timeZone))
@@ -36,6 +36,7 @@ export function MoveForm({ plan, zones, now }: { plan: EventPlan; zones: string[
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [hand, setHand] = useState<ByHand>({})
   const [tried, setTried] = useState(false)
+  const [now, setNow] = useState(opened)
 
   // While a date is being typed, the list keeps showing the last whole one.
   const proposal = proposeMove(plan, start.local.length === 16 ? start : lastStart, zone, now, ticked)
@@ -47,6 +48,7 @@ export function MoveForm({ plan, zones, now }: { plan: EventPlan; zones: string[
   const ready = changed && !problems.length
   const state = useSaveTimes({
     eventId: plan.eventId,
+    clock: [now, setNow],
     input: ready ? { eventId: plan.eventId, version: plan.version, ...input } : null,
     look: tryMoveAction,
     save: moveEventAction,

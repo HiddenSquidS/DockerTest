@@ -28,6 +28,8 @@ const eventRef = { eventId: z.string(), version: z.number().int() }
 const allowed = z.array(z.string()).max(1000)
 
 const times = {
+  /** When the server last told the form what has left: gear that left since then is pointed out before saving */
+  asOf: z.date(),
   timeZone: z.string(),
   start: localTimeSchema,
   end: localTimeSchema,

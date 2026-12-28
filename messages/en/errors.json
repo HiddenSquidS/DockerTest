@@ -30,6 +30,7 @@
   "employee_inactive": "This person is no longer active.",
   "overlap_needs_confirmation": "This person has another shift at the same time.",
   "gear_already_out": "Some equipment has already left.",
+  "gear_just_left": "Some gear was due to leave while this form was open, so nothing was saved yet. Check the gear times, then save again.",
   "local_time_missing": "This time does not exist: the clocks go forward that night. Choose another time.",
   "local_time_twice": "This time happens twice, because the clocks go back that night. Choose which one you mean.",
   "restore_too_late": "This event is over and cannot be restored. Create a new one.",

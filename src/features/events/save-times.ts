@@ -9,9 +9,9 @@ import type { Member } from '@/lib/permissions'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
 import { readPlan } from './plan'
 import type { EditEvent, MoveEvent } from './schemas'
-import { readTimes, type Changes, type EventPlan, type TimesInput } from './times'
+import { leftAlready, readTimes, type Changes, type EventPlan, type TimesInput } from './times'
 
-type Input = TimesInput & { version: number; allowed: string[] }
+type Input = TimesInput & { version: number; allowed: string[]; asOf: Date }
 type Effect = { clashes: Clash[]; overlaps: Overlap[]; askAgain: number }
 
 /**
@@ -26,8 +26,11 @@ async function saveTimes(tx: Tx, event: EventNow, input: Input, details: Partial
     const [zone] = await rows<{ known: boolean }>(tx, sql`select app.is_time_zone(${input.timeZone}) as known`)
     if (!how.whole || !zone?.known) throw new AppError('invalid')
   }
-  const { changes, problems } = readTimes(plan, input, new Date())
+  const now = new Date()
+  const { changes, problems } = readTimes(plan, input, now)
   if (problems[0]) throw new AppError(problems[0].code, { key: problems[0].key, side: problems[0].side })
+  const seen = leftAlready(plan, changes, input.asOf).map((l) => l.key)
+  if (!how.trying && leftAlready(plan, changes, now).some((l) => !seen.includes(l.key))) throw new AppError('gear_just_left', { now })
   await refuseUnusableUnits(tx, event, changes)
 
   const accepted = await tx.select({ shiftId: shiftAssignments.shiftId, employeeId: shiftAssignments.employeeId }).from(shiftAssignments)
@@ -99,14 +102,15 @@ export async function saveMove(member: Member, input: MoveEvent) {
   return editEvent(member, input.eventId, (tx, event) => saveTimes(tx, event, input, {}, { whole: true, trying: false, member }))
 }
 
-/** What saving would do. `refused`: gear that stops it, on a confirmed event. */
-export type TimesPreview = Effect & { told: Told[]; refused: boolean }
+/** What saving would do. `refused`: gear that stops it, on a confirmed event. `now`: the form goes by the server's clock. */
+export type TimesPreview = Effect & { told: Told[]; refused: boolean; now: Date }
 async function explain(run: () => Promise<{ result: Effect; told: Told[] }>): Promise<TimesPreview> {
+  const now = new Date()
   try {
     const { result, told } = await run()
-    return { ...result, told, refused: false }
+    return { ...result, told, refused: false, now }
   } catch (error) {
-    if (error instanceof AppError && error.code === 'gear_conflicts') return { clashes: error.details!.clashes as Clash[], overlaps: [], askAgain: 0, told: [], refused: true }
+    if (error instanceof AppError && error.code === 'gear_conflicts') return { clashes: error.details!.clashes as Clash[], overlaps: [], askAgain: 0, told: [], refused: true, now }
     throw error
   }
 }

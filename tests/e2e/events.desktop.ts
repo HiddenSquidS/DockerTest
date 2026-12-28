@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createEvent, expectTime, inDays, setTime, uniqueName } from './events'
+import { gearData } from './gear-data'
 import { signInAs } from './sign-in'
 
 test('a new event asks for what is missing and starts as tentative', async ({ page }) => {
@@ -79,6 +80,22 @@ test('move, confirm, cancel and restore', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Restore event' }).click()
   await expect(page.getByText('Event restored as tentative')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm event' })).toBeVisible()
+})
+
+test('gear that leaves while the form is open keeps its time', async ({ page }) => {
+  const data = await gearData()
+  const event = await data.event('Leaving soon', 'tentative', 4, 6)
+  await data.book(event, (await data.units('Van', 'VAN', 1)).units[0]!)
+  await signInAs(page, 'manager')
+  const { rows: [row] } = await data.query("update events set gear_out_at = now() + interval '4 seconds' where id = $1 returning gear_out_at as leaves", [event])
+  await data.close()
+  await page.goto(`/events/${event}/move`)
+  await expect(page.getByRole('heading', { name: 'New times' })).toBeVisible()
+  await expect.poll(() => Date.now() > (row as { leaves: Date }).leaves.getTime()).toBe(true)
+  await setTime(page, 'New start', { date: inDays(50) })
+  await expect(page.getByText('Already out, so gear out stays')).toBeVisible()
+  await page.getByRole('button', { name: 'Move event' }).click()
+  await expect(page.getByText('Event moved')).toBeVisible()
 })
 
 test('the second of two managers is asked to reload', async ({ page, context }) => {

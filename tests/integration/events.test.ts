@@ -43,14 +43,15 @@ const confirm = async (c: Company, eventId: string, allowed: string[] = []) => c
 /** As a day passing: puts an event or shift where the app itself refuses to put it. */
 const past = (c: Company, eventId: string, over: Partial<typeof events.$inferInsert>) => c.run((tx) => tx.update(events).set(over).where(eq(events.id, eventId)))
 
-const moveInput = (plan: EventPlan, start: LocalTime, o: { timeZone?: string; ticked?: string[]; allowed?: string[] } = {}): MoveEvent => ({
-  eventId: plan.eventId, version: plan.version, allowed: o.allowed ?? [],
-  ...toInput(plan, proposeMove(plan, start, o.timeZone ?? plan.timeZone, new Date(), new Set(o.ticked)), o.timeZone ?? plan.timeZone, plan.items.map((i) => i.key)),
+const moveInput = (plan: EventPlan, start: LocalTime, o: { timeZone?: string; ticked?: string[]; allowed?: string[]; asOf?: Date } = {}): MoveEvent => ({
+  eventId: plan.eventId, version: plan.version, allowed: o.allowed ?? [], asOf: o.asOf ?? new Date(),
+  ...toInput(plan, proposeMove(plan, start, o.timeZone ?? plan.timeZone, o.asOf ?? new Date(), new Set(o.ticked)), o.timeZone ?? plan.timeZone, plan.items.map((i) => i.key)),
 })
 const days = (plan: EventPlan, n: number): LocalTime => ({ local: addLocal(toLocal(new Date(plan.start), plan.timeZone), localShift('2000-01-01T00:00', '2000-01-01T00:00').add({ days: n })) })
 const editInput = (plan: EventPlan, typed: Partial<Parameters<typeof proposeEdit>[1]> = {}, over: Partial<EditEvent> = {}, left: string[] = []): EditEvent => {
-  const t = proposeEdit(plan, { start: writeLocalTime(new Date(plan.start), plan.timeZone), end: writeLocalTime(new Date(plan.end), plan.timeZone), ...typed }, new Date(), new Set(left))
-  return { eventId: plan.eventId, version: plan.version, name: 'Summer Stage', place: 'City Park', address: null, notes: null, allowed: [], ...toInput(plan, t, plan.timeZone, t.follow), ...over }
+  const asOf = over.asOf ?? new Date()
+  const t = proposeEdit(plan, { start: writeLocalTime(new Date(plan.start), plan.timeZone), end: writeLocalTime(new Date(plan.end), plan.timeZone), ...typed }, asOf, new Set(left))
+  return { eventId: plan.eventId, version: plan.version, name: 'Summer Stage', place: 'City Park', address: null, notes: null, allowed: [], asOf, ...toInput(plan, t, plan.timeZone, t.follow), ...over }
 }
 const newEvent = (over: Partial<Parameters<typeof createEventSchema.parse>[0] & object> = {}) =>
   createEventSchema.parse({ name: ' Jazz night ', place: 'Club', address: '', notes: '', timeZone: zone, start: { local: '2031-06-11T20:00' }, end: { local: '2031-06-11T23:00' }, gearOut: null, gearBack: null, ...over })
@@ -516,8 +517,9 @@ describe('editing', () => {
     const plan = await planOf(a, e.id)
     await expect(saveEdit(a.owner, editInput(plan, { gearBack: local(hoursFromNow(-1)) }))).rejects.toMatchObject({ code: 'gear_back_in_past' })
     await expect(saveEdit(a.owner, { ...editInput(plan), timeZone: 'Europe/London' })).rejects.toMatchObject({ code: 'invalid' })
-    await saveEdit(a.owner, editInput(plan, { gearBack: local(hoursFromNow(1)) }))
-    expect((await read(a, e.id)).gearBackAt).toEqual(hoursFromNow(1))
+    const earlier = hoursFromNow(1)
+    await saveEdit(a.owner, editInput(plan, { gearBack: local(earlier) }))
+    expect((await read(a, e.id)).gearBackAt).toEqual(earlier)
   })
 })
 
@@ -559,6 +561,25 @@ describe('moving', () => {
     await expect(saveMove(a.owner, input)).rejects.toMatchObject({ code: 'gear_conflicts', details: { clashes: [{ itemName: 'Desk', otherEventName: 'Next week', otherOutAt: holder.gearOutAt }] } })
     expect(await planOf(a, e.id)).toEqual(plan)
     void s
+  })
+
+  test('gear that left while the form was open is not freed unseen: the server goes by its own clock', async () => {
+    const { units } = await a.unitItem('Truck', 2)
+    const leaves = minutes(hoursFromNow(0), -2)
+    const e = await a.event({ inHours: 3, gearOutAt: leaves })
+    await book(a, e.id, units[0]!.id)
+    await book(a, e.id, units[1]!.id, [leaves, hoursFromNow(5)])
+    await confirm(a, e.id)
+    const plan = await planOf(a, e.id)
+    const opened = minutes(leaves, -1)
+    const stale = moveInput(plan, days(plan, 7), { asOf: opened })
+    expect(new Date((await tryMove(a.owner, stale)).now).getTime()).toBeGreaterThan(leaves.getTime()) // the form goes on with this
+    await expect(saveMove(a.owner, stale)).rejects.toMatchObject({ code: 'gear_just_left', details: { now: expect.any(Date) } })
+    const edit = (asOf: Date) => editInput(plan, { start: local(minutes(e.startsAt, 60)), gearOut: local(minutes(e.startsAt, 30)) }, { asOf })
+    await expect(saveEdit(a.owner, edit(opened))).rejects.toMatchObject({ code: 'gear_just_left' })
+    expect(await planOf(a, e.id)).toEqual(plan)
+    await saveEdit(a.owner, edit(new Date())) // seen, and still wanted
+    await saveMove(a.owner, { ...moveInput(await planOf(a, e.id), days(plan, 7)) })
   })
 
   test('onto its own old booking, and lines that pass each other halfway', async () => {

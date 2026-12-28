@@ -16,7 +16,7 @@ import { typedRange } from './format'
 import { gearIsOut, outsideGearTimes, proposeEdit, readTimes, toInput, type EventPlan } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
-export function EditForm({ plan, saved, now }: { plan: EventPlan; saved: Details; now: Date }) {
+export function EditForm({ plan, saved, now: opened }: { plan: EventPlan; saved: Details; now: Date }) {
   const t = useTranslations('events')
   const common = useTranslations('common')
   const zone = plan.timeZone
@@ -27,6 +27,7 @@ export function EditForm({ plan, saved, now }: { plan: EventPlan; saved: Details
   }))
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
   const [tried, setTried] = useState(false)
+  const [now, setNow] = useState(opened)
 
   const { follow, ...times } = proposeEdit(plan, typed, now, left)
   const input = toInput(plan, times, zone, follow.filter((key) => !left.has(key)))
@@ -38,6 +39,7 @@ export function EditForm({ plan, saved, now }: { plan: EventPlan; saved: Details
   const ready = changed && !problems.length && !Object.keys(errors).length
   const state = useSaveTimes({
     eventId: plan.eventId,
+    clock: [now, setNow],
     input: ready ? { eventId: plan.eventId, version: plan.version, ...details, ...input } : null,
     look: tryEditAction,
     save: editEventAction,

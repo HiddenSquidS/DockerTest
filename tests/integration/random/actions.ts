@@ -73,13 +73,14 @@ export function actions(company: Company, { people, stock, previews }: { people:
     'edit an event': [3, async (by, s) => {
       const event = pickEvent(s)
       const plan = await company.run((tx) => readPlan(tx, event.id))
+      const asOf = new Date()
       const later = (at: string, hours: number) => writeLocalTime(plus(new Date(at), hours), plan.timeZone)
       const stay = new Set(plan.items.filter(() => chance(0.2)).map((i) => i.key))
       const times = proposeEdit(plan, {
         start: later(plan.start, chance(0.5) ? number(-2, 2) : 0), end: later(plan.end, chance(0.6) ? number(-3, 8) : 0),
         ...(chance(0.2) && { gearBack: later(plan.gearBack, number(-3, 4)) }), ...(chance(0.2) && { gearOut: later(plan.gearOut, number(-3, 1)) }),
-      }, new Date(), stay)
-      const input = { ...ref(event), name: event.name, place: chance(0.3) ? `Hall ${number(1, 5)}` : event.locationName, address: null, notes: null, ...toInput(plan, times, plan.timeZone, times.follow.filter((key) => !stay.has(key))) }
+      }, asOf, stay)
+      const input = { ...ref(event), asOf, name: event.name, place: chance(0.3) ? `Hall ${number(1, 5)}` : event.locationName, address: null, notes: null, ...toInput(plan, times, plan.timeZone, times.follow.filter((key) => !stay.has(key))) }
       return allowingOverlaps((allowed) => saveEdit(by, { ...input, allowed }))
     }],
     'move an event': [3, async (by, s) => {
@@ -87,8 +88,9 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const plan = await company.run((tx) => readPlan(tx, event.id))
       const timeZone = chance(0.2) ? pick(['Europe/London', 'Europe/Skopje', 'America/New_York']) : plan.timeZone
       const start = { local: writeLocalTime(plus(new Date(plan.start), pick([1, 3, 24, 48, 7 * 24, -1, -3, 0, 90 * 24])), plan.timeZone).local }
-      const times = proposeMove(plan, start, timeZone, new Date(), new Set(plan.items.filter(() => chance(0.3)).map((i) => i.key)))
-      const input = { ...ref(event), ...toInput(plan, times, timeZone, plan.items.map((i) => i.key)) }
+      const asOf = new Date()
+      const times = proposeMove(plan, start, timeZone, asOf, new Set(plan.items.filter(() => chance(0.3)).map((i) => i.key)))
+      const input = { ...ref(event), asOf, ...toInput(plan, times, timeZone, plan.items.map((i) => i.key)) }
       return allowingOverlaps(async (allowed) => {
         const preview = previews && (await tryMove(by, { ...input, allowed: [] }))
         return { ...(await saveMove(by, { ...input, allowed })), previewed: preview ? preview.told.filter((p) => p.reached).length : undefined }

@@ -18,20 +18,23 @@ import type { TimesPreview } from './save-times'
 import { TellNames } from './tell-names'
 import { leftAlready, type Changes, type EventPlan } from './times'
 
-type Run<I, T> = (input: I & { allowed: string[] }) => Promise<ActionResult<T>>
+type Run<I, T> = (input: I & { allowed: string[]; asOf: Date }) => Promise<ActionResult<T>>
 
 /**
  * Asks the server what saving `input` would do whenever it changes, and saves it. `input` is null while there is
- * nothing to save or something to correct. Overlaps on the screen are sent along as allowed.
+ * nothing to save or something to correct. Overlaps on the screen are sent along as allowed. `clock` is the server's
+ * time the form goes by; every answer sets it, so that gear that has left meanwhile is treated as such.
  */
-export function useSaveTimes<I extends object>({ eventId, input, look, save, done }: {
+export function useSaveTimes<I extends object>({ eventId, clock, input, look, save, done }: {
   eventId: string
+  clock: [Date, (now: Date) => void]
   input: I | null
   look: Run<I, TimesPreview>
   save: Run<I, { told: number }>
   done: (told: number) => string
 }) {
   const router = useRouter()
+  const [now, setNow] = clock
   const key = input && JSON.stringify(input)
   const [seen, setSeen] = useState<{ key: string; result: ActionResult<TimesPreview> } | null>(null)
   const [sent, setSent] = useState<string | null>(null)
@@ -40,24 +43,30 @@ export function useSaveTimes<I extends object>({ eventId, input, look, save, don
       toast.success(done(told))
       router.push(`/events/${eventId}`)
     },
+    onFail: ({ error, details }) => {
+      if (error === 'gear_just_left') setNow(details!.now as Date)
+    },
   })
   useEffect(() => {
     if (!key) return
     let stale = false
     const timer = setTimeout(async () => {
-      const result = await look({ ...(JSON.parse(key) as I), allowed: [] }).catch(() => ({ ok: false as const, error: 'unexpected' as const }))
-      if (!stale) setSeen({ key, result })
+      const result = await look({ ...(JSON.parse(key) as I), allowed: [], asOf: new Date() }).catch(() => ({ ok: false as const, error: 'unexpected' as const }))
+      if (stale) return
+      setSeen({ key, result })
+      if (result.ok) setNow(result.data.now)
     }, 500)
     return () => {
       stale = true
       clearTimeout(timer)
     }
-  }, [key, look])
+  }, [key, look, setNow])
 
   const result = seen && seen.key === key ? seen.result : null
   const preview = result?.ok ? result.data : null
   // What the last try to save ran into counts only while the form still says the same.
-  const failure = sent === key ? saving.failure : null
+  // Gear that has just left changes the form itself, so that answer stays until the next try.
+  const failure = sent === key || saving.failure?.error === 'gear_just_left' ? saving.failure : null
   const late = failure?.details as { clashes?: Clash[]; overlaps?: Overlap[] } | undefined
   const overlaps = late?.overlaps ?? preview?.overlaps ?? []
   return {
@@ -71,7 +80,7 @@ export function useSaveTimes<I extends object>({ eventId, input, look, save, don
     submit: () => {
       if (!input) return
       setSent(key)
-      saving.submit({ ...input, allowed: overlaps.map((o) => o.key) })
+      saving.submit({ ...input, allowed: overlaps.map((o) => o.key), asOf: now })
     },
   }
 }

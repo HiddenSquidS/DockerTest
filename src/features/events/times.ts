@@ -166,7 +166,7 @@ export function leftAlready(plan: EventPlan, changes: Changes, now: Date): { key
   }
   if (plan.hasGear) look('gearOut', plan.gearOut, changes.gearOut)
   for (const item of changes.items) {
-    const saved = plan.items.find((i) => i.ids[0] === item.ids[0])
+    const saved = plan.items.find((i) => i.ids.includes(item.ids[0]!))
     if (saved && saved.kind !== 'shift') look(saved.key, saved.from, item.from)
   }
   return found
