@@ -43,7 +43,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
                     {s.mine.duty && <p className="text-soft">{t('duty', { duty: s.mine.duty })}</p>}
                   </div>
                   <AskedAgain mine={s.mine} event={event} />
-                  {over ? <p className="text-soft">{t('event.over')}</p> : !event.cancelled && <AnswerButtons shift={s} answer={s.mine.answer} timeZone={zone} saved={saved} />}
+                  {over ? <p className="text-soft">{t('event.over')}</p> : !event.cancelled && <AnswerButtons shift={s} answer={s.mine.answer} event={event} saved={saved} />}
                 </li>
               )
             })}

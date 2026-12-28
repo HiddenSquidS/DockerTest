@@ -51,7 +51,7 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
                 </div>
                 <AskedAgain mine={s.mine} event={s.event} />
                 <Description shift={s} />
-                <AnswerButtons shift={s} answer={s.mine.answer} timeZone={s.event.timeZone} saved={saved} onAnswered={() => setAnswered((ids) => [...ids, s.id])} />
+                <AnswerButtons shift={s} answer={s.mine.answer} event={s.event} saved={saved} onAnswered={() => setAnswered((ids) => [...ids, s.id])} />
               </li>
             ))}
           </ul>

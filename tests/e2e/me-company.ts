@@ -65,6 +65,9 @@ const changes = {
       await saveEvent(tx, s!.eventId, () => tx.update(eventShifts).set({ startsAt: new Date(s!.startsAt.getTime() - 3_600_000) }).where(eq(eventShifts.id, shiftId)))
     })
   },
+  async moveToFort(companyId: string, eventId: string) {
+    await withCompany(companyId, null, (tx) => saveEvent(tx, eventId, () => tx.update(events).set({ locationName: 'Fort' }).where(eq(events.id, eventId))))
+  },
   async cancel(companyId: string, eventId: string) {
     await withCompany(companyId, null, (tx) => saveEvent(tx, eventId, () => tx.update(events).set({ status: 'cancelled' }).where(eq(events.id, eventId))))
   },

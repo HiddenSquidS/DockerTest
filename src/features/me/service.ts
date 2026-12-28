@@ -6,6 +6,7 @@ import { AppError } from '@/lib/errors'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import type { Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
+import { placeText } from '@/messages/message'
 import type { AnswerInput, PasswordInput, ProfileInput, PushInput } from './schemas'
 
 /** Someone can be deactivated after this request was let in. The lock makes the two take turns, so nothing is saved for them afterwards (BR-12). */
@@ -18,12 +19,12 @@ async function stillActive(tx: Tx, { employeeId }: Member) {
  * The person answers one of their own shifts (query 5.9). The lock comes first, so that a move or cancellation at
  * the same moment is either seen here or waits until the answer is saved and then resets it.
  */
-export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt }: AnswerInput): Promise<AnswerInput['answer']> {
+export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt, place, address }: AnswerInput): Promise<AnswerInput['answer']> {
   return withCompany(member.companyId, member.userId, async (tx) => {
     await stillActive(tx, member)
-    const [shift] = await rows<{ starts_at: Date; ends_at: Date; status: string }>(
+    const [shift] = await rows<{ starts_at: Date; ends_at: Date; status: string; location_name: string; location_address: string | null }>(
       tx,
-      sql`select s.starts_at, s.ends_at, e.status from events e join event_shifts s on s.event_id = e.id where s.id = ${shiftId} for share`,
+      sql`select s.starts_at, s.ends_at, e.status, e.location_name, e.location_address from events e join event_shifts s on s.event_id = e.id where s.id = ${shiftId} for share`,
       ['starts_at', 'ends_at'],
     )
     const mine = and(eq(shiftAssignments.shiftId, shiftId), eq(shiftAssignments.employeeId, member.employeeId))
@@ -32,6 +33,7 @@ export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt 
     if (shift.status === 'cancelled') throw new AppError('event_cancelled')
     if (shift.ends_at <= new Date()) throw new AppError('shift_over')
     if (shift.starts_at.getTime() !== Date.parse(startsAt) || shift.ends_at.getTime() !== Date.parse(endsAt)) throw new AppError('shift_changed')
+    if (shift.location_name !== place || shift.location_address !== address) throw new AppError('place_changed', { place: placeText({ name: shift.location_name, address: shift.location_address }) }) // an answer means that they know it (app.untold)
 
     const { rowCount } = await tx
       .update(shiftAssignments)

@@ -160,7 +160,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const place = pickRow(s, s.crew)
       if (!place || byId(s.people, place.employeeId).deactivatedAt) return // signed out
       const shift = byId(s.shifts, place.shiftId)
-      return answerShift({ ...company.owner, employeeId: place.employeeId, role: 'employee' }, { shiftId: shift.id, answer: chance(0.65) ? 'accepted' : 'declined', startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString() })
+      return answerShift({ ...company.owner, employeeId: place.employeeId, role: 'employee' }, { shiftId: shift.id, answer: chance(0.65) ? 'accepted' : 'declined', startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString(), place: byId(s.events, shift.eventId).locationName, address: byId(s.events, shift.eventId).locationAddress })
     }],
     'deactivate someone, or let them come back': [1.4, async (by, s) => {
       const away = s.people.find((p) => p.deactivatedAt)

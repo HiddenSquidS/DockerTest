@@ -37,7 +37,7 @@ async function planned(c: Company, crew: { id: string }[], status: 'tentative' |
   return { event, shift }
 }
 const say = (member: Member, shift: Shift, answer: 'accepted' | 'declined') =>
-  answerShift(member, { shiftId: shift.id, answer, startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString() })
+  answerShift(member, { shiftId: shift.id, answer, startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString(), place: 'City Park', address: null })
 const answerOf = async (c: Company, shift: Shift, person: { id: string }) =>
   (await c.run((tx) => tx.select().from(shiftAssignments).where(and(eq(shiftAssignments.shiftId, shift.id), eq(shiftAssignments.employeeId, person.id)))))[0]!
 const told = (c: Company, eventId: string, kind = 'declined') =>
@@ -183,8 +183,20 @@ describe('answering a shift', () => {
     await expect(say(ana.member, shift, 'accepted')).rejects.toMatchObject({ code: 'shift_changed' })
     const now = (await myEvent(ana.member, event.id)).event.shifts[0]!
     expect(now).toMatchObject({ startsAt: later(shift.startsAt, 2).toISOString(), mine: { answer: 'pending', again: 'times_changed', oldStartsAt: shift.startsAt.toISOString(), oldEndsAt: shift.endsAt.toISOString() } })
-    await answerShift(ana.member, answerSchema.parse({ shiftId: shift.id, answer: 'accepted', startsAt: now.startsAt, endsAt: now.endsAt }))
+    await answerShift(ana.member, answerSchema.parse({ shiftId: shift.id, answer: 'accepted', startsAt: now.startsAt, endsAt: now.endsAt, place: 'City Park', address: null }))
     expect((await myEvent(ana.member, event.id)).event.shifts[0]!.mine).toMatchObject({ answer: 'accepted', again: null, oldStartsAt: null })
+  })
+
+  test('refused: another place than the page showed, because an answer means that they know it', async () => {
+    const { event, shift } = await planned(c, [ana])
+    const change = (set: { locationName?: string; locationAddress?: string }) => c.run((tx) => saveEvent(tx, event.id, () => tx.update(events).set(set).where(eq(events.id, event.id))))
+    await change({ locationName: 'Fort' })
+    await expect(say(ana.member, shift, 'accepted')).rejects.toMatchObject({ code: 'place_changed' })
+    await change({ locationName: 'City Park', locationAddress: 'Gate 3' })
+    await expect(say(ana.member, shift, 'accepted')).rejects.toMatchObject({ code: 'place_changed' })
+    const { place, address } = (await myEvent(ana.member, event.id)).event
+    await answerShift(ana.member, answerSchema.parse({ shiftId: shift.id, answer: 'accepted', startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString(), place, address }))
+    expect((await answerOf(c, shift, ana)).response).toBe('accepted')
   })
 
   test('after a move to another time zone, the old times come with their old clock', async () => {
