@@ -3,7 +3,7 @@
 /*
   The look comes from the stage. Congo blue is the classic deep stage-light colour. State colours are the tape on
   the stage floor: yellow waits for someone, green is agreed, red is off. A plan is an outline, a promise is solid.
-  Sofia Sans covers Macedonian Cyrillic; its condensed cut is for headings and for times and numbers in rows.
+  Sofia Sans, with the Macedonian letters from src/app/fonts; its condensed cut is for headings and for times and numbers in rows.
 */
 @theme {
   --font-sans: 'Sofia Sans Variable', system-ui, sans-serif;
@@ -31,10 +31,6 @@
   --radius-control: 6px;
   --radius-panel: 10px;
 
-  --animate-late: late 0.1s 0.15s both;
-  --animate-pass: pass 1.1s ease-in-out infinite;
-  @keyframes late { from { opacity: 0; } }
-  @keyframes pass { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 }
 
 /* What is left of a phone's screen above its keyboard */
@@ -66,3 +62,9 @@
   border: 1.5px dashed var(--color-congo);
   color: var(--color-ink);
 }
+
+/* For signs of waiting: only shown if it takes long enough to notice. */
+@utility appear-late {
+  animation: appear-late 0.2s 0.3s both;
+}
+@keyframes appear-late { from { opacity: 0; } }

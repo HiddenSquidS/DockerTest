@@ -341,8 +341,9 @@ ON CONFLICT (company_id, employee_id, shift_id, other_shift_id) DO UPDATE
   SET period = excluded.period, other_period = excluded.other_period,
       confirmed_by = excluded.confirmed_by, confirmed_at = now();
 
--- 5.9 Employee answers one shift. Two statements in one transaction. The lock must come first: folded into the
--- UPDATE as a condition, a move happening at that moment is missed and the old yes counts for new times.
+-- 5.9 Employee answers one shift, in one transaction. The locks must come first: folded into the UPDATE as
+-- conditions, a move or a deactivation happening at that moment is missed and a yes counts that should not.
+SELECT id FROM employees WHERE id = $employee AND deactivated_at IS NULL FOR SHARE;   -- no row: refuse
 SELECT s.starts_at, s.ends_at, e.status FROM events e JOIN event_shifts s ON s.event_id = e.id WHERE s.id = $shift FOR SHARE;
 --   times differ from what the page showed, the shift is over, or status is not confirmed: refuse and show the new state
 UPDATE shift_assignments SET response = $answer, responded_at = now(), responded_by = $employee

@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { pushSchema } from '@/features/me/schemas'
 import { removePush, savePush } from '@/features/me/service'
+import { toAppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
 import { currentMember } from '@/lib/session'
 
@@ -10,7 +11,12 @@ const handler = <S extends z.ZodType>(schema: S, run: (member: Member, input: z.
     if (!member) return new Response(null, { status: 401 })
     const input = schema.safeParse(await request.json().catch(() => null))
     if (!input.success) return new Response(null, { status: 400 })
-    await run(member, input.data)
+    try {
+      await run(member, input.data)
+    } catch (error) {
+      if (toAppError(error).code !== 'not_signed_in') throw error
+      return new Response(null, { status: 401 })
+    }
     return new Response(null, { status: 204 })
   }
 

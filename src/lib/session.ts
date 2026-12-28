@@ -6,11 +6,13 @@ import { cache } from 'react'
 import { publicQuery, rows } from '@/db/with-company'
 import { auth } from './auth'
 import { AppError } from './errors'
+import { PATH_HEADER } from './next-path'
 import { isManager, type Member, type Role } from './permissions'
 
 /** The login of this request and its membership; null if signed out or deactivated. Read once per request. */
 export const currentMember = cache(async (): Promise<Member | null> => {
-  const session = await auth.api.getSession({ headers: await headers() })
+  // A page cannot renew the cookie, so it must not renew the session either: GET /api/me/events does both.
+  const session = await auth.api.getSession({ headers: await headers(), query: { disableRefresh: true } })
   if (!session) return null
   return memberOf(session.user.id)
 })
@@ -22,9 +24,12 @@ export async function memberOf(userId: string): Promise<Member | null> {
   return m ? { userId, companyId: m.company_id, companyName: m.company_name, employeeId: m.employee_id, role: m.role } : null
 }
 
-/** For pages. A layout is not enough: it does not run again when moving between its pages. */
+/** For pages. A layout is not enough: it does not run again when moving between its pages. After signing in, the person comes back here. */
 export async function memberPage(): Promise<Member> {
-  return (await currentMember()) ?? redirect('/sign-in')
+  const member = await currentMember()
+  if (member) return member
+  const path = (await headers()).get(PATH_HEADER)
+  redirect(path && path !== '/' ? `/sign-in?next=${encodeURIComponent(path)}` : '/sign-in')
 }
 export async function managerPage(): Promise<Member> {
   const m = await memberPage()

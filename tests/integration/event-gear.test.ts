@@ -414,10 +414,10 @@ test('the list for crew: one entry per item and times, for several events', asyn
   await gear.addGear(c.owner, { eventId: two.id, itemId: cable.id, quantity: 20, times: null })
   const lists = await c.run((tx) => crewGearList(tx, [one.id, two.id, empty.id]))
   expect(lists.get(one.id)).toEqual([
-    { itemName: 'Mic', quantity: 1, labels: [expect.any(String)], outAt: after(one.startsAt, -9), backAt: after(one.startsAt, -8) },
-    { itemName: 'Mic', quantity: 2, labels: [expect.any(String), expect.any(String)], outAt: one.gearOutAt, backAt: one.gearBackAt },
+    { itemName: 'Mic', quantity: 1, labels: [expect.any(String)], outAt: after(one.startsAt, -9), backAt: after(one.startsAt, -8), ownTimes: true },
+    { itemName: 'Mic', quantity: 2, labels: [expect.any(String), expect.any(String)], outAt: one.gearOutAt, backAt: one.gearBackAt, ownTimes: false },
   ])
-  expect(lists.get(two.id)).toEqual([{ itemName: 'Cable', quantity: 20, labels: [], outAt: two.gearOutAt, backAt: two.gearBackAt }])
+  expect(lists.get(two.id)).toEqual([{ itemName: 'Cable', quantity: 20, labels: [], outAt: two.gearOutAt, backAt: two.gearBackAt, ownTimes: false }])
   expect(lists.get(empty.id)).toEqual([])
 })
 

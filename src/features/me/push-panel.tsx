@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'
 import { deviceKind, pushState, turnOffPush, turnOnPush, type PushState } from './push'
+import { stored } from './stored'
 
 function usePush(vapidKey: string) {
   const t = useTranslations('me.push')
@@ -71,9 +72,9 @@ export function PushInvitation({ vapidKey }: { vapidKey: string }) {
   const t = useTranslations('me.push')
   const push = usePush(vapidKey)
   const [later, setLater] = useState(false)
-  if (later || (push.state !== 'ask' && push.state !== 'install-first') || localStorage.getItem(LATER_KEY)) return null
+  if (later || (push.state !== 'ask' && push.state !== 'install-first') || stored.get(LATER_KEY)) return null
   const notNow = () => {
-    localStorage.setItem(LATER_KEY, '1')
+    stored.set(LATER_KEY, '1')
     setLater(true)
   }
   return (

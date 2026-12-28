@@ -1,6 +1,5 @@
 'use client'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
@@ -8,12 +7,9 @@ import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
 import { enter, postAuth } from '../post-auth'
 
-/** Only paths on this site: "//evil.example" and "https:..." must not get through. */
-const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/')
-
-export function SignInForm() {
+/** `next`: where to go afterwards, already checked. */
+export function SignInForm({ next }: { next: string }) {
   const t = useTranslations('common.signIn')
-  const next = safeNext(useSearchParams().get('next'))
   const [error, setError] = useState<'wrong' | 'tooMany' | 'failed' | 'deactivated' | null>(null)
   const [busy, setBusy] = useState(false)
 

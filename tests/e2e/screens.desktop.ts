@@ -112,9 +112,9 @@ test('a link shows that the next page is on its way', async ({ page }) => {
     await route.continue()
   })
   await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'People' }).click()
-  await expect(page.getByRole('progressbar', { name: 'Loading' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
-  await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0)
 })
 
 test('the company name is in the banner, and messages come up at the bottom', async ({ page }) => {

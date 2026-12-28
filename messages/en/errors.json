@@ -6,6 +6,7 @@
   "invalid": "Check the marked fields.",
   "reload": "Someone else changed this in the meantime. Reload the page to see the latest version.",
   "unexpected": "Something went wrong and nothing was saved. Try again.",
+  "no_answer": "No answer from the server. Check your connection, then look here again.",
   "app_updated": "The app was updated while this page was open, so this was not saved. Copy what you typed, then reload the page.",
   "unit_double_booked": "This unit is already booked for another confirmed event at that time.",
   "bulk_not_enough": "There are not enough pieces at the busiest moment.",

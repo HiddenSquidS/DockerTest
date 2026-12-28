@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fullName } from '@/features/people/schemas'
 import { isPushEndpoint } from '@/lib/push-endpoint'
 
 export const answerSchema = z.object({
@@ -11,7 +12,7 @@ export const answerSchema = z.object({
 export type AnswerInput = z.infer<typeof answerSchema>
 
 export const profileSchema = z.object({
-  fullName: z.string().trim().min(1).max(200),
+  fullName,
   phone: z.string().max(40),
 })
 export type ProfileInput = z.infer<typeof profileSchema>

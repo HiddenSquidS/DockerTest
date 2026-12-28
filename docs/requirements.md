@@ -172,6 +172,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-CREW-4 Accept or decline each shift [D].** An employee answers every shift separately on the PWA, and can change an answer until that shift ends. A declined shift stays visible to them, marked "Declined", until then.
 - The manager sees the state (not asked yet, pending, accepted, declined) and when it changed.
 - If the shift's times changed after the employee opened the page, the answer is refused and the new times are shown.
+- An answered shift stays in its place, marked, until the page is opened again or the person comes back to it. If the next one moved up at once, a second tap would answer that one too.
 
 **FR-CREW-5 Answer on someone's behalf [A].** Once the event is confirmed, a manager can record accepted or declined, for people without a login or who replied by phone. The event shows who recorded it.
 
@@ -243,7 +244,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-PWA-4 Updates [A].** A new version loads the next time the app is opened. A form being filled in is never reloaded without asking.
 
-**FR-PWA-5 Push on each device [D].** The app asks for permission only after the person taps "Turn on notifications", because a refusal is hard to undo. Tapping a push message opens the event, or "My shifts" if the person no longer has a shift on it. Links in emails and SMS do the same.
+**FR-PWA-5 Push on each device [D].** The app asks for permission only after the person taps "Turn on notifications", because a refusal is hard to undo. Tapping a push message opens the event, or "My shifts" if the person no longer has a shift on it. Links in emails and SMS do the same, also if the person has to sign in first.
 - On iPhone, push works only after the app is added to the home screen. The app says so in that step.
 - Signing out stops push on that device. Being deactivated or resetting the password stops it on all of them.
 
@@ -371,6 +372,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Opening a push message with no signal | The saved copy opens. The banner matters here: the copy can be older than the message |
 | Showing saved data | A clear banner: "Offline. Last updated 14:05", with the date if it was not today |
 | Accept or decline offline | Button disabled with "Connect to answer". Answers are **not** queued, since the shift may have changed |
+| The signal is too weak, or the server is down | Waiting is visible and ends: a page gives way to the saved copy, an answer to a message that there was no reply. The saved copy is replaced only by a real answer of the app |
 | Past events, inventory, manager screens | Need a connection |
 | Signal returns | Data refreshes by itself and the banner disappears |
 | Sign out, or access removed | Saved data is deleted at sign-out, or at the next contact with the server if access was removed. It is never shown when older than 14 days |

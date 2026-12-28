@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { companies, employees, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { auth } from '@/lib/auth'
@@ -8,12 +8,19 @@ import type { Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
 import type { AnswerInput, PasswordInput, ProfileInput, PushInput } from './schemas'
 
+/** Someone can be deactivated after this request was let in. The lock makes the two take turns, so nothing is saved for them afterwards (BR-12). */
+async function stillActive(tx: Tx, { employeeId }: Member) {
+  const found = await tx.select({ id: employees.id }).from(employees).where(and(eq(employees.id, employeeId), isNull(employees.deactivatedAt))).for('share')
+  if (!found.length) throw new AppError('not_signed_in')
+}
+
 /**
  * The person answers one of their own shifts (query 5.9). The lock comes first, so that a move or cancellation at
  * the same moment is either seen here or waits until the answer is saved and then resets it.
  */
 export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt }: AnswerInput): Promise<AnswerInput['answer']> {
   return withCompany(member.companyId, member.userId, async (tx) => {
+    await stillActive(tx, member)
     const [shift] = await rows<{ starts_at: Date; ends_at: Date; status: string }>(
       tx,
       sql`select s.starts_at, s.ends_at, e.status from events e join event_shifts s on s.event_id = e.id where s.id = ${shiftId} for share`,
@@ -76,10 +83,11 @@ export async function changePassword(member: Member, { current, next }: Password
 /** Sent again at each start. The same device with another person signed in changes hands. */
 export async function savePush(member: Member, { endpoint, keys }: PushInput): Promise<void> {
   const device = { employeeId: member.employeeId, p256dh: keys.p256dh, auth: keys.auth }
-  await withCompany(member.companyId, member.userId, (tx) =>
-    tx.insert(pushSubscriptions).values({ companyId: member.companyId, endpoint, ...device })
-      .onConflictDoUpdate({ target: [pushSubscriptions.companyId, pushSubscriptions.endpoint], set: device }),
-  )
+  await withCompany(member.companyId, member.userId, async (tx) => {
+    await stillActive(tx, member)
+    await tx.insert(pushSubscriptions).values({ companyId: member.companyId, endpoint, ...device })
+      .onConflictDoUpdate({ target: [pushSubscriptions.companyId, pushSubscriptions.endpoint], set: device })
+  })
 }
 
 export async function removePush(member: Member, endpoint: string): Promise<void> {

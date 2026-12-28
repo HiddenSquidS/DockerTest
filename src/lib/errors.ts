@@ -2,7 +2,7 @@ import { DbError } from '@/db/errors'
 
 /** Reasons the app refuses something. Each has a text in messages/en/errors.json, with the same key. */
 export const errorCodes = [
-  'not_signed_in', 'forbidden', 'not_found', 'invalid', 'reload', 'unexpected', 'app_updated',
+  'not_signed_in', 'forbidden', 'not_found', 'invalid', 'reload', 'unexpected', 'no_answer', 'app_updated',
   // gear
   'unit_double_booked', 'bulk_not_enough', 'unit_not_bookable', 'equipment_still_booked', 'line_repeated', 'own_times_order',
   'gear_back_in_past', 'event_over', 'not_enough_free', 'gear_conflicts', 'gear_is_back', 'quantity_limit',

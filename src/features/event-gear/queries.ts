@@ -85,7 +85,7 @@ async function gearGroups(tx: Tx, eventIds: string[]): Promise<Map<string, GearG
 
 export const eventGear = async (tx: Tx, eventId: string) => (await gearGroups(tx, [eventId])).get(eventId)!
 
-export type CrewGear = { itemName: string; quantity: number; labels: string[]; outAt: Date; backAt: Date }
+export type CrewGear = { itemName: string; quantity: number; labels: string[]; outAt: Date; backAt: Date; ownTimes: boolean }
 
 /**
  * The gear list as crew see it (FR-EQP-6): one entry per item and gear times, for each event asked for.
@@ -102,6 +102,7 @@ export async function crewGearList(tx: Tx, eventIds: string[]): Promise<Map<stri
         labels: lines.flatMap((line) => line.label ?? []),
         outAt: lines[0]!.outAt,
         backAt: lines[0]!.backAt,
+        ownTimes: lines[0]!.ownTimes,
       })),
     ),
   ]))

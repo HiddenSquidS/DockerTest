@@ -36,7 +36,7 @@ async function create() {
   const event = (name: string, place: string, days: number, confirmed: boolean, crew: Record<string, string[]>) =>
     run(async (tx) => {
       const [startsAt, endsAt] = [day(days, '20:00'), day(days, '23:00')]
-      const [e] = await tx.insert(events).values({ companyId, name, locationName: place, locationAddress: `${place} street 1, Skopje`, timeZone: zone, startsAt, endsAt, gearOutAt: day(days, '08:00'), gearBackAt: day(days, '23:30'), notes: `Door code of ${place}` }).returning()
+      const [e] = await tx.insert(events).values({ companyId, name, locationName: place, locationAddress: `${place} street 1, Skopje`, timeZone: zone, startsAt, endsAt, gearOutAt: day(days, '08:00'), gearBackAt: day(days, '23:30'), notes: `Door code of ${place}\nhttps://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/view?usp=sharing` }).returning()
       await tx.insert(eventUnits).values({ companyId, eventId: e!.id, unitId: unit.id })
       await tx.insert(eventBulkItems).values({ companyId, eventId: e!.id, itemId: cable.id, quantity: 12 })
       const shifts: Record<string, string> = {}
@@ -70,6 +70,10 @@ const changes = {
   },
   async endSessions(_companyId: string, login: string) {
     await publicQuery((tx) => tx.execute(sql`delete from auth.sessions where user_id = (select id from auth.users where email = ${`${login}@demo.example`})`))
+  },
+  /** As if signed in 20 days ago */
+  async ageSession(_companyId: string, login: string) {
+    await publicQuery((tx) => tx.execute(sql`update auth.sessions set expires_at = now() + interval '10 days' where user_id = (select id from auth.users where email = ${`${login}@demo.example`})`))
   },
 }
 export type Change = keyof typeof changes
