@@ -30,7 +30,7 @@ Three findings changed the obvious picks:
 | Language | TypeScript **6.0.3**, strict | Only line that build and lint tools all support [ran] | TS 7 with Biome instead of ESLint |
 | Runtime | Node 26 (Active LTS, supported to 2029-04) | Longest support. The build, app, migration and worker ran on 26.15 [ran] | Node 24 (maintenance LTS to 2028-04) |
 | UI | Tailwind 4.3.5 + shadcn/ui (copied-in components) | Accessible parts, no library lock-in, works on phones | Mantine |
-| Calendar | FullCalendar React 7.2.0: month and list | MIT for these views; multi-day events; React 19 peer OK | react-big-calendar 1.20 |
+| Calendar | FullCalendar React 7.2.0 for the month; the list and the timeline are our own | MIT for this view; multi-day events; React 19 peer OK | react-big-calendar 1.20 |
 | Time zones | `temporal-polyfill` 1.0.9 | Already a FullCalendar peer. Converts event local time + IANA zone to an instant. Fill the zone list from PostgreSQL (`pg_timezone_names`, filtered by `app.is_time_zone`), never from the browser: browsers still report old names such as `Asia/Calcutta`, which the database image may not know. To tell whether a viewer is in another zone, compare clock offsets at the event time, not names | Luxon |
 | Forms and validation | react-hook-form 7.94 + `@hookform/resolvers` 7.0.36 + zod 4.6.7 | One zod schema checks both browser and server | Plain forms + `useActionState` |
 | Data changes | Next.js Server Actions; a few route handlers (login, offline JSON, health) | No separate API to maintain | tRPC |
@@ -44,7 +44,7 @@ Three findings changed the obvious picks:
 | SMS length | `sms-segments-calculator` 1.3.1 | Counts what will be charged. Tested with accents, Cyrillic and long names [ran] | Own table of characters |
 | PWA | Serwist 9.6.0 via `@serwist/turbopack` | Builds with Next 16 + Turbopack [ran] | Hand-written `sw.js` (viable: our needs are small) |
 | Photos | **Not in v1** (phase 2) | Then: a Docker volume, `sharp`, and a route that checks login and company | S3-compatible bucket |
-| Translation | next-intl 4.17, one `en.json`, no locale in URLs | Text stays translatable at low cost | Own small dictionary |
+| Translation | next-intl 4.17, one file per area in `messages/en`, no locale in URLs | Text stays translatable at low cost | Own small dictionary |
 | Testing | Vitest 5.1.2 (unit + real PostgreSQL), Playwright 1.66 (few key flows) | Constraints and RLS can only be tested on a real database, connected as `app` (the owner skips RLS), on the same `postgres:18` image as production | Testcontainers |
 | Lint | ESLint **10.17** + `eslint-config-next` | ESLint 9 reached end of life on 2026-08-06 [search]. Version 10 runs and its rules report correctly [ran], but `npm install` warns because three plugins list only up to 9 | Biome 2.6, offered by `create-next-app`; also allows TypeScript 7 |
 | Reverse proxy, TLS | Caddy 2 | Gets and renews certificates by itself; a config of a few lines | Traefik; nginx + certbot |
@@ -255,32 +255,14 @@ flowchart LR
 - Server commands (create a company with its first owner, country and contact phone, erase a person, change a sign-in email) run as `migrator`: `docker compose run --rm migrate node create-company.mjs`.
 - Set a fixed `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` as a CI build secret from the first release. It makes it less likely that a form left open during an update fails to save. If one still does, keep what was typed and ask the person to reload.
 - Every service gets log rotation (`max-size: 10m`, `max-file: 5`) and a memory limit.
-- Local development runs only `db` in Docker, plus Mailpit to catch emails. SMS uses the `log` provider. Push works on `localhost` in a desktop browser; a phone needs an HTTPS address.
+- Local development runs only `db` in Docker, plus Mailpit to catch emails. SMS uses the `log` provider. Push works on `localhost` in a desktop browser, with the production build only, because `npm run dev` has no service worker; a phone needs an HTTPS address.
 - **Backups:** keep 14 daily (as the requirements say) and everything from the last 3 days, so that a second backup on one day does not remove the first. Alert if one is missed. Do a real restore before launch and every 3 months.
 
 ## 9. Repo layout
 
-One package, not a monorepo.
+One package, not a monorepo. What is where: "Where things go" in `development.md`.
 
-Bundle the worker as an ES module with a `createRequire` banner. Without it, it stops at start with "Dynamic require of 'tty' is not supported" [ran].
-
-```
-compose.yaml  compose.dev.yaml  Dockerfile  Caddyfile  .env.example
-db/init/01-roles.sh   creates the database roles
-drizzle/              SQL migrations
-messages/en.json
-scripts/              migrate.ts, create-vapid-keys.ts, create-company.ts, erase-person.ts, change-login-email.ts, backup.sh, restore.sh
-src/
-  app/                (auth)/  (manage)/  (me)/  api/ (auth, me/events, push, sms/report)  health/
-                      manifest.ts  sw.ts (offline, push, tap)  serwist/[path]/route.ts
-  features/           inventory/  events/  staff/  notifications/   (each: queries, actions, zod schemas, UI)
-  components/ui/      shadcn components
-  db/                 schema/, client.ts, with-company.ts, save-event.ts
-  lib/                auth.ts, permissions.ts, time.ts, errors.ts
-  messages/           texts.ts, mail.ts, push.ts, sms.ts, sms/provider.ts, sms/log.ts
-  worker/             index.ts, deliver.ts (bundled with esbuild)
-tests/                integration/ (real PostgreSQL), e2e/ (Playwright)
-```
+The worker and the server commands are bundled as ES modules with a `createRequire` banner (`scripts/bundle.mjs`). Without it, they stop at start with "Dynamic require of 'tty' is not supported" [ran].
 
 ## 10. Server size
 

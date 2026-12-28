@@ -7,17 +7,18 @@ How the code is organised, and the rules that keep it safe. What the app must do
 ```
 npm install                         # npm 11
 docker compose -f compose.dev.yaml up -d      # PostgreSQL 18 and Mailpit, which catches all email
-cp .env.example .env                # fill in; the comments explain each setting
+cp .env.example .env                # fill in BETTER_AUTH_SECRET and the VAPID keys; the comments say how
 npm run db:migrate && npm run db:seed
 npm run dev                         # http://localhost:3000, sign in as owner@demo.example / demo-password-1
+npm run worker                      # in a second terminal: sends the messages about events. Emails are at http://localhost:8025
 ```
 
 | Command | What it does |
 |---|---|
 | `npm run typecheck`, `npm run lint` | Must be clean before every commit |
-| `npm test` | Unit tests and tests on a real PostgreSQL (`TEST_DATABASE_URL`: a superuser connection). `random.test.ts` says how to run its random actions for longer |
-| `npm run build && npm run e2e` | Browser tests against the production build. `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
-| `docs/database/run-tests.sh` | The rules inside the database |
+| `npm test` | Unit tests and tests on the PostgreSQL of `compose.dev.yaml`, or on the one in `TEST_DATABASE_URL` (a superuser connection). `random.test.ts` says how to run its random actions for longer |
+| `npm run build && npm run e2e` | Browser tests against the production build. Once before: `npx playwright install chromium`, or `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
+| `docs/database/run-tests.sh` | The rules inside the database. Another server than that of `compose.dev.yaml`: `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` |
 | `npx tsx scripts/make-icons.ts` | Draws the app icons again after a change to the logo |
 
 The service worker (offline reading, push) runs only in the production build, not in `npm run dev`.
@@ -27,7 +28,10 @@ The service worker (offline reading, push) runs only in the production build, no
 - `src/app`: pages and route handlers. Thin: check the member, load data, render. Route groups: `(auth)`, `(manage)` for owners and managers, `(me)` for everyone.
 - `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `actions.ts` (`'use server'`, one line per action), components.
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
+- `src/worker` takes messages from the queue, `src/messages` writes their text, `src/channels` hands them to email, push and the SMS provider.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
+- `drizzle`: the migrations. `db/init`: the database roles. `scripts`: commands for the developer and the server. `deploy`: scripts that run on the server, see `operations.md`.
+- Unit tests are beside the code; `tests/integration` needs PostgreSQL, `tests/e2e` is Playwright.
 
 ## Rules
 
