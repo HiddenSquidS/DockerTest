@@ -3,9 +3,9 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 377 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 410 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-Tested on PostgreSQL 18.7, the version planned for production, and on 16.16: all 377 checks pass on both.
+Tested on PostgreSQL 18.7, the version planned for production, and on 16.16: all 410 checks pass on both.
 
 **In short:** 21 business tables and 1 small one against saving twice, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 

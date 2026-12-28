@@ -29,7 +29,8 @@ CREATE TABLE auth.users (
   email_verified boolean NOT NULL DEFAULT false,
   image          text,
   created_at     timestamptz NOT NULL DEFAULT now(),
-  updated_at     timestamptz NOT NULL DEFAULT now()
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  google_known_at timestamptz                -- ours; see know_google below
 );
 CREATE UNIQUE INDEX users_email_key ON auth.users (lower(email));
 
@@ -62,6 +63,15 @@ CREATE TABLE auth.accounts (
   UNIQUE (provider_id, account_id)
 );
 CREATE INDEX accounts_user_idx ON auth.accounts (user_id);
+
+-- Set for good by the first Google account of a login. Only before that may the email address decide who someone is
+-- (FR-ACC-7): after disconnecting, whoever holds the address at Google by then does not get in with it.
+CREATE FUNCTION app.know_google() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  UPDATE auth.users SET google_known_at = now() WHERE id = NEW.user_id AND google_known_at IS NULL;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER know_google AFTER INSERT ON auth.accounts FOR EACH ROW WHEN (NEW.provider_id = 'google') EXECUTE FUNCTION app.know_google();
 
 CREATE TABLE auth.verifications (            -- password reset and similar one-time tokens
   id         text PRIMARY KEY,
@@ -1179,6 +1189,16 @@ CREATE TABLE team_members (
   FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
 );
 CREATE INDEX team_members_employee_idx ON team_members (company_id, employee_id);
+
+-- Whoever becomes a leader gets more rights, as with a new role: a link that a manager made before must not carry them.
+CREATE FUNCTION app.new_leader() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  UPDATE public.invitations SET revoked_at = now()
+   WHERE company_id = NEW.company_id AND employee_id = NEW.employee_id AND accepted_at IS NULL AND revoked_at IS NULL;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER new_leader_added AFTER INSERT ON team_members FOR EACH ROW WHEN (NEW.is_leader) EXECUTE FUNCTION app.new_leader();
+CREATE TRIGGER new_leader AFTER UPDATE ON team_members FOR EACH ROW WHEN (NEW.is_leader AND NOT OLD.is_leader) EXECUTE FUNCTION app.new_leader();
 
 -- The teams that work on an event. Decides who sees it: leaders, and managers with sees_only_teams.
 CREATE TABLE event_teams (

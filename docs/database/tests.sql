@@ -805,6 +805,22 @@ SELECT t.ok('login: without the limit there is no list', (SELECT only_teams IS N
 UPDATE employees SET sees_only_teams = true WHERE id = t.a(1,80);
 DELETE FROM team_members WHERE employee_id = t.a(1,80);
 SELECT t.ok('a limited manager without a team sees nothing, not everything', (SELECT only_teams = '{}' FROM app.companies_of_user('u90')));
+INSERT INTO employees(id, company_id, full_name, email) VALUES (t.a(1,83), :A, 'New Leader', 'e83@example.test');
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,83), 'e83@example.test', 'h83');
+INSERT INTO team_members(company_id, team_id, employee_id) VALUES (:A, t.a(6,1), t.a(1,83));
+SELECT t.ok('joining a team keeps an unused link', EXISTS (SELECT FROM app.find_invitation('h83')));
+UPDATE team_members SET is_leader = true WHERE employee_id = t.a(1,83);
+SELECT t.ok('becoming a leader cancels it', NOT EXISTS (SELECT FROM app.find_invitation('h83')));
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,83), 'e83@example.test', 'h84');
+DELETE FROM team_members WHERE employee_id = t.a(1,83);
+INSERT INTO team_members(company_id, team_id, employee_id, is_leader) VALUES (:A, t.a(6,1), t.a(1,83), true);
+SELECT t.ok('joining as a leader cancels it too', NOT EXISTS (SELECT FROM app.find_invitation('h84')));
+DELETE FROM team_members WHERE employee_id = t.a(1,83);
+INSERT INTO auth.accounts(id, user_id, provider_id, account_id) VALUES ('ac1', 'u90', 'credential', 'u90');
+SELECT t.ok('a password is no Google account', (SELECT google_known_at IS NULL FROM auth.users WHERE id = 'u90'));
+INSERT INTO auth.accounts(id, user_id, provider_id, account_id) VALUES ('ac2', 'u90', 'google', '123');
+DELETE FROM auth.accounts WHERE id = 'ac2';
+SELECT t.ok('a login remembers its first Google account, also once it is disconnected', (SELECT google_known_at IS NOT NULL FROM auth.users WHERE id = 'u90'));
 INSERT INTO event_teams(company_id, event_id, team_id) VALUES (:A, t.a(4,1), t.a(6,1)), (:A, t.a(4,1), t.a(6,2));
 SELECT t.ok('teams of an event are part of its history, members of the person''s', EXISTS (SELECT FROM audit_log WHERE table_name = 'event_teams' AND subject_id = t.a(4,1))
   AND EXISTS (SELECT FROM audit_log WHERE table_name = 'team_members' AND subject_id = t.a(1,81)));

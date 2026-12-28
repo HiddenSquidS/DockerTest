@@ -2,6 +2,16 @@
 ALTER TABLE employees ADD COLUMN sees_only_teams boolean NOT NULL DEFAULT false;
 ALTER TABLE employees ADD CONSTRAINT employees_only_managers_are_limited CHECK (NOT sees_only_teams OR role = 'manager');
 
+ALTER TABLE auth.users ADD COLUMN google_known_at timestamptz;
+-- Set for good by the first Google account of a login. Only before that may the email address decide who someone is
+-- (FR-ACC-7): after disconnecting, whoever holds the address at Google by then does not get in with it.
+CREATE FUNCTION app.know_google() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  UPDATE auth.users SET google_known_at = now() WHERE id = NEW.user_id AND google_known_at IS NULL;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER know_google AFTER INSERT ON auth.accounts FOR EACH ROW WHEN (NEW.provider_id = 'google') EXECUTE FUNCTION app.know_google();
+
 -- ============================================================================
 -- Teams
 -- ============================================================================
@@ -26,6 +36,16 @@ CREATE TABLE team_members (
   FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
 );
 CREATE INDEX team_members_employee_idx ON team_members (company_id, employee_id);
+
+-- Whoever becomes a leader gets more rights, as with a new role: a link that a manager made before must not carry them.
+CREATE FUNCTION app.new_leader() RETURNS trigger LANGUAGE plpgsql
+AS $$ BEGIN
+  UPDATE public.invitations SET revoked_at = now()
+   WHERE company_id = NEW.company_id AND employee_id = NEW.employee_id AND accepted_at IS NULL AND revoked_at IS NULL;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER new_leader_added AFTER INSERT ON team_members FOR EACH ROW WHEN (NEW.is_leader) EXECUTE FUNCTION app.new_leader();
+CREATE TRIGGER new_leader AFTER UPDATE ON team_members FOR EACH ROW WHEN (NEW.is_leader AND NOT OLD.is_leader) EXECUTE FUNCTION app.new_leader();
 
 -- The teams that work on an event. Decides who sees it: leaders, and managers with sees_only_teams.
 CREATE TABLE event_teams (
@@ -173,5 +193,5 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON teams, team_members, calendar_connections, calendar_entries TO eventapp_web;
 GRANT SELECT, INSERT, DELETE ON event_teams TO eventapp_web;
-REVOKE EXECUTE ON FUNCTION app.companies_of_user(text), app.calendar_changes(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.companies_of_user(text), app.calendar_changes(uuid) TO eventapp_web;
+REVOKE EXECUTE ON FUNCTION app.companies_of_user(text), app.calendar_changes(uuid), app.new_leader(), app.know_google() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.companies_of_user(text), app.calendar_changes(uuid), app.new_leader(), app.know_google() TO eventapp_web;

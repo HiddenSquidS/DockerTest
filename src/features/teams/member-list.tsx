@@ -32,7 +32,7 @@ function MemberRow({ teamId, person: p }: { teamId: string; person: TeamPerson }
         {!p.changeable && <p className="text-sm text-soft">{t('onlyOwner')}</p>}
       </div>
       {p.changeable && (
-        <div className="flex items-center gap-x-4">
+        <div className="flex items-center justify-between gap-x-4 max-sm:w-full">
           {(!p.inactive || p.leader) && <LeaderBox teamId={teamId} person={p} />}
           <Remove teamId={teamId} person={p} />
         </div>
@@ -50,7 +50,7 @@ function LeaderBox({ teamId, person: { id, name, leader } }: { teamId: string; p
       label={t('leader')}
       aria-label={t('leaderOf', { name })}
       aria-busy={save.busy}
-      className="py-1.5 pointer-coarse:py-2.5"
+      className="items-center py-1"
       checked={save.busy ? !leader : leader}
       onChange={() => { if (!save.busy) save.submit({ id: teamId, employeeId: id, leader: !leader }) }}
     />

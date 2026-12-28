@@ -48,7 +48,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
         </Panel>
         <section>
           <SectionHeader title={t('events.title')} actions={events.length > 0 && <ButtonLink size="small" variant="secondary" href={`/events?team=${team.id}`}>{t('events.all')}</ButtonLink>} />
-          {events.length > 0 ? <EventList events={events.slice(0, EVENTS)} /> : <p className="text-soft">{t('events.none')}</p>}
+          {events.length > 0 ? <EventList events={events.slice(0, EVENTS)} headings={false} /> : <p className="text-soft">{t('events.none')}</p>}
         </section>
         <div><DeleteTeam team={team} /></div>
       </div>

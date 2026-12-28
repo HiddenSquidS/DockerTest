@@ -12,6 +12,8 @@ export const users = auth.table('users', {
   image: text('image'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
+  /** Ours: when the first Google account was connected. Set by the database, never taken back */
+  googleKnownAt: at('google_known_at'),
 })
 
 export const sessions = auth.table('sessions', {

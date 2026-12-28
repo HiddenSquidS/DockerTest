@@ -49,7 +49,7 @@
     },
     "seesNoTeams": "To limit this manager to teams, make a team first, under People.",
     "teams": "Teams",
-    "teamsSeen": "Tick at least one. They see the events and people of these teams.",
+    "teamsSeen": "Tick at least one.",
     "teamsLimitedNew": "Tick at least one, so that you see this person.",
     "teamsLimited": "Tick at least one, so that you see this person. Only your own teams are listed; any others they are in stay as they are.",
     "phone": "Phone",

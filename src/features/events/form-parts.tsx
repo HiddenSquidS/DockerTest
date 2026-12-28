@@ -56,10 +56,11 @@ export function PlaceFields({ details, errors, onChange, autoFocus }: DetailProp
 export function TeamsField({ teams, value, onChange, needed, missing }: { teams: Team[]; value: string[]; onChange: (ids: string[]) => void; needed: boolean; missing: boolean }) {
   const t = useTranslations('events.fields')
   const errors = useTranslations('errors')
+  const common = useTranslations('common')
   if (!teams.length) return null
   return (
     <div data-invalid={missing || undefined}>
-      <TeamCheckboxes legend={t('teams')} hint={t(needed ? 'teamsNeededHint' : 'teamsHint')} teams={teams} value={value} onChange={onChange} error={missing && errors('team_needed')} />
+      <TeamCheckboxes legend={<>{t('teams')} {!needed && <span className="font-normal text-soft">({common('optional')})</span>}</>} hint={t(needed ? 'teamsNeededHint' : 'teamsHint')} teams={teams} value={value} onChange={onChange} error={missing && errors('team_needed')} />
     </div>
   )
 }

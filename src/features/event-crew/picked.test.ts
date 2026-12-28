@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { chooseTeams, nobody, togglePerson, type PickedPeople } from './picked'
+import { chooseTeams, firstTeams, nobody, togglePerson, type PickedPeople } from './picked'
 
 const people = [{ id: 'ana', teams: ['sound'] }, { id: 'filip', teams: ['sound', 'stage'] }, { id: 'sara', teams: ['stage'] }, { id: 'ivan', teams: [] }]
 const choose = (now: PickedPeople, ...teams: string[]) => chooseTeams(now, teams, people)
@@ -32,5 +32,16 @@ describe('choosing a whole team', () => {
     expect(chosen.teams).toEqual(['sound'])
     expect(names(choose(togglePerson(chosen, 'filip')))).toEqual(['filip'])
     expect(names(choose(chosen, 'sound', 'stage'))).toEqual(['ana', 'filip', 'sara']) // the second team brings him back
+  })
+})
+
+describe('the teams above the people', () => {
+  const teams = (count: number, ...onEvent: number[]) => Array.from({ length: count }, (_, i) => ({ id: `t${i}`, name: `Team ${i}`, onEvent: onEvent.includes(i) }))
+
+  test('all of a few; of many, those of the event and the chosen ones, filled up to four', () => {
+    expect(firstTeams(teams(6), [])).toHaveLength(6)
+    expect(firstTeams(teams(12), [])).toEqual(['t0', 't1', 't2', 't3'])
+    expect(firstTeams(teams(12, 9), ['t11'])).toEqual(['t9', 't11', 't0', 't1'])
+    expect(firstTeams(teams(12, 1, 2, 3, 4, 5), ['t11'])).toEqual(['t1', 't2', 't3', 't4', 't5', 't11'])
   })
 })
