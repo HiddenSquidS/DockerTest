@@ -1071,11 +1071,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT id FROM public.companies $$;
 
 -- For the health check: how long the oldest message that should have left by now has been waiting. Grows
--- when the worker is stopped or stuck, which the worker itself could not report.
+-- when the worker is stopped or stuck, which the worker itself could not report. A message that failed because
+-- our account was refused, or the provider was broken or not reached, counts from when it was written: its next
+-- try is always ahead. One that a provider asked us to send later (429, or email with 4xx) waits on purpose.
 CREATE FUNCTION app.message_delay() RETURNS interval
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT coalesce(max(now() - next_attempt_at), '0') FROM public.notification_deliveries
-       WHERE status = 'pending' AND next_attempt_at <= now() $$;
+AS $$ SELECT greatest(max(now() - CASE WHEN d.last_error ~ '_(401|403|408|5\d\d|[a-z]+)$' THEN n.created_at ELSE d.next_attempt_at END), '0')
+        FROM public.notification_deliveries d JOIN public.notifications n ON n.id = d.notification_id
+       WHERE d.status = 'pending' $$;
 
 CREATE FUNCTION app.companies_of_user(p_user text)
 RETURNS TABLE (company_id uuid, company_name text, employee_id uuid, role text)

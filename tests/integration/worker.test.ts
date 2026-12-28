@@ -178,6 +178,22 @@ test('/health/messages reports a stopped worker, and is well again once it runs'
   await until(async () => (await health()) === '200 ok', 'the worker has caught up')
 })
 
+test('/health/messages reports messages that wait because our own account is refused, not those the provider wants later', async () => {
+  const health = async () => (await app.health.GET()).status
+  await companyWithMessages(1)
+  const asBefore = mail.react
+  mail.react = (step) => (step === 'MAIL' ? '535 wrong password' : undefined)
+  startWorker()
+  await until(async () => (await count("last_error = 'email_535' and next_attempt_at > now()")) === 1, 'the email was refused')
+  await until(async () => (await count("status = 'pending'")) === 1, 'the rest is sent')
+  expect(await health()).toBe(200)
+  await admin.query("update notifications set created_at = now() - interval '6 minutes'")
+  expect(await health()).toBe(503)
+  await admin.query("update notification_deliveries set last_error = 'email_451' where status = 'pending'")
+  expect(await health()).toBe(200)
+  mail.react = asBefore
+})
+
 test('the logs of all these workers hold no name, address, phone number or event', () => {
   const text = output.join('')
   expect(text).toContain('"channel":"sms"')

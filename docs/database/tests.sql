@@ -571,6 +571,18 @@ SELECT t.ok('the manager called and recorded the answer: gone', pg_temp.unreache
 INSERT INTO equipment_units(id, company_id, item_id, asset_label) SELECT t.a(3,n), :A, t.a(2,2), 'OUT-' || n FROM generate_series(40,44) n;
 INSERT INTO events(id, company_id, name, location_name, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, status) SELECT
   t.a(4,n), :A, 'event ' || n, 'Field', 'UTC', now() + interval '20 hours', now() + interval '24 hours', now() - interval '4 hours', now() + interval '25 hours', 'confirmed' FROM generate_series(76,78) n;
+-- the health check, for a message of 20 minutes ago whose next try is in half an hour
+UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending';
+SELECT pg_temp.note(2, 86, '20 minutes', 'pending', 'skipped', NULL) \g /dev/null
+UPDATE notification_deliveries SET next_attempt_at = now() + interval '30 minutes' WHERE status = 'pending';
+CREATE FUNCTION pg_temp.delay_after(code text) RETURNS interval LANGUAGE plpgsql AS $$ BEGIN
+  UPDATE notification_deliveries SET last_error = code WHERE status = 'pending'; RETURN app.message_delay(); END $$;
+SELECT t.ok('account refused, provider broken or not reached: late since it was written (' || code || ')', pg_temp.delay_after(code) BETWEEN '20 minutes' AND '21 minutes')
+  FROM unnest('{email_535,email_timeout,email_econnrefused,sms_401,push_403,sms_503,push_408,sms_internal}'::text[]) code;
+SELECT t.ok('the provider asked to send later: not late (' || code || ')', pg_temp.delay_after(code) = '0') FROM unnest('{email_451,sms_429,push_429}'::text[]) code;
+SELECT t.ok('nor is one that was not tried yet', pg_temp.delay_after(NULL) = '0');
+UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending';
+SELECT t.ok('nothing waits: no delay', app.message_delay() = '0');
 SELECT t.event(:A, 79, '09:00', '12:00', 30, 'tentative') \g /dev/null
 CREATE FUNCTION pg_temp.book(u int, s interval, e interval) RETURNS text LANGUAGE sql AS $$ SELECT format('INSERT INTO event_units(company_id,event_id,unit_id,own_gear_out_at,own_gear_back_at) SELECT company_id, id, %L, now() + %L, now() + %L FROM events WHERE id = t.a(4,2)', t.a(3,u), s, e) $$;
 SELECT t.unit(:A, 76, 40) \g /dev/null
@@ -593,7 +605,21 @@ SELECT t.ok('and is free afterwards', t.save(2, pg_temp.book(43, '3 hours', '4 h
 UPDATE event_units SET own_gear_back_at = now() WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at IS NOT DISTINCT FROM NULL AND own_gear_back_at IS NOT DISTINCT FROM NULL;
 SELECT t.ok('a stale save of own times changes nothing', (SELECT own_gear_back_at > now() FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2)));
 SELECT t.unit(:A, 79, 43, '10:00', '11:00'), t.event(:A, 80, '10:00', '11:00'), t.unit(:A, 80, 43) \g /dev/null
+SELECT t.fails('it cannot start later after all', $$UPDATE events SET starts_at = starts_at + interval '1 hour' WHERE id = t.a(4,78)$$, 'events_called_off');
+SELECT t.fails('nor lose the mark', $$UPDATE events SET called_off_at = NULL WHERE id = t.a(4,78)$$, 'events_called_off');
+SELECT t.fails('nor get a new shift', $$SELECT t.shift('a0000000-0000-0000-0000-000000000000', 87, 78, '17:00', '23:00', 2)$$, 'events_called_off');
+INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,87), :A, t.a(4,78), 'shift 87', now() - interval '3 hours', now() - interval '1 hour');
+SELECT t.fails('a shift already worked cannot be moved ahead', $$UPDATE event_shifts SET ends_at = now() + interval '1 hour' WHERE id = t.a(5,87)$$, 'events_called_off');
+UPDATE event_shifts SET ends_at = now() - interval '2 hours' WHERE id = t.a(5,87);
+SELECT t.ok('only corrected', (SELECT ends_at < now() - interval '1 hour' FROM event_shifts WHERE id = t.a(5,87)));
+UPDATE events SET ends_at = now() + interval '5 hours', gear_back_at = now() + interval '5 hours' WHERE id = t.a(4,78);
+UPDATE events SET ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78);
+SELECT t.ok('its gear can come back later or earlier', (SELECT gear_back_at < now() + interval '4 hours' FROM events WHERE id = t.a(4,78)));
 SELECT t.move_whole(t.a(4,79), '10 minutes') \g /dev/null
+SELECT t.status(78, 'cancelled') \g /dev/null
+SELECT t.ok('cancelling it frees the gear at once', t.save(2, pg_temp.book(43, '1 hour', '2 hours')) = 0);
+SELECT t.fails('but it cannot be restored', $$SELECT t.status(78, 'tentative')$$, 'events_called_off');
+DELETE FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at < now() + interval '2 hours';
 SELECT t.ok('a tentative event with a clash can be moved; the clash is a warning', t.clashes(79) = 'booked:OUT-43>event 80' AND (SELECT starts_at = t.at('09:10') FROM events WHERE name = 'event 79'));
 UPDATE equipment_units SET status = 'out_of_service' WHERE asset_label IN ('OUT-43', 'OUT-44');
 SELECT t.fails('unit out of service: no new line', $$SELECT t.unit('a0000000-0000-0000-0000-000000000000', 80, 44)$$, 'event_units_unit_bookable');
@@ -605,21 +631,7 @@ SELECT t.ok('asked before the UPDATE (query 5.10), every problem is listed', t.c
 SELECT t.fails('the UPDATE alone names only the first', $$SELECT t.status(79, 'confirmed')$$, 'event_units_unit_bookable');
 SELECT t.fails('absurd quantity refused, also on a plan', $$UPDATE event_bulk_items SET quantity = 2000000000 WHERE event_id = t.a(4,79)$$, 'event_bulk_items_quantity_check');
 SELECT t.fails('absurd stock refused', $$UPDATE equipment_items SET bulk_quantity = 2000000000 WHERE name = 'XLR cable'$$, 'equipment_items_bulk_quantity_check');
-SELECT t.fails('it cannot start later after all', $$UPDATE events SET starts_at = starts_at + interval '1 hour' WHERE id = t.a(4,78)$$, 'events_called_off');
-SELECT t.fails('nor lose the mark', $$UPDATE events SET called_off_at = NULL WHERE id = t.a(4,78)$$, 'events_called_off');
-SELECT t.fails('nor get a new shift', $$SELECT t.shift('a0000000-0000-0000-0000-000000000000', 87, 78, '17:00', '23:00', 2)$$, 'events_called_off');
-INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,87), :A, t.a(4,78), 'shift 87', now() - interval '3 hours', now() - interval '1 hour');
-SELECT t.fails('a shift already worked cannot be moved ahead', $$UPDATE event_shifts SET ends_at = now() + interval '1 hour' WHERE id = t.a(5,87)$$, 'events_called_off');
-UPDATE event_shifts SET ends_at = now() - interval '2 hours' WHERE id = t.a(5,87);
-SELECT t.ok('only corrected', (SELECT ends_at < now() - interval '1 hour' FROM event_shifts WHERE id = t.a(5,87)));
-UPDATE events SET ends_at = now() + interval '5 hours', gear_back_at = now() + interval '5 hours' WHERE id = t.a(4,78);
-UPDATE events SET ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78);
-SELECT t.ok('its gear can come back later or earlier', (SELECT gear_back_at < now() + interval '4 hours' FROM events WHERE id = t.a(4,78)));
 SELECT t.fails('a postponed bulk check cannot be skipped by changing the company', $$DO $d$ BEGIN SET CONSTRAINTS ALL DEFERRED;
-SELECT t.status(78, 'cancelled') \g /dev/null
-SELECT t.ok('cancelling it frees the gear at once', t.save(2, pg_temp.book(43, '1 hour', '2 hours')) = 0);
-SELECT t.fails('but it cannot be restored', $$SELECT t.status(78, 'tentative')$$, 'events_called_off');
-DELETE FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at < now() + interval '2 hours';
   PERFORM t.bulk('a0000000-0000-0000-0000-000000000000', 80, 99); PERFORM set_config('app.company_id', '', true); SET CONSTRAINTS ALL IMMEDIATE; END $d$; $$, '23503');
 SELECT t.fails('company phone without country code refused', $$UPDATE companies SET contact_phone = '070123456'$$, 'companies_phone_international');
 
@@ -655,9 +667,26 @@ SELECT t.ok('invitation: address already in use', (SELECT login_is_linked FROM a
 
 \echo '# 12. Data quality, audit, isolation level'
 SELECT t.fails('end before start refused', $$UPDATE events SET ends_at = starts_at - interval '1 minute'$$, 'events_times_in_order');
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'new90@example.test', 'h93');
+UPDATE employees SET role = 'employee', full_name = 'Emp Ninety' WHERE id = t.a(1,90);
+SELECT t.ok('saving the person with the same role keeps it', EXISTS (SELECT FROM app.find_invitation('h93')));
+UPDATE employees SET role = 'manager' WHERE id = t.a(1,90);
+SELECT t.ok('a new role cancels it: whoever made the link may not have been allowed to give that role', NOT EXISTS (SELECT FROM app.find_invitation('h93')));
 SELECT t.fails('gear back before gear out refused, by name', $$UPDATE events SET gear_back_at = gear_out_at - interval '1 minute'$$, 'events_times_in_order');
 SELECT t.fails('unknown time zone refused', $$UPDATE events SET time_zone = 'Mars/Base'$$, 'events_time_zone_check');
 SELECT t.fails('offset posing as a time zone refused', $$UPDATE events SET time_zone = 'UTC+3'$$, 'events_time_zone_check');
+-- the daily clean-up of the login tables, which have no company
+SELECT set_config('app.company_id', '', false) \g /dev/null
+INSERT INTO auth.sessions(id, user_id, token, expires_at, updated_at) VALUES ('s1', 'ua', 't1', now() - interval '1 day', now()), ('s2', 'ua', 't2', now() + interval '1 day', now());
+INSERT INTO auth.verifications(id, identifier, value, expires_at) VALUES ('v1', 'x', 'x', now() - interval '1 day'), ('v2', 'y', 'y', now() + interval '1 day');
+INSERT INTO auth.login_attempts(email, window_started_at) VALUES ('old@example.test', now() - interval '1 hour'), ('new@example.test', now());
+DELETE FROM auth.sessions WHERE expires_at < now();
+DELETE FROM auth.verifications WHERE expires_at < now();
+DELETE FROM auth.login_attempts WHERE window_started_at < now() - interval '15 minutes';
+SELECT t.ok('the app can delete old sessions, links and attempts, for all companies at once', (SELECT array_agg(id) FROM auth.sessions) = '{s2}'
+  AND (SELECT array_agg(id) FROM auth.verifications) = '{v2}' AND (SELECT array_agg(email) FROM auth.login_attempts) = '{new@example.test}');
+SELECT set_config('app.company_id', :A, false) \g /dev/null
+
 SELECT t.ok('every "Area/City" name PostgreSQL knows is accepted', (SELECT bool_and(app.is_time_zone(name)) AND count(*) > 400
   FROM pg_timezone_names WHERE name LIKE '%/%' AND name !~ '^(Etc|posix|right)/'));
 SELECT t.event(:A, 6, '22:00', '26:00') \g /dev/null
@@ -667,11 +696,6 @@ UPDATE events SET notes = 'stale' WHERE name = 'event 6' AND version = 1;
 SELECT t.ok('stale form does not overwrite', (SELECT notes = 'x' AND version = 2 FROM events WHERE name = 'event 6'));
 SELECT t.ok('audit records actor, old and new value', EXISTS (SELECT FROM audit_log WHERE table_name = 'events' AND action = 'update'
    AND actor_user_id = 'ua' AND changes -> 'status' = '["tentative", "confirmed"]'));
-INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'new90@example.test', 'h93');
-UPDATE employees SET role = 'employee', full_name = 'Emp Ninety' WHERE id = t.a(1,90);
-SELECT t.ok('saving the person with the same role keeps it', EXISTS (SELECT FROM app.find_invitation('h93')));
-UPDATE employees SET role = 'manager' WHERE id = t.a(1,90);
-SELECT t.ok('a new role cancels it: whoever made the link may not have been allowed to give that role', NOT EXISTS (SELECT FROM app.find_invitation('h93')));
 SELECT t.ok('an event''s history includes its shifts, answers and gear times', (SELECT count(DISTINCT table_name) FROM audit_log WHERE subject_id = t.a(4,20)
    AND table_name IN ('event_shifts','event_units','event_bulk_items')) = 3 AND EXISTS (SELECT FROM audit_log WHERE table_name = 'shift_assignments' AND subject_id = t.a(4,40) AND changes ? 'response'));
 SELECT t.ok('audit holds no names, emails or phones', NOT EXISTS (SELECT FROM audit_log WHERE table_name = 'employees' AND changes ?| '{full_name,email,phone,notes}'));

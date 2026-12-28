@@ -159,10 +159,10 @@ Set up these three alarms. They should reach a phone, not only a mailbox: when e
 | What | How | Meaning of an alarm |
 |---|---|---|
 | `https://YOUR-DOMAIN/health` | Every minute, expects status 200 | The app or the database is away: section 15 |
-| `https://YOUR-DOMAIN/health/messages` | Every minute, expects status 200 | Messages have been waiting for more than 5 minutes: section 14 |
+| `https://YOUR-DOMAIN/health/messages` | Every minute, expects status 200 | Messages have been waiting for more than 5 minutes: the worker is stopped, an account is refused or a provider is not reached: section 14 |
 | The nightly backup | Reports by itself (`BACKUP_PING_URL`) | There is no backup of last night: section 13 |
 
-A message that a provider refuses is tried again later, so `/health/messages` stays quiet when, for example, the password of the email account has expired. Therefore **once a week**, and whenever someone misses a message, look at the error log. No answer is good:
+After you have corrected a setting, `/health/messages` stays at 503 until the waiting messages have left, which can take an hour. It does not see a message that was refused for good, or that a provider keeps putting off. Therefore **once a week**, and whenever someone misses a message, look at the error log. No answer is good:
 
 ```
 docker compose logs --since 168h web worker | grep '"level":50'
