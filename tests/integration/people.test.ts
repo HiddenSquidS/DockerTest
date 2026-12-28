@@ -2,12 +2,14 @@ import { eq, sql } from 'drizzle-orm'
 import { describe, expect, test, vi } from 'vitest'
 import { POST } from '@/app/api/auth/[...all]/route'
 import { saveEvent } from '@/db/save-event'
-import { employees, events, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
+import { employees, events, notifications, pushSubscriptions, shiftAssignments, teamMembers } from '@/db/schema'
 import { publicQuery, rows } from '@/db/with-company'
 import { editEvent } from '@/features/events/edit-event'
 import { acceptInvitation, findInvitation, invitePerson, revokeInvitation } from '@/features/people/invitations'
 import { getPerson, listPeople } from '@/features/people/queries'
+import { newPersonSchema, personFormSchema } from '@/features/people/schemas'
 import { createPerson, deactivatePerson, editPerson, reactivatePerson } from '@/features/people/service'
+import { setLeader } from '@/features/teams/service'
 import { createLogin } from '@/lib/create-login'
 import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
@@ -111,6 +113,229 @@ describe('details', () => {
     expect((await getPerson(a.owner, p.id)).shifts).toMatchObject([{ name: 'Show', event_id: soon.id, event_status: 'tentative', answer: 'notAsked' }])
     await setStatus(a, soon.id, 'confirmed')
     expect((await getPerson(a.owner, p.id)).shifts).toMatchObject([{ event_status: 'confirmed', answer: 'pending' }])
+  })
+})
+
+/** Teams and people for BR-18. Igor sees only Drivers; Dino is in Drivers and leads Sound; Sara is in Sound only. */
+async function withTeams() {
+  const a = await makeCompany()
+  const [igor, dino, sara, mara] = [
+    await a.person({ fullName: 'Igor Limited', role: 'manager', seesOnlyTeams: true }), await a.person({ fullName: 'Dino Driver' }),
+    await a.person({ fullName: 'Sara Sound', notes: 'Private' }), await a.person({ fullName: 'Mara Manager', role: 'manager' }),
+  ]
+  const [drivers, sound] = [await a.team('Drivers', [igor, dino]), await a.team('Sound', [sara], [dino])]
+  return { a, igor, dino, sara, manager: mara.member, drivers, sound, limited: await a.memberNow(igor), leader: await a.memberNow(dino) }
+}
+const teamsOf = async (a: Company, employeeId: string) =>
+  Object.fromEntries((await a.run((tx) => tx.select().from(teamMembers).where(eq(teamMembers.employeeId, employeeId)))).map((m) => [m.teamId, m.isLeader]))
+const pick = (shown: { id: string }[], chosen: { id: string }[]) => ({ shown: shown.map((t) => t.id), chosen: chosen.map((t) => t.id) })
+
+describe('a manager limited to teams (BR-18)', () => {
+  test('sees only the people of their teams, and of their teams only their own', async () => {
+    const { a, limited, dino, sara, drivers, sound } = await withTeams()
+    expect((await listPeople(limited)).map((p) => [p.name, p.teams])).toEqual([
+      ['Dino Driver', [{ id: drivers.id, name: 'Drivers', leader: false }]], ['Igor Limited', [{ id: drivers.id, name: 'Drivers', leader: false }]],
+    ])
+    expect((await getPerson(limited, dino.id)).teams.map((t) => t.name)).toEqual(['Drivers'])
+    expect(await codeOf(getPerson(limited, sara.id))).toBe('not_found')
+    expect((await listPeople(a.owner)).find((p) => p.id === dino.id)!.teams).toEqual([{ id: drivers.id, name: 'Drivers', leader: false }, { id: sound.id, name: 'Sound', leader: true }])
+  })
+
+  test('edits and invites employees of their teams; everyone else does not exist, and nobody is deactivated', async () => {
+    const { a, limited, dino, sara, igor, drivers } = await withTeams()
+    const [colleague, vera] = [await a.person({ role: 'manager' }), await a.person()]
+    await a.run((tx) => tx.insert(teamMembers).values([colleague, vera].map((p) => ({ companyId: a.companyId, teamId: drivers.id, employeeId: p.id }))))
+    const actions = (p: Awaited<ReturnType<Company['person']>>) =>
+      Promise.all([
+        codeOf(editPerson(limited, editInput(p))), codeOf(invitePerson(limited, { id: p.id, by: 'link' })), codeOf(revokeInvitation(limited, { id: p.id })),
+        codeOf(deactivatePerson(limited, { id: p.id, shiftIds: [] })), codeOf(reactivatePerson(limited, { id: p.id })),
+      ])
+    expect(await actions(vera)).toEqual(['ok', 'ok', 'ok', 'forbidden', 'forbidden'])
+    expect(await actions(sara)).toEqual(['not_found', 'not_found', 'not_found', 'forbidden', 'forbidden'])
+    expect(await actions(colleague)).toEqual(Array(5).fill('forbidden'))
+    expect(await actions(igor)).toEqual(Array(5).fill('forbidden')) // their own limit least of all
+    expect(await codeOf(editPerson(limited, editInput(dino, { role: 'manager' })))).toBe('forbidden')
+    expect((await getPerson(a.owner, dino.id)).inactive).toBe(false)
+  })
+
+  test('someone who only leads a team manages no people', async () => {
+    const { leader, sara } = await withTeams()
+    const codes = [
+      listPeople(leader), getPerson(leader, sara.id), createPerson(leader, input()), editPerson(leader, editInput(sara)), invitePerson(leader, { id: sara.id, by: 'link' }),
+      revokeInvitation(leader, { id: sara.id }), deactivatePerson(leader, { id: sara.id, shiftIds: [] }), reactivatePerson(leader, { id: sara.id }),
+    ]
+    expect(await Promise.all(codes.map(codeOf))).toEqual(Array(codes.length).fill('forbidden'))
+  })
+
+  test('a shift on an event of others shows only when the person is busy', async () => {
+    const { a, limited, dino, drivers, sound } = await withTeams()
+    const [ours, theirs, noTeam, cancelled, saidNo] = [await a.event({ name: 'Ours' }), await a.event({ name: 'Secret gala', inHours: 40 }), await a.event({ name: 'Secret plan', inHours: 90 }), await a.event({ name: 'Secret end', inHours: 60 }), await a.event({ name: 'Secret no', inHours: 70 })]
+    await a.eventTeam(ours, drivers)
+    await a.eventTeam(theirs, sound)
+    const shifts = await Promise.all([a.shift(ours, { name: 'Drive' }), ...[theirs, noTeam, cancelled, saidNo].map((e) => a.shift(e, { name: 'Secret shift' }))])
+    for (const s of shifts) await assign(a, s, dino.id)
+    await setStatus(a, cancelled.id, 'cancelled')
+    await a.run((tx) => tx.update(shiftAssignments).set({ response: 'declined', respondedAt: new Date() }).where(eq(shiftAssignments.shiftId, shifts[4]!.id)))
+
+    const seen = await getPerson(limited, dino.id)
+    expect(seen.shifts.map((s) => s.event_name)).toEqual(['Ours'])
+    expect(seen.elsewhere).toEqual([theirs, noTeam].map((e) => ({ starts_at: e.startsAt, ends_at: e.endsAt, time_zone: 'Europe/Skopje' })))
+    expect(JSON.stringify(seen)).not.toMatch(new RegExp(['Secret', 'Sound', sound.id, theirs.id, noTeam.id, shifts[1]!.id].join('|')))
+    const all = await getPerson(a.owner, dino.id)
+    expect([all.shifts.length, all.elsewhere]).toEqual([5, []])
+  })
+
+  test('a new person gets one of their teams', async () => {
+    const { a, limited, igor, drivers, sound } = await withTeams()
+    const make = (who: typeof limited, teams?: ReturnType<typeof pick>) => createPerson(who, input({ teams }))
+    const before = (await listPeople(a.owner)).length
+    expect([await codeOf(make(limited)), await codeOf(make(limited, pick([drivers], [])))]).toEqual(['team_needed', 'team_needed'])
+    expect([await codeOf(make(limited, pick([sound], [sound]))), await codeOf(make(limited, pick([drivers], [drivers, sound])))]).toEqual(['not_found', 'not_found'])
+    expect((await listPeople(a.owner)).length).toBe(before)
+    const { id } = await make(limited, pick([drivers], [drivers]))
+    expect((await getPerson(limited, id)).teams.map((t) => t.name)).toEqual(['Drivers'])
+
+    await a.run((tx) => tx.delete(teamMembers).where(eq(teamMembers.employeeId, igor.id)))
+    const inNone = await a.memberNow(igor)
+    expect([await codeOf(make(inNone)), await codeOf(make(inNone, pick([drivers], [drivers]))), await listPeople(inNone)]).toEqual(['team_needed', 'not_found', []])
+  })
+
+  test('moves people only between their own teams, and nobody out of all of them', async () => {
+    const { a, igor, dino, drivers, sound } = await withTeams()
+    const vans = await a.team('Vans', [igor])
+    const limited = await a.memberNow(igor)
+    const move = (teams: ReturnType<typeof pick>, over = {}) => codeOf(editPerson(limited, editInput(dino, { teams, ...over })))
+    expect(await move(pick([drivers, vans], []), { fullName: 'Gone' })).toBe('team_needed')
+    expect(await move(pick([drivers, vans, sound], [vans]))).toBe('not_found')
+    expect((await getPerson(a.owner, dino.id)).name).toBe('Dino Driver') // refused as a whole
+    expect(await teamsOf(a, dino.id)).toEqual({ [drivers.id]: false, [sound.id]: true })
+    expect(await move(pick([drivers, vans], [vans]))).toBe('ok')
+    expect(await teamsOf(a, dino.id)).toEqual({ [vans.id]: false, [sound.id]: true })
+  })
+})
+
+describe('the sign-in of someone who leads a team outside those of a limited manager (FR-ACC-3)', () => {
+  test('whoever becomes a leader needs a new invitation: the link a manager made before is dead', async () => {
+    const { a, limited, dino, sara, manager, drivers, sound } = await withTeams()
+    await a.run((tx) => tx.update(teamMembers).set({ isLeader: false }).where(eq(teamMembers.employeeId, dino.id)))
+    const [made, other] = [await invitePerson(limited, { id: dino.id, by: 'link' }), await invitePerson(manager, { id: sara.id, by: 'link' })]
+    await setLeader(a.owner, { id: drivers.id, employeeId: dino.id, leader: false }) // changes nothing
+    expect(await findInvitation(tokenIn(made.link))).toBeDefined()
+    await setLeader(a.owner, { id: sound.id, employeeId: dino.id, leader: true })
+    expect(await codeOf(acceptInvitation({ token: tokenIn(made.link), password }))).toBe('invitation_invalid')
+    expect(await loginsOf(dino.email!)).toEqual([])
+    expect(await getPerson(a.owner, dino.id)).toMatchObject({ login: 'none' })
+    expect(await findInvitation(tokenIn(other.link))).toBeDefined() // only theirs
+    await acceptInvitation({ token: tokenIn((await invitePerson(a.owner, { id: dino.id, by: 'link' })).link), password })
+  })
+
+  test('the limited manager can neither invite them nor change their email, and learns no name of a team', async () => {
+    const { a, limited, dino, sound } = await withTeams()
+    const byOwner = await invitePerson(a.owner, { id: dino.id, by: 'link' })
+    mail.mockClear()
+    const tries = [
+      invitePerson(limited, { id: dino.id, by: 'link' }), invitePerson(limited, { id: dino.id, by: 'email' }),
+      editPerson(limited, editInput(dino, { email: `mine-${dino.id}@example.com` })), editPerson(limited, editInput(dino, { email: '' })),
+    ]
+    const refusals = await Promise.all(tries.map((t) => t.then(() => 'ok', (e: unknown) => toAppError(e))))
+    expect(refusals).toEqual(Array(4).fill(expect.objectContaining({ code: 'sign_in_by_others', details: undefined })))
+    expect(mail).not.toHaveBeenCalled()
+    expect(await findInvitation(tokenIn(byOwner.link))).toMatchObject({ email: dino.email }) // nor have they ended the owner's
+
+    const seen = await getPerson(limited, dino.id)
+    expect(seen).toMatchObject({ sign_in_by_others: true, email: dino.email })
+    expect(JSON.stringify(seen)).not.toMatch(new RegExp(`Sound|${sound.id}`))
+    expect(await codeOf(editPerson(limited, editInput(dino, { phone: '070 999 111', email: dino.email!.toUpperCase() })))).toBe('ok') // the rest is theirs
+  })
+
+  test('it is theirs again without the hidden team, and always for a leader of their own team, or an unlimited manager', async () => {
+    const { a, limited, manager, dino, drivers, sound } = await withTeams()
+    const both = async (who: typeof limited) => [await codeOf(invitePerson(who, { id: dino.id, by: 'link' })), await codeOf(editPerson(who, editInput(dino, { email: `${crypto.randomUUID()}@example.com` }))), (await getPerson(who, dino.id)).sign_in_by_others]
+    expect([await both(manager), await both(a.owner)]).toEqual([['ok', 'ok', false], ['ok', 'ok', false]])
+    await setLeader(a.owner, { id: drivers.id, employeeId: dino.id, leader: true })
+    expect(await both(limited)).toEqual(['sign_in_by_others', 'sign_in_by_others', true])
+    await setLeader(a.owner, { id: sound.id, employeeId: dino.id, leader: false })
+    expect(await both(limited)).toEqual(['ok', 'ok', false])
+  })
+})
+
+describe('teams in the form of a person', () => {
+  test('ticked ones are added and unticked ones taken away; one the form did not know stays, and so does leading', async () => {
+    const { a, manager, dino, sara, drivers, sound } = await withTeams()
+    const meanwhile = await a.team('Meanwhile', [dino])
+    await editPerson(manager, editInput(dino, { teams: pick([drivers, sound], [sound]) }))
+    expect(await teamsOf(a, dino.id)).toEqual({ [sound.id]: true, [meanwhile.id]: false })
+    await editPerson(manager, editInput(dino)) // a form without teams
+    expect(await teamsOf(a, dino.id)).toEqual({ [sound.id]: true, [meanwhile.id]: false })
+    await editPerson(manager, editInput(sara, { teams: pick([drivers, sound], [drivers, drivers]) }))
+    expect(await teamsOf(a, sara.id)).toEqual({ [drivers.id]: false })
+    const { id } = await createPerson(manager, input({ teams: pick([drivers, sound], [drivers, sound]) }))
+    expect((await getPerson(manager, id)).teams.map((t) => t.name)).toEqual(['Drivers', 'Sound'])
+  })
+
+  test('a team that was deleted meanwhile: refused as a whole if ticked, no matter if not', async () => {
+    const { a, dino, drivers } = await withTeams()
+    const gone = { id: crypto.randomUUID() }
+    expect(await codeOf(editPerson(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers, gone]) })))).toBe('not_found')
+    expect((await getPerson(a.owner, dino.id)).name).toBe('Dino Driver')
+    expect(await codeOf(editPerson(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers]) })))).toBe('ok')
+  })
+
+  test('only an owner limits a manager, and the limit needs a team', async () => {
+    const { a, manager, dino, drivers } = await withTeams()
+    const other = await a.person({ role: 'manager' })
+    const set = (who: typeof manager, over: object) => codeOf(editPerson(who, editInput(other, over)))
+    expect(await set(manager, { seesOnlyTeams: true, teams: pick([drivers], [drivers]) })).toBe('forbidden')
+    expect(await set(a.owner, { seesOnlyTeams: true })).toBe('team_needed')
+    expect(await set(a.owner, { seesOnlyTeams: true, teams: pick([drivers], []) })).toBe('team_needed')
+    expect((await a.memberNow(other)).onlyTeams).toBeNull()
+    expect(await set(a.owner, { seesOnlyTeams: true, teams: pick([drivers], [drivers]) })).toBe('ok')
+    expect((await a.memberNow(other)).onlyTeams).toEqual([drivers.id])
+    expect(await set(a.owner, { teams: pick([drivers], []) })).toBe('team_needed')
+    expect(await set(a.owner, { fullName: 'Renamed' })).toBe('ok') // says nothing about the limit: it stays
+    expect((await a.memberNow(other)).onlyTeams).toEqual([drivers.id])
+    expect(await set(a.owner, { seesOnlyTeams: false, teams: pick([drivers], []) })).toBe('ok')
+    expect((await a.memberNow(other)).onlyTeams).toBeNull()
+
+    expect(await codeOf(createPerson(a.owner, input({ role: 'manager', seesOnlyTeams: true })))).toBe('team_needed')
+    const { id } = await createPerson(a.owner, input({ role: 'manager', seesOnlyTeams: true, teams: pick([drivers], [drivers]) }))
+    expect(await getPerson(a.owner, id)).toMatchObject({ role: 'manager', sees_only_teams: true })
+    expect(await codeOf(editPerson(manager, editInput(dino, { seesOnlyTeams: true })))).toBe('ok') // means nothing for an employee
+    expect((await getPerson(a.owner, dino.id)).sees_only_teams).toBe(false)
+  })
+
+  test('the limit ends with the role and does not come back with it', async () => {
+    const { a, igor, drivers } = await withTeams()
+    for (const role of ['employee', 'owner'] as const) {
+      await editPerson(a.owner, editInput(igor, { role, seesOnlyTeams: true }))
+      expect(await getPerson(a.owner, igor.id)).toMatchObject({ role, sees_only_teams: false })
+      await editPerson(a.owner, editInput(igor, { role: 'manager' }))
+      expect((await a.memberNow(igor)).onlyTeams).toBeNull()
+      await editPerson(a.owner, editInput(igor, { role: 'manager', seesOnlyTeams: true }))
+      expect((await a.memberNow(igor)).onlyTeams).toEqual([drivers.id])
+    }
+  })
+
+  test('someone whose last team has gone can still get a new phone number', async () => {
+    const { a, igor, drivers } = await withTeams()
+    await a.run((tx) => tx.delete(teamMembers).where(eq(teamMembers.employeeId, igor.id)))
+    expect(await codeOf(editPerson(a.owner, editInput(igor, { phone: '070 999 111', teams: pick([drivers], []) })))).toBe('ok')
+    expect(await getPerson(a.owner, igor.id)).toMatchObject({ phone: '+38970999111', sees_only_teams: true })
+  })
+
+  test('an invitation for a limited manager: by an owner, and they sign in with the limit', async () => {
+    const { a, igor, manager, drivers } = await withTeams()
+    expect(await codeOf(invitePerson(manager, { id: igor.id, by: 'link' }))).toBe('forbidden')
+    await acceptInvitation({ token: tokenIn((await invitePerson(a.owner, { id: igor.id, by: 'link' })).link), password })
+    const [login] = await loginsOf(igor.email!)
+    expect(await memberOf(login!.id)).toMatchObject({ role: 'manager', onlyTeams: [drivers.id], leads: [] })
+  })
+
+  test('the form marks a missing team together with the other mistakes', () => {
+    const values = { ...input({ fullName: '', phone: '12' }), seesOnlyTeams: false, teams: { shown: [], chosen: [] } }
+    const problems = (needed: boolean) => personFormSchema('MK', () => needed).safeParse(values).error!.issues.map((i) => i.path.join('.')).sort()
+    expect([problems(true), problems(false)]).toEqual([['fullName', 'phone', 'teams'], ['fullName', 'phone']])
+    expect(newPersonSchema.safeParse(input()).success).toBe(true)
   })
 })
 
@@ -311,7 +536,7 @@ describe('deactivating (BR-12)', () => {
       codeOf(deactivatePerson(a.owner, { id: b.id, shiftIds: [] })),
       codeOf(editPerson(b.member, { id: a.owner.employeeId, ...input({ fullName: 'Olga Owner', role: 'manager', email: a.email }) })),
     ])
-    expect(results.sort()).toEqual(['last_owner', 'ok'])
+    expect(results.sort()).toEqual(['ok', 'reload']) // whoever comes second is no owner any more
   })
 
   test('assigned to a shift at the same moment: never active on a shift nobody saw', async () => {

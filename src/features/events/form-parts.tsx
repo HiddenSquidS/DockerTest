@@ -3,6 +3,8 @@ import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
+import type { Team } from '@/features/teams/queries'
+import { TeamCheckboxes } from '@/features/teams/team-fields'
 import type { Problem } from './times'
 import { detailsSchema } from './schemas'
 
@@ -29,7 +31,7 @@ export function checkDetails(details: Details): DetailErrors {
 }
 
 /** After a refused save: to the first field that is marked, once it is marked. */
-export const focusFirstError = (form: HTMLFormElement) => requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+export const focusFirstError = (form: HTMLFormElement) => requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input')?.focus())
 
 type DetailProps = { details: Details; errors: DetailErrors; onChange: (change: Partial<Details>) => void; autoFocus?: boolean }
 
@@ -47,6 +49,19 @@ export function PlaceFields({ details, errors, onChange, autoFocus }: DetailProp
         </Field>
       </div>
     </>
+  )
+}
+
+/** Which teams work on the event (FR-TEAM-2). Not there in a company without teams. */
+export function TeamsField({ teams, value, onChange, needed, missing }: { teams: Team[]; value: string[]; onChange: (ids: string[]) => void; needed: boolean; missing: boolean }) {
+  const t = useTranslations('events.fields')
+  const errors = useTranslations('errors')
+  const common = useTranslations('common')
+  if (!teams.length) return null
+  return (
+    <div data-invalid={missing || undefined}>
+      <TeamCheckboxes legend={<>{t('teams')} {!needed && <span className="font-normal text-soft">({common('optional')})</span>}</>} hint={t(needed ? 'teamsNeededHint' : 'teamsHint')} teams={teams} value={value} onChange={onChange} error={missing && errors('team_needed')} />
+    </div>
   )
 }
 

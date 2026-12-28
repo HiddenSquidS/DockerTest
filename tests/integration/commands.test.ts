@@ -6,7 +6,7 @@ import { eq, sql } from 'drizzle-orm'
 import { Client } from 'pg'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { POST } from '@/app/api/auth/[...all]/route'
-import { auditLog, employees, pushSubscriptions, shiftAssignments } from '@/db/schema'
+import { auditLog, calendarConnections, employees, pushSubscriptions, shiftAssignments, teamMembers } from '@/db/schema'
 import { publicQuery, rows } from '@/db/with-company'
 import { invitePerson } from '@/features/people/invitations'
 import { createLogin } from '@/lib/create-login'
@@ -89,6 +89,50 @@ test('erase: shows whom, then removes everything personal and keeps the history'
   expect((await db.query('select full_name, email, phone, notes, user_id from employees where id = $1', [p.id])).rows).toEqual([{ full_name: 'Former employee', email: null, phone: null, notes: null, user_id: null }])
   expect(await a.run((tx) => tx.select({ duty: shiftAssignments.duty }).from(shiftAssignments).where(eq(shiftAssignments.shiftId, shift.id)))).toEqual([{ duty: 'Sound' }])
   expect(await a.run((tx) => tx.$count(auditLog, eq(auditLog.subjectId, p.id)))).toBeGreaterThan(0)
+})
+
+/** With a team, a Google sign-in and a Google calendar */
+async function withGoogle() {
+  const former = await formerEmployee({ fullName: 'Gina Google' })
+  const { a, p, userId } = former
+  const address = `gina-${p.id}@gmail.example`
+  await a.team('Sound', [], [p])
+  await a.run(async (tx) => {
+    await tx.execute(sql`insert into auth.accounts (id, provider_id, account_id, user_id) values (${`g-${p.id}`}, 'google', ${`sub-${p.id}`}, ${userId})`)
+    await tx.insert(calendarConnections).values({ companyId: a.companyId, employeeId: p.id, kind: 'personal', googleSub: `sub-${p.id}`, googleEmail: address, refreshToken: 'secret' })
+  })
+  return { ...former, address }
+}
+
+test('erase: teams and the Google sign-in go too; a calendar is first disconnected by the worker', async () => {
+  const { a, p, email, address, leave } = await withGoogle()
+  await leave() // ends the calendar, and the worker has not come yet
+  const early = command('erase-person', [email, 'ERASE'])
+  expect([early.status, early.text]).toEqual([1, expect.stringMatching(/Nothing was erased: .*still being disconnected.*worker/)])
+  expect(await a.run((tx) => tx.select({ name: employees.fullName }).from(employees).where(eq(employees.id, p.id)))).toEqual([{ name: 'Gina Google' }])
+
+  await a.run((tx) => tx.delete(calendarConnections).where(eq(calendarConnections.employeeId, p.id))) // what the worker does at the end
+  const erased = command('erase-person', [email, 'ERASE'])
+  expect([erased.status, erased.text]).toEqual([0, expect.stringMatching(/Erased\.\s*$/)])
+  expect(await mentions([email, address, `sub-${p.id}`])).toEqual([])
+  expect(await a.run((tx) => tx.$count(teamMembers))).toBe(0)
+})
+
+test('erase: a calendar that nobody could disconnect for a day does not stay for good', async () => {
+  const { a, p, email, address, leave } = await withGoogle()
+  await leave()
+  await a.run((tx) => tx.execute(sql`update calendar_connections set ended_at = now() - interval '25 hours' where employee_id = ${p.id}`))
+  expect(command('erase-person', [email, 'ERASE']).text).toMatch(/Erased\.[\s\S]*could not be disconnected[\s\S]*myaccount\.google\.com/)
+  expect(await mentions([address, `sub-${p.id}`])).toEqual([])
+})
+
+test('erase: a calendar that is open against all rules is ended, so that the worker starts', async () => {
+  const { a, p, leave } = await withGoogle()
+  await leave()
+  await a.run((tx) => tx.execute(sql`update calendar_connections set ended_at = null where employee_id = ${p.id}`))
+  await expect(erasePerson(db, p.id)).rejects.toThrow('still being disconnected')
+  const [left] = await a.run((tx) => tx.select().from(calendarConnections).where(eq(calendarConnections.employeeId, p.id)))
+  expect(left!.endedAt).not.toBeNull()
 })
 
 test('erase: also the login of an invitation that was never completed, but never the login of someone else', async () => {

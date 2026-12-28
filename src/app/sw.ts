@@ -68,7 +68,8 @@ const serwist = new Serwist({
       }),
     },
     // Not /health and /health/messages: their 503 says what is wrong, and the operator reads it in a browser.
-    { matcher: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/health'), handler: new WholePage() },
+    // Not the way to Google and back: the browser follows it by itself, however long it takes, with its cookies and to another site.
+    { matcher: ({ request, url }) => request.mode === 'navigate' && !/^\/(health|api\/google\/)/.test(url.pathname), handler: new WholePage() },
     // The data of a page. If it does not come, Next.js loads the whole page, which ends above.
     { matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.has('rsc'), handler: new WholePage() },
   ],

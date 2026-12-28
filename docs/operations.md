@@ -2,7 +2,7 @@
 
 How to put Backline on a server, keep it running, and what to do when something fails. You need no programming, only patience: type each command as it stands, read what it answers, and go on only when it looks right. Words in CAPITALS such as `YOUR-DOMAIN` are yours to replace.
 
-**Contents:** [1 What you need](#1-what-you-need) · [2 Domain](#2-domain) · [3 First images on GitHub](#3-first-images-on-github) · [4 Server](#4-server) · [5 Email](#5-email) · [6 Backup storage](#6-backup-storage) · [7 Settings](#7-settings) · [8 Start and first company](#8-start-and-first-company) · [9 SMS](#9-sms) · [10 Phone test](#10-phone-test) · [11 Monitoring](#11-monitoring) · [12 Update](#12-update) · [13 Backup and restore](#13-backup-and-restore) · [14 When messages do not leave](#14-when-messages-do-not-leave) · [15 Other problems](#15-other-problems) · [16 Launch checklist](#16-launch-checklist)
+**Contents:** [1 What you need](#1-what-you-need) · [2 Domain](#2-domain) · [3 First images on GitHub](#3-first-images-on-github) · [4 Server](#4-server) · [5 Email](#5-email) · [6 Backup storage](#6-backup-storage) · [7 Settings](#7-settings) · [8 Start and first company](#8-start-and-first-company) · [9 SMS](#9-sms) · [10 Phone test](#10-phone-test) · [11 Monitoring](#11-monitoring) · [12 Update](#12-update) · [13 Backup and restore](#13-backup-and-restore) · [14 When messages do not leave](#14-when-messages-do-not-leave) · [15 Other problems](#15-other-problems) · [16 Launch checklist](#16-launch-checklist) · [17 Google sign-in and calendars](#17-google-sign-in-and-calendars)
 
 ## 1 What you need
 
@@ -13,6 +13,7 @@ How to put Backline on a server, keep it running, and what to do when something 
 | An email-sending account | Any provider that offers SMTP. An ordinary mailbox usually has low limits |
 | Storage for backups, at another company than the server | Any storage that speaks "S3" |
 | A monitoring account | One that checks web addresses, and one that raises an alarm when a nightly job does *not* report. Many services do both |
+| A Google account for the company | Optional, for "Sign in with Google" and Google Calendar (section 17). Free |
 | An SMS account | Optional, can come later. Start early: registering the sender name can take weeks |
 | The GitHub account that holds the code | It builds the versions the server downloads |
 
@@ -91,6 +92,7 @@ Open the file with `nano .env`. Save with Ctrl+O and Enter, leave with Ctrl+X. P
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Key and secret of the backup storage, whichever company it is |
 | `BACKUP_PING_URL` | Address of the daily check. It is called after a good backup, and with `/fail` at the end after a failed one |
 | `SMS_PROVIDER` | Leave `off` for now |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Leave empty for now: section 17 |
 
 Leave what `setup.sh` filled in. **Now copy the whole file into your password safe** (`cat .env` shows it), and again after every change. Without `RESTIC_PASSWORD` no backup can be read, by anyone. Without the `VAPID` keys everyone has to turn on notifications again.
 
@@ -265,6 +267,7 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 | `sms_429`, `sms_500` to `sms_599`, the same with `push_`, and `email_` with a number from 400 to 499 | The provider is busy or has a fault | Wait: it is tried again |
 | `push_401`, `push_403` | The push keys do not fit | Put back the `VAPID` keys from your safe |
 | `..._unknown` | The provider did not answer. It was tried once more | Nothing, if it is rare |
+| Codes beginning with `google_` | About sign-in with Google or calendars, not messages | Section 17 |
 | `..._internal` | A fault in the app | Send the log to the programmer |
 | `skipped` with `no_device`, `no_address`, `sms_off` | The person has no notifications turned on, no email or no phone, or SMS is off | Nothing is broken |
 | `skipped` with `outdated`, `inactive` | It was no longer true, or the person was deactivated | Nothing: this is intended |
@@ -291,8 +294,8 @@ Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 
 
 | | |
 |---|---|
-| Remove a former employee's personal details; the event history stays | `docker compose run --rm migrate node erase-person.mjs` |
-| Change the email address that someone signs in with | `docker compose run --rm migrate node change-login-email.mjs` |
+| Remove a former employee's personal details; the event history stays. If their Google calendar was connected, wait a few minutes after deactivating them: the worker disconnects it first | `docker compose run --rm migrate node erase-person.mjs` |
+| Change the email address that someone signs in with. If they used Google, it is disconnected: they sign in with their password, or choose a first one with “Forgot your password?”, and connect Google again in their profile | `docker compose run --rm migrate node change-login-email.mjs` |
 
 Backups still hold the removed details until they are 14 days old. After restoring an older backup, remove them again.
 
@@ -305,3 +308,59 @@ Backups still hold the removed details until they are 14 days old. After restori
 - [ ] The three alarms work: `docker compose stop worker`, confirm a test event, and wait for the alarm; then `docker compose start worker`
 - [ ] A backup was restored on another server, in under 4 hours
 - [ ] The newest `.env` is in the password safe, and a second person can open it
+
+## 17 Google sign-in and calendars
+
+Optional, and it can be done at any time. Without it the app works as before and shows no Google buttons. It takes about half an hour, once. Google moves its menus now and then, so a name may differ a little from what stands here.
+
+Use a Google account that belongs to the company, not to one person: whoever has it can switch this off for everyone.
+
+1. Open <https://console.cloud.google.com>, sign in, and create a **project**, for example "Backline".
+2. Search for **Google Calendar API** at the top, open it and choose **Enable**. Leave this out if you only want the sign-in.
+3. Open **Google Auth Platform** in the menu and fill in what it asks for:
+   - **Branding**: the name your crew will see, your support address, and your main domain as an authorised domain: `example.com`, without `crew.` in front and without `https://`. Google refuses the longer address here.
+   - **Audience**: **Internal** if your whole crew has accounts in your company's own Google Workspace. Otherwise **External**. Not "Personal": that is for one single account, and it cannot be changed later.
+   - **Data Access**: add these scopes: `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`, and for the calendars `.../auth/calendar.app.created` and `.../auth/calendar.freebusy`.
+4. **Clients → Create client**, type **Web application**. Under **Authorised redirect URIs** add exactly this, with your own address:
+   ```
+   https://YOUR-DOMAIN/api/google/callback
+   ```
+   Google then shows a **client ID** and a **client secret**. Copy both now into your password safe.
+5. Open the settings on the server with `nano .env` and look for these two lines. If they are not there, because your `.env` is older, add them at the end. Put the two values behind them:
+   ```
+   GOOGLE_CLIENT_ID=
+   GOOGLE_CLIENT_SECRET=
+   ```
+   Both or neither: with only one, the app does not start. Then `docker compose up -d --wait`, and copy the whole file into your password safe again. The sign-in page now has a Google button.
+6. **Audience → Publish app**, if you chose External. Do not leave it at "Testing": only people on a list can use it then, and Google ends the calendar connections after 7 days.
+7. Try it: connect Google in your own profile, sign out, and sign in with it. Then connect your calendar, put yourself on a shift of a confirmed event, and look at Google Calendar after a minute.
+
+**The warning "Google hasn't verified this app".** Google shows it when an External app asks for permissions that it counts as sensitive, and then lets at most 100 people in, ever, until it has checked the app. **Data Access** shows whether the two calendar scopes are listed as sensitive for you. If they are, there are two ways:
+
+- For a small crew: tell them that the warning is expected. They choose "Advanced", then "Go to ...".
+- Otherwise ask for the check under **Verification Center**. It needs a public page about the app and a privacy policy on your domain, and can take some time.
+
+Signing in with Google alone needs none of this.
+
+**What the crew should know.** The app makes a calendar of its own in their Google account and cannot see or change any other. Seeing when someone is busy is a separate permission, which each person gives or not. It shows times only, never what the appointment is.
+
+| What you see | What to do |
+|---|---|
+| `redirect_uri_mismatch` at Google | The address in step 4 differs from `https://YOUR-DOMAIN/api/google/callback`: check `https`, the domain and the end |
+| "This did not work with Google" for everyone, after choosing an account | `docker compose logs --tail 50 web`, and look for a code beginning with `google_` in the table below. `google_invalid_client` means that `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is wrong |
+| "Google did not give the app permission for the calendar" | They left a box empty at Google. They try again and tick every box |
+| "Access blocked" or `access_denied` for some people only | The app is still in "Testing" (step 6), or "Internal" and they are not in your Google Workspace |
+| "Connect again" in someone's profile | They took the permission back at Google, or the app was in "Testing", or it did not run for half a year. They connect once more |
+| Every calendar has to be connected again | `BETTER_AUTH_SECRET` was changed: the stored permissions cannot be read any more. Another reason to keep `.env` safe |
+| Nothing arrives in the calendars | `docker compose logs --tail 50 worker`, and look for a code beginning with `google_` in the table below |
+
+| Code in the log | Meaning | What to do |
+|---|---|---|
+| `google_invalid_grant` | This person's permission has ended, or can no longer be read | They choose "Connect again" in their profile. For everyone at once: see `BETTER_AUTH_SECRET` above |
+| `google_insufficientPermissions`, `google_forbidden` | Google does not let the app into this calendar | The same. After `google_forbidden` the app makes a new calendar, and they can delete the old one at Google |
+| `google_invalid_client`, `google_deleted_client`, `google_disabled_client` | Google does not know this installation | Correct `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` |
+| `google_accessNotConfigured` | The Google Calendar API is not enabled | Step 2 |
+| `google_no_answer`, `google_rateLimitExceeded`, `google_http_` with a number from 500, `google_backendError` | Google is busy or cannot be reached | Wait: it is tried again, at least every hour |
+| `google_internal`, or "Google does not take an entry or the name of a calendar" | A fault in the app | Send the log to the programmer |
+
+Nobody misses a shift because of this: messages and "My shifts" do not depend on Google.

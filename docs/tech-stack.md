@@ -37,6 +37,7 @@ Three findings changed the obvious picks:
 | Database | PostgreSQL **18.7** | Mature major. 19 is only at 19.0 | PostgreSQL 17 |
 | ORM, migrations | Drizzle 0.45.4 + drizzle-kit 0.31.11, driver `pg` 8.23 | Typed queries that stay close to SQL; hand-written migrations are first-class (section 3) | Kysely + plain SQL migrations |
 | Auth | Better Auth 1.7.32: email + password, public sign-up off | Sessions live in our PostgreSQL; works with Drizzle and Next 16 (section 4) | Own sessions (Lucia-style guide). Not Auth.js: now maintained by the Better Auth team, who point new projects to Better Auth [search] |
+| Google sign-in and Calendar | Optional. One OAuth flow of our own (`src/google`) with plain `fetch`; Better Auth checks the ID token and makes the session. The worker compares each calendar with the database and sends the difference | Google's client library is large, and we use six addresses. Better Auth's own redirect flow has other rules for who gets in than FR-ACC-7 | `googleapis`; iCal feed (read-only links that update after hours) |
 | Sending messages | The `notification_deliveries` table is the queue: one row per message and channel. A small `worker` container polls it every few seconds, one loop per channel | The schema already has status, attempts and next try, so a queue library would be a second queue. Two workers, two companies, 25% random failures: 600 deliveries, none lost or sent twice [ran] | pg-boss 12, when there are many job types |
 | Email | Nodemailer 11.4 over SMTP to a transactional provider; plain template functions | Provider is swappable by env vars. v1 needs 9 emails: 7 about events (one per `kind` in the schema), plus invitation and password reset | Provider HTTP API; `react-email` 6 for templates |
 | Push | `web-push` 4.0.0 with our own VAPID keys, sent by the worker; handler in the Serwist service worker | No outside account, no cost, and the message is encrypted up to the phone. 7 texts, one per `kind` | OneSignal: easier statistics, but one more company that gets staff data |
@@ -165,6 +166,21 @@ One transaction per delivery. Each channel has its own loop, so a hanging mail s
 - Removing the row lock or the lock in the report handler made the tests fail, as it should [ran].
 - Tested with the current schema [ran]: a time change delayed past a cancellation, a request to someone taken off, a cancellation delayed past a restore and past a new confirmation, a worker stopped for days, and a message that cannot be built. In each case only what was still true went out, and nothing blocked other companies.
 
+### Google calendars
+
+A loop of its own in the same worker (`src/worker/calendars.ts`), so that a slow Google holds up no message.
+
+- **What to send** is worked out by the database (`app.calendar_changes`: what should be there, compared with what we sent last). No change can be forgotten, and after any failure the next round carries on. With 200 calendars, 2,000 entries ahead and 60,000 past ones, looking for work took about 0.1 to 0.2 seconds a round [ran]; a round starts every 5 seconds.
+- **No row stays locked while Google is asked**, unlike for messages. A round takes a calendar for 2 minutes by moving `next_attempt_at`, works for about 20 seconds at most and stores each step twice: as begun before Google is asked, as done after the answer. So a lost answer never leaves an entry that the app does not know of. If the worker dies, the calendar is due again after the 2 minutes. Sending an entry twice does no harm, because its id at Google is the id of the shift or event.
+- **One gap:** if the worker dies in the moment after Google has made a new calendar, the person gets a second one and the first stays empty. With these permissions Google does not let us look for it.
+- **What Google does not take** holds up nothing else: it is marked, and comes after everything that has not been tried yet. Three such answers in a row, other than "this is wrong" (400), end the round, because then Google itself is out of order.
+- **Nothing to send:** each calendar still gets one question a day, which shows whether the permission holds and keeps it in use.
+- **Permission gone:** the app stops asking and the person sees "Connect again". Everything else is tried again after 1, 2, 5, 15 and 30 minutes, then every hour.
+- **Disconnecting** takes out what is ahead, then gives the permission back, but only if no other connection uses the same Google account: Google ends all of them together. After 24 hours without success the row is deleted anyway.
+- **Busy times** are asked by `web` when a planner opens the form, for at most 4 seconds, and kept in memory for a minute. They are never stored.
+
+Tested against a Google of our own that keeps calendars and entries; not against the real one.
+
 ### Push
 
 - **Keys.** Create one VAPID pair per installation and back it up: if it is lost, every device must subscribe again. `web` needs only the public key and must read it at run time (`force-dynamic`), because images are built in CI [ran]. The contact address must be a plain `mailto:` or `https:` address, or Apple refuses with 403 [13].
@@ -236,7 +252,7 @@ flowchart LR
   subgraph S["One server, Docker Compose"]
     C["caddy: HTTPS"] --> W["web: Next.js"]
     W --> D[("db: PostgreSQL 18")]
-    K["worker: email, push, SMS"] --> D
+    K["worker: email, push, SMS, calendars"] --> D
     M["migrate: runs once per release"] --> D
     R["backup: nightly"] --> D
   end
@@ -244,6 +260,8 @@ flowchart LR
   K --> U["Push services: Apple, Google, Mozilla, Microsoft"]
   U --> P
   K --> T["SMS provider"]
+  K --> G["Google, if switched on"]
+  W -->|"sign-in, busy times"| G
   T -->|"delivery report"| C
   W -->|"invitation, password reset"| E
   R --> O["Offsite storage"]

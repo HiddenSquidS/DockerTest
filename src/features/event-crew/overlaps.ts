@@ -1,7 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm'
+import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, type Tx } from '@/db/with-company'
 import { AppError } from '@/lib/errors'
-import type { Member } from '@/lib/permissions'
+import { isManager, type Member } from '@/lib/permissions'
 
 type OverlapShift = {
   id: string
@@ -13,6 +14,17 @@ type OverlapShift = {
   eventStatus: 'tentative' | 'confirmed'
   timeZone: string
 }
+/**
+ * The shift on the other side. If this member may not see its event (BR-18), only when it is and whether it is a plan
+ * are left, on the clock of the event that they do see. Its `id` stays, to store a permission; no page opens with it.
+ */
+type OtherShift = Omit<OverlapShift, 'name' | 'eventId' | 'eventName'> & {
+  name: string | null
+  eventId: string | null
+  eventName: string | null
+  /** The page of its event, for this member */
+  href: string | null
+}
 /** One person expected on two shifts at the same time (BR-11) */
 export type Overlap = {
   /** Names the person, both shifts and both times. A permission given for this key is worth nothing once a time changes. */
@@ -20,14 +32,15 @@ export type Overlap = {
   employeeId: string
   employeeName: string
   shift: OverlapShift
-  other: OverlapShift
+  other: OtherShift
   allowed: { by: string; at: Date } | null
 }
 
 type Place = { shiftId: string; employeeId: string }
 
 /** What toOverlap() needs besides the person, from shifts `s` and `o` of events `se` and `oe` */
-const shiftColumns = sql`s.id as s_id, s.name as s_name, s.starts_at as s_starts_at, s.ends_at as s_ends_at, se.id as s_event_id,
+const shiftColumns = (member: Member) => sql`${seesEvent(member, sql`se.id`)} as s_seen, ${seesEvent(member, sql`oe.id`)} as o_seen,
+  s.id as s_id, s.name as s_name, s.starts_at as s_starts_at, s.ends_at as s_ends_at, se.id as s_event_id,
   se.name as s_event_name, se.status as s_status, se.time_zone as s_time_zone,
   o.id as o_id, o.name as o_name, o.starts_at as o_starts_at, o.ends_at as o_ends_at, oe.id as o_event_id,
   oe.name as o_event_name, oe.status as o_status, oe.time_zone as o_time_zone`
@@ -35,7 +48,7 @@ const overlapDates = ['s_starts_at', 's_ends_at', 'o_starts_at', 'o_ends_at'] as
 
 type OverlapRow = { employee_id: string; full_name: string; allowed_by?: string | null; allowed_at?: Date | null } & Record<
   `${'s' | 'o'}_${'id' | 'name' | 'event_id' | 'event_name' | 'time_zone'}`, string
-> & Record<`${'s' | 'o'}_${'starts_at' | 'ends_at'}`, Date> & Record<`${'s' | 'o'}_status`, 'tentative' | 'confirmed'>
+> & Record<`${'s' | 'o'}_seen`, boolean> & Record<`${'s' | 'o'}_${'starts_at' | 'ends_at'}`, Date> & Record<`${'s' | 'o'}_status`, 'tentative' | 'confirmed'>
 
 const shiftOf = (row: OverlapRow, side: 's' | 'o'): OverlapShift => ({
   id: row[`${side}_id`],
@@ -48,17 +61,21 @@ const shiftOf = (row: OverlapRow, side: 's' | 'o'): OverlapShift => ({
   timeZone: row[`${side}_time_zone`],
 })
 
-const keyOf = (employeeId: string, ...shifts: OverlapShift[]) =>
+const keyOf = (employeeId: string, ...shifts: Pick<OverlapShift, 'id' | 'startsAt' | 'endsAt'>[]) =>
   [employeeId, ...shifts.map((s) => `${s.id}@${s.startsAt.getTime()}-${s.endsAt.getTime()}`).sort()].join('/')
 
-function toOverlap(row: OverlapRow): Overlap {
-  const [shift, other] = [shiftOf(row, 's'), shiftOf(row, 'o')]
+/** Seen from the shift `s`, or from the other one if the member sees only that. */
+function toOverlap(member: Member, row: OverlapRow): Overlap {
+  const [shift, other] = row.s_seen ? [shiftOf(row, 's'), shiftOf(row, 'o')] : [shiftOf(row, 'o'), shiftOf(row, 's')]
+  const seen = row.s_seen && row.o_seen
   return {
     key: keyOf(row.employee_id, shift, other),
     employeeId: row.employee_id,
     employeeName: row.full_name,
     shift,
-    other,
+    other: seen
+      ? { ...other, href: `${isManager(member) ? '' : '/team'}/events/${other.eventId}` }
+      : { ...other, name: null, eventId: null, eventName: null, href: null, timeZone: shift.timeZone },
     allowed: row.allowed_by && row.allowed_at ? { by: row.allowed_by, at: row.allowed_at } : null,
   }
 }
@@ -67,15 +84,16 @@ function toOverlap(row: OverlapRow): Overlap {
  * Overlaps of the people on some shifts, seen from there: `shifts` picks the shifts `s`, `people` their assignments `a`.
  * `ahead`: only shifts that are not over. Also tells who allowed each one (query 5.6). It looks for shifts at the same
  * time first and then for people on both, because starting from the people would read every shift they ever had.
+ * Only people this member sees: the overlaps of others are for those who plan them, and stay open for them.
  */
-export async function findOverlaps(tx: Tx, shifts: SQL, { ahead = false, people = sql`true` } = {}): Promise<Overlap[]> {
+export async function findOverlaps(tx: Tx, member: Member, shifts: SQL, { ahead = false, people = sql`true` } = {}): Promise<Overlap[]> {
   const endsAfter = sql`(select ${ahead ? sql`greatest(min(starts_at), now())` : sql`min(starts_at)`} from mine)` // the index is on the end
   const found = await rows<OverlapRow>(
     tx,
     sql`with mine as materialized (
-          select s.* from event_shifts s where ${shifts}${ahead ? sql` and s.ends_at > now()` : sql``}
+          select s.* from event_shifts s where ${shifts} and ${seesEvent(member, sql`s.event_id`)}${ahead ? sql` and s.ends_at > now()` : sql``}
         ), pairs as materialized (
-          select ${shiftColumns}, s.period, o.period as other_period
+          select ${shiftColumns(member)}, s.period, o.period as other_period
             from mine s join events se on se.id = s.event_id and se.status <> 'cancelled'
             join event_shifts o on o.id <> s.id and o.period && s.period and o.ends_at > ${endsAfter}
             join events oe on oe.id = o.event_id and oe.status <> 'cancelled')
@@ -83,28 +101,29 @@ export async function findOverlaps(tx: Tx, shifts: SQL, { ahead = false, people 
           from pairs
           join shift_assignments a on a.event_id = s_event_id and a.shift_id = s_id and a.response <> 'declined' and ${people}
           join shift_assignments b on b.event_id = o_event_id and b.shift_id = o_id and b.response <> 'declined' and b.employee_id = a.employee_id
-          join employees p on p.id = a.employee_id
+          join employees p on p.id = a.employee_id and ${seesPerson(member, sql`p.id`)}
           left join crew_overlap_confirmations c on c.employee_id = a.employee_id
                and (c.shift_id, c.period, c.other_shift_id, c.other_period) in ((s_id, pairs.period, o_id, pairs.other_period), (o_id, pairs.other_period, s_id, pairs.period))
           left join employees m on m.id = c.confirmed_by
          order by p.full_name, p.id, s_starts_at, o_starts_at, o_id, s_id`,
     [...overlapDates, 'allowed_at'],
   )
-  return found.map(toOverlap)
+  return found.map((row) => toOverlap(member, row))
 }
 
 /** Nobody has allowed these yet. A pair is listed once, also if both its shifts were asked for. */
 const open = (found: Overlap[]) => [...new Map(found.filter((o) => !o.allowed).map((o) => [o.key, o])).values()]
 
 /** Overlaps of everyone on an event that a manager still has to allow */
-export const openOverlaps = async (tx: Tx, eventId: string) => open(await findOverlaps(tx, sql`s.event_id = ${eventId}`, { ahead: true }))
+export const openOverlaps = async (tx: Tx, member: Member, eventId: string) => open(await findOverlaps(tx, member, sql`s.event_id = ${eventId}`, { ahead: true }))
 
 /**
  * Overlaps between confirmed events that nobody has allowed: those of one event, seen from there, or of the whole
- * company, each under the event of the earlier shift. Everyone's shifts at once need query 5.7 to be fast.
+ * company, each under the event of the earlier shift, or of the later one if the member sees only that. Everyone's
+ * shifts at once need query 5.7 to be fast.
  */
-export async function confirmedOverlaps(tx: Tx, eventId?: string): Promise<Overlap[]> {
-  if (eventId) return (await openOverlaps(tx, eventId)).filter((o) => o.shift.eventStatus === 'confirmed' && o.other.eventStatus === 'confirmed')
+export async function confirmedOverlaps(tx: Tx, member: Member, eventId?: string): Promise<Overlap[]> {
+  if (eventId) return (await openOverlaps(tx, member, eventId)).filter((o) => o.shift.eventStatus === 'confirmed' && o.other.eventStatus === 'confirmed')
   const found = await rows<OverlapRow>(tx, sql`
     with busy as materialized (
       select a.employee_id, s.id as shift_id, s.event_id, s.period,
@@ -119,16 +138,17 @@ export async function confirmedOverlaps(tx: Tx, eventId?: string): Promise<Overl
        where y.clashes and not exists (select from crew_overlap_confirmations c where c.employee_id = y.employee_id
          and (c.shift_id, c.period, c.other_shift_id, c.other_period)
              in ((x.shift_id, x.period, y.shift_id, y.period), (y.shift_id, y.period, x.shift_id, x.period))))
-    select p.id as employee_id, p.full_name, ${shiftColumns}
-      from pairs join employees p on p.id = pairs.employee_id
+    select p.id as employee_id, p.full_name, ${shiftColumns(member)}
+      from pairs join employees p on p.id = pairs.employee_id and ${seesPerson(member, sql`p.id`)}
       join event_shifts s on s.id = pairs.shift_id join events se on se.id = s.event_id
       join event_shifts o on o.id = pairs.other_shift_id join events oe on oe.id = o.event_id
+     where ${seesEvent(member, sql`se.id`)} or ${seesEvent(member, sql`oe.id`)}
      order by p.full_name, p.id, s.starts_at, o.starts_at, o.id`, [...overlapDates])
-  return found.map(toOverlap)
+  return found.map((row) => toOverlap(member, row))
 }
 
 /** Call after saving: the overlaps these people now have on these shifts must all have been seen. */
-export const settleOverlaps = async (tx: Tx, member: Member, places: Place[], allowed: string[]) => allowOverlaps(tx, member, open(await currentOverlaps(tx, places)), allowed)
+export const settleOverlaps = async (tx: Tx, member: Member, places: Place[], allowed: string[]) => allowOverlaps(tx, member, open(await currentOverlaps(tx, member, places)), allowed)
 
 /** Stores the overlaps the manager has seen and allowed. If there is any other, everything is undone and the manager is asked. */
 export async function allowOverlaps(tx: Tx, member: Member, overlaps: Overlap[], allowed: string[]) {
@@ -138,15 +158,15 @@ export async function allowOverlaps(tx: Tx, member: Member, overlaps: Overlap[],
 
 /** Allows one overlap that is already there. If a time has changed since the manager saw it, the key is no longer found. */
 export async function allowPair(tx: Tx, member: Member, place: Place, key: string) {
-  const overlap = (await currentOverlaps(tx, [place])).find((o) => o.key === key)
+  const overlap = (await currentOverlaps(tx, member, [place])).find((o) => o.key === key)
   if (!overlap) throw new AppError('reload')
   await storeAllowed(tx, member, overlap)
 }
 
-async function currentOverlaps(tx: Tx, places: Place[]) {
+async function currentOverlaps(tx: Tx, member: Member, places: Place[]) {
   if (!places.length) return []
   const these = sql.join(places.map((p) => sql`(${p.shiftId}::uuid, ${p.employeeId}::uuid)`), sql`, `)
-  return findOverlaps(tx, sql`s.id = any (${sql.param(places.map((p) => p.shiftId))}::uuid[])`, { ahead: true, people: sql`(a.shift_id, a.employee_id) in (${these})` })
+  return findOverlaps(tx, member, sql`s.id = any (${sql.param(places.map((p) => p.shiftId))}::uuid[])`, { ahead: true, people: sql`(a.shift_id, a.employee_id) in (${these})` })
 }
 
 /** Query 5.8 */

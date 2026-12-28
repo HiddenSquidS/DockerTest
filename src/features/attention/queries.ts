@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { NotificationKind } from '@/db/schema'
+import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { confirmedOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { groupClashes, stopsConfirming, type ClashGroup } from '@/features/event-gear/groups'
@@ -27,19 +28,19 @@ const order: Cause['kind'][] = ['message', 'declined', 'overlap', 'replace', 'cl
 
 /**
  * Events with something to solve, soonest first; only `eventId` if given. What stands in the way of confirming a plan
- * is left out then, because the page of the event has a panel for it.
+ * is left out then, because the page of the event has a panel for it. Only events that the member may see (BR-18).
  */
 export async function getAttention(member: Member, eventId?: string): Promise<AttentionEvent[]> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const causes = new Map<string, Cause[]>()
-    const unreached = await messages(tx, eventId ?? null)
-    const found = [...unreached, ...(await answers(tx, eventId ?? null, unreached)), ...(await overlaps(tx, eventId)), ...(await replacements(tx, eventId ?? null)), ...(eventId ? [] : await clashes(tx))]
+    const unreached = await messages(tx, member, eventId ?? null)
+    const found = [...unreached, ...(await answers(tx, member, eventId ?? null, unreached)), ...(await overlaps(tx, member, eventId)), ...(await replacements(tx, member, eventId ?? null)), ...(eventId ? [] : await clashes(tx, member))]
     for (const { event, cause } of found) causes.set(event, [...(causes.get(event) ?? []), cause])
     if (!causes.size) return []
 
     const events = await rows<{ id: string; name: string; location_name: string; location_address: string | null; status: AttentionEvent['status']; time_zone: string; starts_at: Date; ends_at: Date }>(
-      tx, sql`select id, name, location_name, location_address, status, time_zone, starts_at, ends_at from events where id = any (${sql.param([...causes.keys()])}::uuid[]) order by starts_at, id`, ['starts_at', 'ends_at'],
+      tx, sql`select id, name, location_name, location_address, status, time_zone, starts_at, ends_at from events where id = any (${sql.param([...causes.keys()])}::uuid[]) and ${seesEvent(member, sql`events.id`)} order by starts_at, id`, ['starts_at', 'ends_at'],
     )
     return events.map((e) => ({
       id: e.id, name: e.name, place: placeText({ name: e.location_name, address: e.location_address }), status: e.status, timeZone: e.time_zone, startsAt: e.starts_at, endsAt: e.ends_at,
@@ -55,14 +56,15 @@ type Found<K extends Cause['kind'] = Cause['kind']> = { event: string; cause: Ex
  * app.untold() works out what that is, as it does for the messages themselves. An entry opens when a message is overdue:
  * every channel has given up, or it is urgent and older than 10 minutes, and no message of the last 10 minutes is about
  * to say the same. It then lists everything they do not know. Someone asked by "+ 2 more" in an SMS is not listed here:
- * their shifts stand under "No answer yet". Only open events are looked at, because old messages are many.
+ * their shifts stand under "No answer yet". Only open events are looked at, because old messages are many. And only people
+ * whom the member may call: the rest stay with those who plan them.
  */
-async function messages(tx: Tx, eventId: string | null): Promise<Found<'message'>> {
+async function messages(tx: Tx, member: Member, eventId: string | null): Promise<Found<'message'>> {
   const found = await rows<Unreached>(tx, sql`
     with overdue as materialized (
       select n.id, n.employee_id, n.event_id, exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'sent') as partly
         from notifications n
-       where n.handled_at is null and n.kind <> 'declined' and n.event_id in (select app.open_events()) and (${eventId}::uuid is null or n.event_id = ${eventId})
+       where n.handled_at is null and n.kind <> 'declined' and n.event_id in (select app.open_events()) and ${seesEvent(member, sql`n.event_id`)} and ${seesPerson(member, sql`n.employee_id`)} and (${eventId}::uuid is null or n.event_id = ${eventId})
          and not exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'sent' and cardinality(d.told_shifts) >= jsonb_array_length(n.data -> 'changes'))
          and (n.is_urgent and n.created_at < now() - interval '10 minutes'
               or not exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'pending'))
@@ -110,14 +112,14 @@ function changeOf(r: Unreached): MessageChange {
  * Declined shifts of any open event, and unanswered ones of confirmed events, until the shift is over. Someone who does
  * not know of the shift yet cannot answer: they are left out while their entry above is open.
  */
-async function answers(tx: Tx, eventId: string | null, unreached: Found<'message'>): Promise<Found<'declined' | 'waiting'>> {
+async function answers(tx: Tx, member: Member, eventId: string | null, unreached: Found<'message'>): Promise<Found<'declined' | 'waiting'>> {
   const found = await rows<{ event_id: string; shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; response: string; full_name: string }>(tx, sql`
     select s.event_id, a.shift_id, a.employee_id, s.name, s.starts_at, s.ends_at, a.response, p.full_name
       from shift_assignments a
       join event_shifts s on s.id = a.shift_id and s.ends_at > now()
       join events e on e.id = s.event_id and (e.status = 'confirmed' or e.status = 'tentative' and a.response = 'declined')
       join employees p on p.id = a.employee_id
-     where a.response <> 'accepted' and (${eventId}::uuid is null or a.event_id = ${eventId})
+     where a.response <> 'accepted' and ${seesEvent(member, sql`a.event_id`)} and (${eventId}::uuid is null or a.event_id = ${eventId})
      order by s.starts_at, s.id, p.full_name, p.id`, ['starts_at', 'ends_at'])
   const missing = new Set(unreached.flatMap(({ cause }) => cause.changes.map((c) => `${c.shift.id} ${cause.employeeId}`)))
   const declined = found.filter((r) => r.response === 'declined')
@@ -131,14 +133,14 @@ async function answers(tx: Tx, eventId: string | null, unreached: Found<'message
 }
 
 /** Overlaps on confirmed events that nobody has allowed */
-const overlaps = async (tx: Tx, eventId?: string): Promise<Found<'overlap'>> =>
-  (await confirmedOverlaps(tx, eventId)).map((overlap) => ({ event: overlap.shift.eventId, cause: { kind: 'overlap', overlap } }))
+const overlaps = async (tx: Tx, member: Member, eventId?: string): Promise<Found<'overlap'>> =>
+  (await confirmedOverlaps(tx, member, eventId)).map((overlap) => ({ event: overlap.shift.eventId, cause: { kind: 'overlap', overlap } }))
 
 /** Gear of confirmed events that went out of service (BR-9). One that was called off needs no other unit. */
-async function replacements(tx: Tx, eventId: string | null): Promise<Found<'replace'>> {
+async function replacements(tx: Tx, member: Member, eventId: string | null): Promise<Found<'replace'>> {
   const found = await rows<{ event_id: string; item_id: string; item_name: string; asset_label: string | null }>(tx, sql`
     select g.event_id, g.item_id, g.item_name, g.asset_label from event_equipment g join events e on e.id = g.event_id and e.status = 'confirmed' and e.called_off_at is null
-     where g.needs_replacement and g.event_id in (select app.open_events()) and (${eventId}::uuid is null or g.event_id = ${eventId})
+     where g.needs_replacement and ${seesEvent(member, sql`g.event_id`)} and g.event_id in (select app.open_events()) and (${eventId}::uuid is null or g.event_id = ${eventId})
      order by g.item_name, g.asset_label`)
   return [...groupBy(found, (r) => r.event_id + r.item_id).values()].map((group) => ({
     event: group[0]!.event_id,
@@ -147,8 +149,8 @@ async function replacements(tx: Tx, eventId: string | null): Promise<Found<'repl
 }
 
 /** Gear that would stop an open tentative event from being confirmed */
-async function clashes(tx: Tx): Promise<Found<'clash'>> {
-  const found = (await planClashes(tx)).filter(stopsConfirming)
+async function clashes(tx: Tx, member: Member): Promise<Found<'clash'>> {
+  const found = (await planClashes(tx, member)).filter(stopsConfirming)
   return [...groupBy(found, (c) => c.eventId)].flatMap(([event, own]) => groupClashes(own).map((clash) => ({ event, cause: { kind: 'clash' as const, clash } })))
 }
 

@@ -787,4 +787,87 @@ SELECT t.ok('no table with company_id lacks row-level security', NOT EXISTS (SEL
   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attname='company_id' AND NOT c.relrowsecurity));
 SELECT t.ok('no foreign key between business tables omits company_id', NOT EXISTS (SELECT FROM pg_constraint k WHERE contype='f' AND connamespace='public'::regnamespace
   AND confrelid NOT IN ('companies'::regclass,'auth.users'::regclass) AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=k.conrelid AND a.attnum=k.conkey[1] AND a.attname='company_id')));
+\echo '# 13. Teams and Google calendars'
+INSERT INTO employees(id, company_id, full_name, role, user_id) VALUES (t.a(1,80), :A, 'Team Manager', 'manager', NULL), (t.a(1,81), :A, 'Team Leader', 'employee', NULL);
+INSERT INTO teams(id, company_id, name) VALUES (t.a(6,1), :A, 'Sound crew'), (t.a(6,2), :A, 'Drivers');
+SELECT t.fails('two teams with one name refused, also in capitals', $$INSERT INTO teams(company_id, name) VALUES ('a0000000-0000-0000-0000-000000000000', 'SOUND crew')$$, 'teams_name_key');
+SELECT t.fails('a team needs a name', $$INSERT INTO teams(company_id, name) VALUES ('a0000000-0000-0000-0000-000000000000', ' ')$$, 'teams_name_check');
+INSERT INTO team_members(company_id, team_id, employee_id, is_leader) VALUES (:A, t.a(6,1), t.a(1,81), true), (:A, t.a(6,2), t.a(1,81), false), (:A, t.a(6,2), t.a(1,80), false);
+SELECT t.fails('nobody is in a team twice', $$INSERT INTO team_members(company_id, team_id, employee_id) VALUES ('a0000000-0000-0000-0000-000000000000', t.a(6,1), t.a(1,81))$$, 'team_members_pkey');
+SELECT t.fails('only managers can be limited to teams', $$UPDATE employees SET sees_only_teams = true WHERE id = t.a(1,81)$$, 'employees_only_managers_are_limited');
+UPDATE employees SET sees_only_teams = true WHERE id = t.a(1,80);
+SELECT t.fails('a limited manager cannot become an owner with the limit on', $$UPDATE employees SET role = 'owner' WHERE id = t.a(1,80)$$, 'employees_only_managers_are_limited');
+UPDATE employees SET user_id = 'u90' WHERE id = t.a(1,80);
+SELECT t.ok('login: a limited manager comes with their teams, and leads none', (SELECT only_teams = ARRAY[t.a(6,2)] AND leads = '{}' FROM app.companies_of_user('u90')));
+UPDATE team_members SET is_leader = true WHERE employee_id = t.a(1,80);
+UPDATE employees SET sees_only_teams = false WHERE id = t.a(1,80);
+SELECT t.ok('login: without the limit there is no list', (SELECT only_teams IS NULL AND leads = ARRAY[t.a(6,2)] FROM app.companies_of_user('u90')));
+UPDATE employees SET sees_only_teams = true WHERE id = t.a(1,80);
+DELETE FROM team_members WHERE employee_id = t.a(1,80);
+SELECT t.ok('a limited manager without a team sees nothing, not everything', (SELECT only_teams = '{}' FROM app.companies_of_user('u90')));
+INSERT INTO employees(id, company_id, full_name, email) VALUES (t.a(1,83), :A, 'New Leader', 'e83@example.test');
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,83), 'e83@example.test', 'h83');
+INSERT INTO team_members(company_id, team_id, employee_id) VALUES (:A, t.a(6,1), t.a(1,83));
+SELECT t.ok('joining a team keeps an unused link', EXISTS (SELECT FROM app.find_invitation('h83')));
+UPDATE team_members SET is_leader = true WHERE employee_id = t.a(1,83);
+SELECT t.ok('becoming a leader cancels it', NOT EXISTS (SELECT FROM app.find_invitation('h83')));
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,83), 'e83@example.test', 'h84');
+DELETE FROM team_members WHERE employee_id = t.a(1,83);
+INSERT INTO team_members(company_id, team_id, employee_id, is_leader) VALUES (:A, t.a(6,1), t.a(1,83), true);
+SELECT t.ok('joining as a leader cancels it too', NOT EXISTS (SELECT FROM app.find_invitation('h84')));
+DELETE FROM team_members WHERE employee_id = t.a(1,83);
+INSERT INTO auth.accounts(id, user_id, provider_id, account_id) VALUES ('ac1', 'u90', 'credential', 'u90');
+SELECT t.ok('a password is no Google account', (SELECT google_known_at IS NULL FROM auth.users WHERE id = 'u90'));
+INSERT INTO auth.accounts(id, user_id, provider_id, account_id) VALUES ('ac2', 'u90', 'google', '123');
+DELETE FROM auth.accounts WHERE id = 'ac2';
+SELECT t.ok('a login remembers its first Google account, also once it is disconnected', (SELECT google_known_at IS NOT NULL FROM auth.users WHERE id = 'u90'));
+INSERT INTO event_teams(company_id, event_id, team_id) VALUES (:A, t.a(4,1), t.a(6,1)), (:A, t.a(4,1), t.a(6,2));
+SELECT t.ok('teams of an event are part of its history, members of the person''s', EXISTS (SELECT FROM audit_log WHERE table_name = 'event_teams' AND subject_id = t.a(4,1))
+  AND EXISTS (SELECT FROM audit_log WHERE table_name = 'team_members' AND subject_id = t.a(1,81)));
+DELETE FROM teams WHERE id = t.a(6,2);
+SELECT t.ok('deleting a team removes it from people and events, and keeps both', (SELECT count(*) FROM event_teams) = 1 AND (SELECT count(*) FROM team_members) = 1
+  AND EXISTS (SELECT FROM employees WHERE id = t.a(1,81)) AND EXISTS (SELECT FROM events WHERE id = t.a(4,1)));
+SELECT set_config('app.company_id', :B, false) \g /dev/null
+SELECT t.ok('B sees none of A''s teams', NOT EXISTS (SELECT FROM teams) AND NOT EXISTS (SELECT FROM team_members) AND NOT EXISTS (SELECT FROM event_teams));
+SELECT t.fails('B cannot put its person in A''s team', $$INSERT INTO team_members(company_id, team_id, employee_id) VALUES ('b0000000-0000-0000-0000-000000000000', t.a(6,1), 'b0000000-0000-0000-0001-000000000001')$$, '23503');
+SELECT t.fails('B cannot put A''s team on its event', $$INSERT INTO event_teams(company_id, event_id, team_id) VALUES ('b0000000-0000-0000-0000-000000000000', 'b0000000-0000-0000-0004-000000000001', t.a(6,1))$$, '23503');
+SELECT set_config('app.company_id', :A, false) \g /dev/null
+
+-- calendars
+SELECT t.event(:A, 181, '09:00', '17:00', 60, 'tentative'), t.shift(:A, 181, 181, '08:00', '12:00', 60), t.shift(:A, 182, 181, '12:00', '17:00', 60), t.assign(:A, 181, 81), t.assign(:A, 182, 81) \g /dev/null
+INSERT INTO calendar_connections(id, company_id, employee_id, kind, google_sub, google_email, refresh_token) VALUES
+  (t.a(7,1), :A, t.a(1,81), 'personal', 'g1', 'x@example.test', 'enc'), (t.a(7,2), :A, t.a(1,1), 'company', 'g2', 'y@example.test', 'enc');
+SELECT t.fails('one calendar per person', $$INSERT INTO calendar_connections(company_id, employee_id, kind, google_sub, google_email, refresh_token) VALUES ('a0000000-0000-0000-0000-000000000000', t.a(1,81), 'personal', 'g', 'e', 'r')$$, 'calendar_connections_one_per_person');
+SELECT t.fails('one company calendar', $$INSERT INTO calendar_connections(company_id, employee_id, kind, google_sub, google_email, refresh_token) VALUES ('a0000000-0000-0000-0000-000000000000', t.a(1,2), 'company', 'g', 'e', 'r')$$, 'calendar_connections_one_per_company');
+SELECT t.ok('a tentative event is in no calendar', NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,1))) AND NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,2)) WHERE subject_id = t.a(4,181)));
+SELECT t.save(181, $$UPDATE events SET status = 'confirmed' WHERE id = t.a(4,181)$$) \g /dev/null
+SELECT t.ok('confirmed: both shifts are new, not answered yet', (SELECT count(*) = 2 AND bool_and(is_new AND content ->> 'answered' = 'false') FROM app.calendar_changes(t.a(7,1))));
+SELECT t.ok('confirmed: the event is new in the company calendar, without names of people', (SELECT content ->> 'event' = 'event 181' AND NOT content ? 'duty' FROM app.calendar_changes(t.a(7,2)) WHERE subject_id = t.a(4,181)));
+INSERT INTO calendar_entries(company_id, connection_id, subject_id, content_hash, ends_at) SELECT :A, t.a(7,1), subject_id, content_hash, ends_at FROM app.calendar_changes(t.a(7,1));
+SELECT t.ok('once sent, there is nothing to do', NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,1))));
+UPDATE shift_assignments SET response = 'accepted', responded_at = now() WHERE shift_id = t.a(5,181);
+SELECT t.ok('an answer changes one entry', (SELECT array_agg(subject_id) = ARRAY[t.a(5,181)] AND bool_and(NOT is_new AND content ->> 'answered' = 'true') FROM app.calendar_changes(t.a(7,1))));
+UPDATE shift_assignments SET response = 'declined', responded_at = now() WHERE shift_id = t.a(5,181);
+UPDATE calendar_entries SET content_hash = '?' || content_hash WHERE subject_id = t.a(5,182);
+SELECT t.ok('begun and not known to be done: it counts as a change until it is', (SELECT bool_or(subject_id = t.a(5,182) AND NOT is_new) FROM app.calendar_changes(t.a(7,1))));
+UPDATE calendar_entries SET content_hash = substr(content_hash, 2) WHERE subject_id = t.a(5,182);
+SELECT t.ok('declined: it is taken out', (SELECT content IS NULL FROM app.calendar_changes(t.a(7,1)) WHERE subject_id = t.a(5,181)));
+UPDATE calendar_entries SET ends_at = now() - interval '1 day' WHERE subject_id = t.a(5,181);
+SELECT t.ok('what is over stays as it is', NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,1)) WHERE subject_id = t.a(5,181)));
+SELECT t.save(181, $$UPDATE events SET status = 'cancelled' WHERE id = t.a(4,181)$$) \g /dev/null
+SELECT t.ok('cancelled: the rest is taken out', (SELECT array_agg(subject_id) = ARRAY[t.a(5,182)] AND bool_and(content IS NULL) FROM app.calendar_changes(t.a(7,1))));
+UPDATE employees SET deactivated_at = now() WHERE id = t.a(1,81);
+SELECT t.ok('deactivating someone ends their calendar', (SELECT ended_at IS NOT NULL FROM calendar_connections WHERE id = t.a(7,1)));
+SELECT t.ok('and everything still ahead is taken out', (SELECT count(*) = 1 AND bool_and(content IS NULL) FROM app.calendar_changes(t.a(7,1))));
+BEGIN;
+INSERT INTO auth.users(id, name, email) VALUES ('u82', 'Second Owner', 'o82@example.test');
+INSERT INTO employees(company_id, full_name, role, user_id) VALUES (:A, 'Second Owner', 'owner', 'u82');
+UPDATE employees SET full_name = 'Owner Again' WHERE id = t.a(1,1);
+SELECT t.ok('the company calendar stays while its owner is one', (SELECT ended_at IS NULL FROM calendar_connections WHERE id = t.a(7,2)));
+UPDATE employees SET role = 'manager' WHERE id = t.a(1,1);
+SELECT t.ok('an owner who becomes a manager takes the company calendar along', (SELECT ended_at IS NOT NULL FROM calendar_connections WHERE id = t.a(7,2)));
+ROLLBACK;
+SELECT set_config('app.company_id', :B, false) \g /dev/null
+SELECT t.ok('B sees none of A''s calendars, also not through the function', NOT EXISTS (SELECT FROM calendar_connections) AND NOT EXISTS (SELECT FROM app.calendar_changes(t.a(7,2))));
+SELECT set_config('app.company_id', :A, false) \g /dev/null
 \echo 'END OF RULES'

@@ -10,6 +10,7 @@ import { requireManager, type Member } from '@/lib/permissions'
 import { translator } from '@/messages/translator'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
 import type { CreateEvent } from './schemas'
+import { changeTeams } from './teams'
 import { readNewTimes } from './times'
 
 type Ref = { eventId: string; version: number }
@@ -18,7 +19,7 @@ const sameVersion = (event: EventNow, ref: Ref) => {
 }
 const setStatus = (tx: Tx, event: EventNow, status: EventNow['status']) => tx.update(events).set({ status }).where(eq(events.id, event.id))
 
-/** FR-EVT-1, FR-EVT-3: a new event is tentative. */
+/** FR-EVT-1, FR-EVT-3: a new event is tentative. A limited manager gives it at least one of their teams (BR-18). */
 export async function createEvent(member: Member, input: CreateEvent): Promise<{ id: string }> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
@@ -31,16 +32,17 @@ export async function createEvent(member: Member, input: CreateEvent): Promise<{
       companyId: member.companyId, name: input.name, locationName: input.place, locationAddress: input.address, notes: input.notes,
       timeZone: input.timeZone, startsAt: times.start, endsAt: times.end, gearOutAt: times.gearOut, gearBackAt: times.gearBack,
     }).returning({ id: events.id })
+    await changeTeams(tx, member, event!.id, { add: input.teams ?? [], remove: [] })
     return event!
   })
 }
 
-async function confirm(tx: Tx, event: EventNow, ref: Ref): Promise<{ overlaps: Overlap[] }> {
+async function confirm(tx: Tx, member: Member, event: EventNow, ref: Ref): Promise<{ overlaps: Overlap[] }> {
   sameVersion(event, ref)
   if (event.status !== 'tentative') throw new AppError('status_step')
-  const clashes = (await gearClashes(tx, event.id)).filter(stopsConfirming)
+  const clashes = (await gearClashes(tx, member, event.id)).filter(stopsConfirming)
   if (clashes.length) throw new AppError('gear_conflicts', { clashes })
-  const overlaps = await openOverlaps(tx, event.id)
+  const overlaps = await openOverlaps(tx, member, event.id)
   await setStatus(tx, event, 'confirmed')
   return { overlaps }
 }
@@ -48,7 +50,7 @@ async function confirm(tx: Tx, event: EventNow, ref: Ref): Promise<{ overlaps: O
 /** Confirm (BR-5): all or nothing. Overlapping shifts go ahead only if the manager has seen exactly these. */
 export async function confirmEvent(member: Member, input: Ref & { allowed: string[] }) {
   return editEvent(member, input.eventId, async (tx, event) => {
-    const { overlaps } = await confirm(tx, event, input)
+    const { overlaps } = await confirm(tx, member, event, input)
     await allowOverlaps(tx, member, overlaps, input.allowed)
   })
 }
@@ -56,7 +58,7 @@ export async function confirmEvent(member: Member, input: Ref & { allowed: strin
 export type ConfirmPreview = { clashes: Clash[]; overlaps: Overlap[]; told: Told[] }
 export async function tryConfirm(member: Member, input: Ref): Promise<ConfirmPreview> {
   try {
-    const { result, told } = await tryEdit(member, input.eventId, (tx, event) => confirm(tx, event, input))
+    const { result, told } = await tryEdit(member, input.eventId, (tx, event) => confirm(tx, member, event, input))
     return { clashes: [], overlaps: result.overlaps, told }
   } catch (error) {
     if (error instanceof AppError && error.code === 'gear_conflicts') return { clashes: error.details!.clashes as Clash[], overlaps: [], told: [] }
@@ -128,7 +130,7 @@ export async function callOffEvent(member: Member, input: Ref & { gearBack: Loca
       calledOffAt: event.called_off_at ?? now,
     }).where(eq(events.id, event.id))
 
-    const clashes = (await gearClashes(tx, event.id)).filter(stopsMoving)
+    const clashes = (await gearClashes(tx, member, event.id)).filter(stopsMoving)
     if (clashes.length) throw new AppError('gear_conflicts', { clashes })
   })
 }

@@ -13,8 +13,10 @@ const details = {
 }
 /** The browser checks these before sending, to mark every field at once. */
 export const detailsSchema = z.object(details)
+const teamIds = z.array(z.uuid()).max(500)
 export const createEventSchema = z.object({
   ...details,
+  teams: teamIds.optional(),
   timeZone: z.string(),
   start: localTimeSchema,
   end: localTimeSchema,
@@ -47,7 +49,14 @@ const times = {
     )
     .max(2000),
 }
-export const editEventSchema = z.object({ ...eventRef, ...details, ...times, allowed })
+export const editEventSchema = z.object({
+  ...eventRef,
+  ...details,
+  ...times,
+  /** Only what changes, so that a team added meanwhile stays */
+  teams: z.object({ add: teamIds, remove: teamIds }).optional(),
+  allowed,
+})
 export const moveEventSchema = z.object({ ...eventRef, ...times, allowed })
 export const confirmEventSchema = z.object({ ...eventRef, allowed })
 /** `gearIsHere`: the manager says that gear which should have left by now is not out */

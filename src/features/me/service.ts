@@ -44,16 +44,28 @@ export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt,
   })
 }
 
-/** To the manager who assigned them. If that is the person themselves or no longer an active owner or manager: to all other owners. */
+/**
+ * To whoever assigned them, if they can still plan this person on this event: a manager limited to teams, or a team leader,
+ * needs one of their teams on the event and one with the person (BR-18, BR-19). If they cannot, are no longer active, or are
+ * the person themselves: to all other owners.
+ */
 const tellWhoAssigned = (tx: Tx, member: Member, shiftId: string) =>
   tx.execute(sql`
+    with said_no as (
+      select * from shift_assignments where shift_id = ${shiftId} and employee_id = ${member.employeeId} and response = 'declined'
+    ), planner as (
+      select p.id from said_no a join employees p on p.id = a.assigned_by and p.id <> a.employee_id and p.deactivated_at is null
+       where p.role <> 'employee' and not p.sees_only_teams
+          or exists (select from team_members own join event_teams t on t.team_id = own.team_id
+                      where t.event_id = a.event_id and own.employee_id = p.id and (own.is_leader or p.role <> 'employee'))
+             and exists (select from team_members own join team_members t on t.team_id = own.team_id
+                          where t.employee_id = a.employee_id and own.employee_id = p.id and (own.is_leader or p.role <> 'employee'))
+    )
     insert into notifications (company_id, event_id, employee_id, kind, data)
     select a.company_id, a.event_id, m.id, 'declined', jsonb_build_object('employee_id', a.employee_id,
            'changes', jsonb_build_array(jsonb_build_object('shift_id', a.shift_id, 'change', 'declined')))
-    from shift_assignments a join employees m on m.id <> a.employee_id and m.role <> 'employee' and m.deactivated_at is null
-    where a.shift_id = ${shiftId} and a.employee_id = ${member.employeeId} and a.response = 'declined'
-      and (m.id = a.assigned_by or m.role = 'owner' and not exists (select from employees x
-           where x.id = a.assigned_by and x.id <> a.employee_id and x.role <> 'employee' and x.deactivated_at is null))`)
+      from said_no a join employees m on m.id <> a.employee_id and m.deactivated_at is null
+     where m.id in (select id from planner) or m.role = 'owner' and not exists (select from planner)`)
 
 export function updateProfile(member: Member, { fullName, phone }: ProfileInput): Promise<void> {
   return withCompany(member.companyId, member.userId, async (tx) => {
@@ -63,7 +75,8 @@ export function updateProfile(member: Member, { fullName, phone }: ProfileInput)
 }
 
 /**
- * Ends every other session and every open link to reset the password, and stops push on every device: someone who changes a password may have lost a phone.
+ * Ends every other session and every open link to reset the password, disconnects Google, and stops push on every device:
+ * someone who changes a password may have lost a phone. Sessions and Google go together with the old password (src/lib/auth.ts).
  * Wrong tries count like failed sign-ins. `headers` carry the login cookie of this request.
  */
 export async function changePassword(member: Member, { current, next }: PasswordInput, headers: Headers): Promise<void> {
@@ -78,7 +91,6 @@ export async function changePassword(member: Member, { current, next }: Password
     throw error
   }
   await clearAttempts(email)
-  await auth.api.revokeOtherSessions({ headers })
   await endResetLinks(member.userId)
   await withCompany(member.companyId, member.userId, (tx) => tx.delete(pushSubscriptions).where(eq(pushSubscriptions.employeeId, member.employeeId)))
 }

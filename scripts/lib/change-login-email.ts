@@ -1,7 +1,12 @@
 import type { Client } from 'pg'
 
-/** Changes the address someone signs in with. The password and open sessions stay; reset links to the old address stop working. */
-export async function changeLoginEmail(db: Client, userId: string, email: string): Promise<void> {
+/**
+ * Changes the address someone signs in with. The password and open sessions stay; reset links to the old address stop working.
+ * Google is disconnected: its account often belongs to the old address, which may be lost, or never have been theirs. With
+ * the new one they get in by a password, and can then connect Google again in their profile: only a login that never had a
+ * Google account is recognised by its address (FR-ACC-7). Says how they signed in until now.
+ */
+export async function changeLoginEmail(db: Client, userId: string, email: string): Promise<{ google: boolean; password: boolean }> {
   const address = email.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('This is not an email address.')
   await db.query('begin')
@@ -12,8 +17,11 @@ export async function changeLoginEmail(db: Client, userId: string, email: string
     if (!old.rows[0]) throw new Error('No such login')
     await db.query('update auth.users set email = $2, updated_at = now() where id = $1', [userId, address])
     await db.query('delete from auth.verifications where value = $1', [userId])
+    const google = await db.query("delete from auth.accounts where user_id = $1 and provider_id = 'google'", [userId])
+    const password = await db.query("select from auth.accounts where user_id = $1 and provider_id = 'credential' and password is not null", [userId])
     await db.query('delete from auth.login_attempts where email = any($1)', [[old.rows[0].email, address]])
     await db.query('commit')
+    return { google: google.rowCount! > 0, password: password.rowCount! > 0 }
   } catch (error) {
     await db.query('rollback')
     throw error

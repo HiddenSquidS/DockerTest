@@ -3,6 +3,18 @@
     "subject": "Set a new password",
     "text": "Someone asked for a new password for this email address. To choose one, open this link within 1 hour:\n\n{link}\n\nIf this was not you, ignore this email. Your password stays as it is."
   },
+  "googleConnected": {
+    "subject": "Google connected to your login",
+    "text": "A Google account was connected to your login for Backline. It can now be used to sign in as you.\n\nIf this was you, you do not have to do anything.\n\nIf this was not you, set a new password: choose “Forgot your password?” when signing in, or open this page:\n\n{link}\n\nThe new password disconnects the Google account and signs you out on all your devices."
+  },
+  "calendarConnected": {
+    "subject": "Google Calendar connected to your profile",
+    "text": "A Google account was connected to your profile in Backline. Your shifts now go into a calendar there.\n\nIf this was you, you do not have to do anything.\n\nIf this was not you, set a new password first. It signs you out on all your devices:\n\n{link}\n\nThen sign in and choose “Disconnect calendar” in your profile:\n\n{page}"
+  },
+  "companyCalendarConnected": {
+    "subject": "Google account connected for the company calendar",
+    "text": "With your login, a Google account was connected to Backline for the company calendar. All confirmed events now go into a calendar there.\n\nIf this was you, you do not have to do anything.\n\nIf this was not you, set a new password first. It signs you out on all your devices:\n\n{link}\n\nThen sign in and choose “Disconnect calendar” in the settings:\n\n{page}"
+  },
   "invitation": {
     "subject": "{company} invites you to Backline",
     "text": "Hello {name},\n\n{company} uses Backline to plan events. With your own login you can see your shifts and answer them from your phone.\n\nOpen this link to choose a password. It works once, within 7 days:\n\n{link}",

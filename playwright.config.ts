@@ -13,8 +13,9 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],
+  // The whole Chromium: the smaller one that Playwright takes otherwise knows no notifications.
   // CHROMIUM_PATH: use a browser that is already installed instead of Playwright's own
-  use: { launchOptions: { executablePath: process.env.CHROMIUM_PATH }, baseURL: `http://localhost:${port}`, trace: 'off', locale: 'en-GB', timezoneId: 'Europe/Skopje' },
+  use: { channel: process.env.CHROMIUM_PATH ? undefined : 'chromium', launchOptions: { executablePath: process.env.CHROMIUM_PATH }, baseURL: `http://localhost:${port}`, trace: 'off', locale: 'en-GB', timezoneId: 'Europe/Skopje' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.desktop\.ts/ },
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 360, height: 740 } }, testMatch: /.*\.phone\.ts/ },

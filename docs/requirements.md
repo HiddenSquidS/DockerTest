@@ -19,6 +19,7 @@ Status: agreed with the owner. Section 9 lists the defaults we chose; each can s
 | Schedule events with location, name, time and day | FR-EVT |
 | Manage employees and assign them to events | FR-ACC, FR-CREW, FR-NOT |
 | Attach equipment from the inventory to events | FR-EQP |
+| Named groups of people (teams), Google Calendar, sign-in with Google (asked for later) | FR-TEAM, FR-CAL, FR-ACC-7 |
 
 **v1 is successful when** the owner can plan a real event from start to finish (create it, add gear, plan shifts, confirm it, get answers) and an employee can answer from a phone, without a spreadsheet or a phone call.
 
@@ -29,6 +30,7 @@ Status: agreed with the owner. Section 9 lists the defaults we chose; each can s
 | Item | A kind of equipment, for example "Shure SM58" or "XLR cable 10 m" |
 | Unit | One physical piece of a unit-tracked item, with its own serial number and condition |
 | Bulk item | An item tracked only as a total count |
+| Team | A named group of people, for example "Sound crew". A person can be in several |
 | Shift | A named working time on an event, for example "Stage set-up, Fri 08:00-12:00". People are assigned to shifts |
 | Gear out / gear back | When equipment leaves stock and when it can be used again. Each event has one pair, used by all its gear |
 | Own times | Different gear-out and gear-back times for one line of the gear list |
@@ -41,20 +43,25 @@ Status: agreed with the owner. Section 9 lists the defaults we chose; each can s
 
 Every person in a company has one role. A person can exist **without a login**, for example an occasional helper. Owners and managers can also be assigned to events.
 
+Two things refine the three roles [D]. A manager can be **limited to their teams** (BR-18): then "Manager" below means only the events and people of those teams. An employee can **lead a team** (BR-19): then they plan its people, and nothing else.
+
 | Action | Owner | Manager | Employee |
 |---|:-:|:-:|:-:|
 | Edit company settings | Yes | No | No |
-| Add, edit, invite, deactivate **employees** | Yes | Yes | No |
-| Add, edit, invite, deactivate **owners and managers**; change roles | Yes | No | No |
+| Add, edit, invite **employees** | Yes | Yes | No |
+| Deactivate and reactivate employees; make, rename and delete teams, choose their people and leaders | Yes | Unless limited to teams | No |
+| Add, edit, invite, deactivate **owners and managers**; change roles; limit a manager to teams, and choose the teams of a limited manager | Yes | No | No |
+| Connect the company calendar | Yes | No | No |
 | View and manage inventory | Yes | Yes | No |
 | View all events; create, edit, confirm, cancel, restore | Yes | Yes | No |
 | Attach equipment, set own gear times | Yes | Yes | No |
 | Plan shifts, assign crew, override a crew overlap | Yes | Yes | No |
 | Record an answer on someone's behalf | Yes | Yes | No |
+| Assign people of a team they lead to existing shifts of the team's events, take them off, ask them again, record their answer | Yes | Yes | **Team leaders** |
 | View confirmed events they have a shift on, with all shifts and the equipment list | Yes | Yes | Yes |
 | Accept or decline each of their own shifts | Yes | Yes | Yes |
 | See names of others on the same event (not phone or email) | Yes | Yes | Yes |
-| Edit own name, phone, password; turn push on or off per device | Yes | Yes | Yes |
+| Edit own name, phone, password; turn push on or off per device; connect own Google account and calendar | Yes | Yes | Yes |
 | Check gear in or out | Not in v1 | Not in v1 | Not in v1 [D] |
 
 ## 3. Functional requirements
@@ -72,7 +79,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - The command also asks for the country and the contact phone (FR-ACC-6).
 
 **FR-ACC-3 Invite a person [A].** A manager sends an email invitation, or copies the invitation link to send another way.
-- The link works once and expires after 7 days. Sending a new one, or changing the person's email or role, cancels the old one. Otherwise a link that a manager made could become an owner's login.
+- The link works once and expires after 7 days. Sending a new one, or changing the person's email or role, cancels the old one. Otherwise a link that a manager made could become an owner's login. Making the person a team leader cancels it for the same reason.
+- A limited manager (BR-18) can neither invite someone who leads a team that is not among the manager's own, nor change their email: with that person's login they would see events and people that are hidden from them. The person page says so before they try, without naming the team, and sends them to an owner.
 - If the invitation email cannot be sent, the manager sees that at once and can copy the link instead.
 - Accepting it connects the login to the existing person record, so past and future shifts are kept.
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
@@ -80,7 +88,9 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
 - A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
-- Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
+- Changing the password in the profile signs out all other devices.
+- A new password, set by a link or in the profile, also disconnects Google (FR-ACC-7), because someone else could have connected their account on an unlocked phone; only a first password leaves the account that the invitation was accepted with.
+- Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command, which disconnects Google too.
 
 **FR-ACC-5 Role enforcement [A].** The permission matrix is enforced on the server.
 - Calling a forbidden action directly, bypassing the screen, is refused.
@@ -88,6 +98,17 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-ACC-6 Company settings [A].** Name, default time zone, default preparation and return time in minutes (both start at 0), **"close to the shift"** in hours (starts at 48, see BR-17), country, contact phone and optional contact email. The company is in **North Macedonia** [D], so the setup command suggests country MK and time zone Europe/Skopje.
 - The contact phone cannot be empty: crew without a login are asked to call it. The country turns phone numbers typed in local form into international ones.
 - Changing a default time affects only events created afterwards. Changing the hours affects only messages created afterwards.
+
+**FR-ACC-7 Sign in with Google [D].** Beside email and password, never instead of it. The buttons appear only if the server has been set up for it.
+- Signing in with Google never creates a person or a company. A Google account that belongs to nobody here is refused, with a message that says what to do.
+- **The first time**, the app recognises someone by their email address, but only if Google itself vouches for the address: it ends in gmail.com or belongs to a company that uses Google Workspace. For any other address, the person signs in with the password once and connects Google in their profile. Otherwise whoever registers someone else's address at Google could get in [A].
+- After that the Google account itself counts, not its address. The address may change at Google or in the app.
+- The first time is once: a login that ever had a Google account is no longer recognised by its address. After disconnecting, a new password or a change of the sign-in address, the person signs in with the password and connects Google in their profile. Otherwise whoever has the address at Google by then could get in.
+- An invitation can be accepted with Google instead of choosing a password. The link decides who the person is, so any Google account will do.
+- In the profile, a person connects and disconnects Google. The last way to sign in cannot be removed. Disconnecting it, or connecting another account in its place, signs out all other devices.
+- When a Google account is connected to an existing login, in the profile or by the address, an email to the login's address says so, and what to do if it was someone else. The same goes for a Google Calendar (FR-CAL), except when the same account is only renewed.
+- The app asks Google only for the account's number, name and address, and stores only the number.
+- Deactivating someone ends this way in too.
 
 ### 3.2 Inventory
 
@@ -161,7 +182,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - A person has one entry per event with all of this. It is not listed as unanswered too. It waits up to 10 minutes while a newer message about the same shift is being sent.
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 
-### 3.4 Crew
+### 3.4 Crew and teams
 
 **FR-CREW-1 Manage employees [U].** Create, edit, deactivate and reactivate. Required: name. Optional: email, phone, notes (managers only). Email is required to invite.
 
@@ -187,6 +208,22 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - The overlap stays marked on both shifts while it exists, also after it is confirmed.
 
 **FR-CREW-7 Remove or ask again [A].** Until the event closes, a manager can take a person off a shift. Until the shift ends, a manager can set a declined shift back to pending.
+
+**FR-TEAM-1 Teams [D].** A team has a name that is unique in the company, any number of people, and any number of leaders among them. A person can be in several teams.
+- Deleting a team keeps its people and events. A limited manager's last team, or the last team that a limited manager shares with an event, can go: they then see less, never more.
+- Inactive people stay in their teams, marked, and are never offered.
+- The list of people can be filtered by team, and shows everyone's teams.
+
+**FR-TEAM-2 Teams of an event [D].** An event can have any number of teams. They say who works on it, and so who sees it (BR-18, BR-19). An event without a team is seen by owners and unlimited managers only, and by the crew on its shifts as before.
+- Choosing a team when adding people to a shift adds that team to the event as well. The form says so.
+
+**FR-TEAM-3 Add a whole team to a shift [D].** The form for adding people offers the teams. Choosing one ticks all its active people who are not on the shift yet. Each can be unticked, and those with another shift at the time are marked (FR-CREW-6). Nobody is added without being seen first.
+- Someone who joins the team later is not added to shifts by themselves.
+
+**FR-TEAM-4 Team leaders [D].** Leaders get "My team": the open events of the teams they lead, with all shifts and crew. Rights in BR-19.
+- Someone without a login can be made leader. The team's page then says that they cannot plan until they can sign in.
+
+**FR-TEAM-5 Managers limited to teams [D].** An owner sets for each manager whether they see everything or only their teams. Rules in BR-18.
 
 ### 3.5 Equipment on events
 
@@ -220,7 +257,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Asked for a shift: event confirmed, newly assigned, or asked again | The employee | If close to the shift |
 | Taken off a shift | The employee, unless they had declined | No |
 | Location changed | Pending and accepted crew, with old and new place | No |
-| Employee declined in the app (not when a manager records it) | The manager who assigned them. If that is the person themselves, or no longer an active owner or manager: all other owners | No |
+| Employee declined in the app (not when a manager records it) | The manager or team leader who assigned them. If that is the person themselves, or someone who can no longer plan them on this event: all other owners | No |
 
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
 - **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
@@ -241,7 +278,26 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-NOT-4 In-app signals [A].** Employees see "Needs your answer" at the top of their home screen, one entry per shift, marked "time changed" where relevant. Managers use "Needs attention" (FR-EVT-7). There is no separate inbox in v1.
 
-### 3.7 PWA
+### 3.7 Google Calendar
+
+Only offered if the server has been set up for Google. The rules are in BR-20.
+
+**FR-CAL-1 Own shifts [D].** Anyone with a login can connect a Google account in their profile. It may be another one than they sign in with. Their shifts then appear there in a calendar of their own, "Shifts, <company>", and follow every change.
+- It holds shifts of confirmed events for which they were asked and have not declined. Until they answer, the title says "Not answered yet".
+- If the company's name or time zone changes, this calendar and that of FR-CAL-2 follow.
+- An entry has the event, the shift, their duty, the place and a link to the event in the app. No names of others, and no notes.
+
+**FR-CAL-2 Company calendar [D].** An owner connects one Google account in Settings. All confirmed events appear in a calendar "Events, <company>" there, with name, place, times and a link, without crew. The owner shares it in Google with whoever they like.
+- An event that is called off or cancelled disappears.
+
+**FR-CAL-3 Busy elsewhere [D].** Someone who has connected their calendar can also agree that planners see when they are busy. The form for assigning people then shows, for example, "Busy 14:00-16:00 in their own calendar".
+- It is a warning and never blocks. If Google does not answer within a few seconds, planning goes on and the form says that the calendars could not be checked.
+- The app reads busy times only: never what an appointment is, where, or with whom. It asks when the form opens and stores nothing.
+- It is a second permission, off until the person turns it on, and it can be turned off alone.
+
+**FR-CAL-4 Disconnect [D].** Disconnecting removes what is still ahead from the calendar and gives the permission back to Google. What is over stays. If Google withdraws the permission, or the person does so there, the app says so where it was connected, with a button to connect again. It finds this out within a day, also if no shift changes.
+
+### 3.8 PWA
 
 **FR-PWA-1 Installable [U].** The app can be added to the home screen on Android and iPhone and opens full screen. It is the same application as the website, not a second product.
 - iPhone has no automatic install prompt in Safari, so the app shows short "Add to Home Screen" steps. They say that the installed app may ask the person to sign in once more.
@@ -355,6 +411,30 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Confirming an event shortly before it starts therefore sends SMS to all its crew.
 - Messages leave at once, also at night [A].
 
+### Teams
+
+**BR-18 A manager limited to teams.** They see and plan only events that have one of their teams, and only people who are in one of their teams.
+- Everything else does not exist for them: not in lists, searches, the month view, "Needs attention" or by its address. The inventory is the exception: gear is shared, so they see all of it.
+- On their events they can do what a manager can: times, gear, shifts, confirming, cancelling. People of other teams on such an event are shown by name, and only someone who sees those people can assign them, take them off or answer for them.
+- Where another event matters to them, because it holds the gear or the person they want, the app says "another event" with the times, without its name or a link.
+- They leave the email and the invitation of someone who leads a team outside their own to others (FR-ACC-3).
+- A new event gets at least one of their teams, a new person too. They can add and remove only their own teams, and an event or person of theirs always keeps one.
+- Without any team they see nothing. Leaving a team never makes someone see more.
+
+**BR-19 A team leader** may plan the people of the teams they lead, on the open events of those teams. That is: assign them to shifts that exist, change their duty, take them off, ask them again, record their answer and accept an overlap. They see those people's phone numbers, to call them.
+- They see those events also while they are tentative, marked as such. This is the only exception to the rule that employees do not.
+- They cannot create or change shifts, times, gear or the event, and do not see notes about people. Other people's crew are shown by name only.
+- An owner or manager who leads a team has their own rights and needs no others.
+
+### Google
+
+**BR-20 Google calendars.**
+- The app makes calendars of its own and can touch no others: it asks Google for nothing more. Changes that someone makes to its entries in Google are not read, and are overwritten at the next change in the app.
+- A change arrives within a minute under normal conditions. If Google does not answer, the app keeps trying. The app itself never waits for Google.
+- The permission is stored encrypted, and only for calendars.
+- Deactivating a person disconnects their calendar. The company calendar is disconnected when the owner who connected it is no longer an owner.
+- The calendar is a convenience. Only the app counts: an answer is given there.
+
 ## 5. Non-functional requirements [A]
 
 | ID | Area | Requirement |
@@ -365,7 +445,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | NFR-4 | Uptime | Target 99.5% a month (about 3.6 hours down). An update may cause up to 5 minutes of downtime |
 | NFR-5 | Backup | Automatic daily database backup, a copy kept off the server, 14 days retained. At most 24 hours of data lost; restored within 4 hours. A test restore passes before launch |
 | NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords at least 12 characters and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
-| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. No IP address or browser is kept with a sign-in, and ended sessions are deleted daily. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
+| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. No IP address or browser is kept with a sign-in, and ended sessions are deleted daily. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message, and Google only what FR-CAL names, for those who connect it. A documented server command removes a former employee's personal details but keeps event history |
 | NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
 | NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale. Lists of names follow the Macedonian alphabet |
@@ -400,14 +480,15 @@ The phone's system can clear saved data to free space, so offline reading is a c
 4. **Move event**: every old and new time of the event, its gear and its shifts, with conflicts, before saving
 5. **Inventory**: searchable list with group, category and quantity
 6. **Item page**: details, units or count, upcoming bookings
-7. **People**: list, role, login status; person page with shifts
-8. **Settings** (owner only)
+7. **People**: list, role, teams, login status; person page with shifts; **Teams** with their people and leaders
+8. **Settings** (owner only), with the company calendar
 
 **Employee (phone first)**
 
 1. **My shifts**: "Needs your answer", then upcoming shifts by date
 2. **Event**: own shifts first, each with Accept / Decline; then location with map link, event times, notes, all shifts with crew names, equipment list
-3. **Profile**: own details, password, notifications on this device, install steps, sign out
+3. **My team** (team leaders only): the team's events; per event its shifts, and the team's people on them
+4. **Profile**: own details, password, Google sign-in and calendar, notifications on this device, install steps, sign out
 
 Shared: sign in, accept invitation, reset password.
 
@@ -417,7 +498,7 @@ Phases show likely order, not a promise.
 
 | Phase | Feature |
 |---|---|
-| **2: daily use** | Reminders; changing one's own sign-in email with a confirmation link; reason when declining; gear check-out and check-in, with barcode or QR labels; equipment photos; import from a spreadsheet; copy an event; saved locations; calendar feed; printable packing list |
+| **2: daily use** | Reminders; changing one's own sign-in email with a confirmation link; reason when declining; gear check-out and check-in, with barcode or QR labels; equipment photos; import from a spreadsheet; copy an event; saved locations; calendars other than Google's; printable packing list |
 | **3: deeper planning** | Kits (one entry adds a set of gear); employee availability and time off; "crew needed" numbers per shift; warning when travel time between two shifts is short; repair log; hired-in gear from other suppliers; a screen to browse the change log (changes are already recorded in v1) |
 | **4: business** | Customers, quotes, invoices and prices; hours and pay; reports |
 | **5: SaaS** | Public signup, plans and billing; one login in several companies; company branding; support tools |
@@ -437,7 +518,7 @@ Used throughout this document unless the owner says otherwise.
 7. A changed shift time cancels earlier acceptances of that shift, even for a small change. Changing only the event's own times tells and asks nobody.
 8. Own gear times may lie outside the event's gear times, and a shift may too.
 9. Crew are considered busy only during their shifts. Travel time is not included.
-10. Employees do not see tentative events at all.
+10. Employees do not see tentative events at all, except team leaders those of their team.
 11. Crew may see each other's names and shifts on a shared event, but not contact details.
 12. Default preparation and return time is 0 until the owner sets it.
 13. Hired-in gear is rare. Until phase 3, add it as temporary inventory and retire it afterwards.
@@ -447,3 +528,4 @@ Used throughout this document unless the owner says otherwise.
 17. If an event is called off while its gear is out, it stays on the calendar as "Called off", marked "Gear still out", and holds that gear until it is back.
 18. An urgent message that has reached a person on no channel after 10 minutes is shown to managers, so that someone can call.
 19. No single line or stock count is above 100,000 pieces.
+20. A team can have several leaders. A manager limited to teams sees no events without a team.

@@ -2,8 +2,11 @@
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/cn'
 import { formatRange } from '@/lib/time'
+import { usePlanNames } from './plan-names'
 import type { UnitChoice } from './queries'
 import type { EventInfo } from './section'
+
+const planned = (unit: UnitChoice) => unit.wantedBy.length + unit.hiddenPlans.length > 0
 
 /**
  * The units of an item, each with whether it is free or who has it. A confirmed event can only take free ones; a
@@ -18,11 +21,12 @@ export function UnitOptions({ units, event, type, chosen, onChange, label }: {
   label: string
 }) {
   const t = useTranslations('gear.unit')
+  const plans = usePlanNames(event.timeZone)
   const state = (unit: UnitChoice) => {
     if (unit.heldBy?.eventId === event.id) return t('here')
     if (!unit.inService) return t('outOfService')
-    if (unit.heldBy) return t('held', { event: unit.heldBy.eventName, times: formatRange(unit.heldBy.outAt, unit.heldBy.backAt, event.timeZone) })
-    return unit.wantedBy.length ? t('wanted', { events: unit.wantedBy.join(', ') }) : t('free')
+    if (unit.heldBy) return t('held', { event: unit.heldBy.eventName ?? t('anotherEvent'), times: formatRange(unit.heldBy.outAt, unit.heldBy.backAt, event.timeZone) })
+    return planned(unit) ? t('wanted', { events: plans(unit).join(', ') }) : t('free')
   }
   if (!units.length) return <p className="text-soft">{t('none')}</p>
   return (
@@ -41,7 +45,7 @@ export function UnitOptions({ units, event, type, chosen, onChange, label }: {
               <span className="min-w-0">
                 <span className="tabular-nums font-medium">{unit.label}</span>
                 {unit.condition !== 'good' && <span className="ml-2 text-sm text-soft">{t(unit.condition)}</span>}
-                <span className={cn('block text-sm leading-5', free ? (unit.wantedBy.length ? 'text-wait-ink' : 'text-go-ink') : 'text-soft')}>{state(unit)}</span>
+                <span className={cn('block text-sm leading-5', free ? (planned(unit) ? 'text-wait-ink' : 'text-go-ink') : 'text-soft')}>{state(unit)}</span>
               </span>
             </label>
           )

@@ -22,12 +22,13 @@ export function LoginSection({ person, canManage }: { person: Person; canManage:
   })
   const revoke = useAction(revokeInvitation, { done: t('revoked'), onDone: () => setMade(null) })
 
-  const { name, email, login } = person
+  const { name, email, login, sign_in_by_others: byOthers } = person
   const at = (moment: Date | null) => (moment ? formatDateTime(moment, person.company_time_zone) : '')
   const busy = invite.busy || revoke.busy
   const text = person.inactive ? t('inactive')
     : login === 'active' ? t('active', { email: person.login_email ?? '' })
     : login === 'invited' ? t('invited', { when: at(person.invited_at), until: at(person.invitation_expires_at) })
+    : byOthers ? t('byOthers', { name })
     : login === 'expired' ? t('expired', { until: at(person.invitation_expires_at) })
     : email ? t('none', { name }) : t('needsEmail', { name })
   const again = login === 'invited' || login === 'expired'
@@ -45,14 +46,18 @@ export function LoginSection({ person, canManage }: { person: Person; canManage:
         </Notice>
       )}
       {(invite.message ?? revoke.message) && <Notice tone="error">{invite.message ?? revoke.message}</Notice>}
-      {canManage && !person.inactive && login !== 'active' && email && (
+      {canManage && !person.inactive && login !== 'active' && email && (!byOthers || login === 'invited') && (
         <div className="grid gap-2">
           <div className="grid gap-2 sm:flex sm:flex-wrap">
-            <Button variant={again ? 'secondary' : 'primary'} busy={busy} onClick={() => invite.submit('email')}>{t(again ? 'sendAgain' : 'send')}</Button>
-            <Button variant="secondary" busy={busy} onClick={() => invite.submit('link')}>{t(again ? 'newLink' : 'link')}</Button>
+            {!byOthers && (
+              <>
+                <Button variant={again ? 'secondary' : 'primary'} busy={busy} onClick={() => invite.submit('email')}>{t(again ? 'sendAgain' : 'send')}</Button>
+                <Button variant="secondary" busy={busy} onClick={() => invite.submit('link')}>{t(again ? 'newLink' : 'link')}</Button>
+              </>
+            )}
             {login === 'invited' && <Button variant="quiet" busy={busy} onClick={() => revoke.submit({ id: person.id })}>{t('revoke')}</Button>}
           </div>
-          {login === 'invited' && <p className="text-sm text-soft">{t('replaces')}</p>}
+          {login === 'invited' && !byOthers && <p className="text-sm text-soft">{t('replaces')}</p>}
         </div>
       )}
     </div>

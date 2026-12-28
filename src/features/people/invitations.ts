@@ -14,7 +14,7 @@ import { formatPhone } from '@/lib/phone'
 import { smsIsOn } from '@/lib/sms'
 import { translator } from '@/messages/translator'
 import type { acceptSchema, inviteSchema, personSchema } from './schemas'
-import { changePerson } from './service'
+import { changePerson, requireSignInIsOurs } from './service'
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
@@ -31,6 +31,7 @@ export async function invitePerson(member: Member, input: z.infer<typeof inviteS
   const { email, fullName, hasPhone, contactPhone, contactEmail } = await changePerson(member, input.id, async (tx, person) => {
     if (person.userId) throw new AppError('reload') // signed up in the meantime
     if (person.deactivatedAt) throw new AppError('employee_inactive')
+    await requireSignInIsOurs(tx, member, person.id)
     if (!person.email) throw new AppError('email_needed')
     await revokeOpen(tx, person.id)
     await tx.insert(invitations).values({ companyId: member.companyId, employeeId: person.id, email: person.email, tokenHash: hashToken(token), invitedBy: member.employeeId })
@@ -69,10 +70,21 @@ export const findInvitation = (token: string) => publicQuery((tx) => find(tx, ha
 
 /**
  * Creates the login and links it to the person (FR-ACC-3). Two transactions, because the login library has its own. If
- * the second fails, the login is left over without a person: the next try deletes it and starts again. Two clicks at
- * the same moment collide in one of the steps; whoever loses looks again and finds the invitation used.
+ * the second fails, the login is left over without a person: the next try deletes it and starts again.
  */
-export async function acceptInvitation({ token, password }: z.infer<typeof acceptSchema>): Promise<void> {
+export const acceptInvitation = ({ token, password }: z.infer<typeof acceptSchema>): Promise<void> =>
+  accept(token, async (invitation, tokenHash) => {
+    const userId = await createLogin({ email: invitation.email, name: invitation.full_name, password })
+    await publicQuery((tx) => linkInvited(tx, tokenHash, userId))
+  })
+
+export const linkInvited = (tx: Tx, tokenHash: string, userId: string) => tx.execute(sql`select app.accept_invitation(${tokenHash}, ${userId})`)
+
+/**
+ * The frame of every way to accept an invitation; `create` makes the login and links it. Two clicks at the same moment
+ * collide in one of its steps; whoever loses looks again and finds the invitation used.
+ */
+export async function accept<T>(token: string, create: (invitation: Invitation, tokenHash: string) => Promise<T>): Promise<T> {
   const tokenHash = hashToken(token)
   for (let attempt = 1; ; attempt++) {
     const invitation = await findInvitation(token)
@@ -80,9 +92,7 @@ export async function acceptInvitation({ token, password }: z.infer<typeof accep
     if (invitation.login_is_linked) throw new AppError('email_in_use')
     if (invitation.login_id) await deleteLeftOver(tokenHash, invitation.login_id)
     try {
-      const userId = await createLogin({ email: invitation.email, name: invitation.full_name, password })
-      await publicQuery((tx) => tx.execute(sql`select app.accept_invitation(${tokenHash}, ${userId})`))
-      return
+      return await create(invitation, tokenHash)
     } catch (error) {
       if (attempt === 3 || !isCollision(error)) throw error
     }

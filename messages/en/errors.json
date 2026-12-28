@@ -48,9 +48,18 @@
   "email_needed": "Add an email address first.",
   "email_in_use": "This email address already has a login. Contact your company.",
   "invitation_invalid": "This invitation has expired or was already used. Ask your company for a new one.",
+  "sign_in_by_others": "Someone with wider rights looks after this person’s sign-in. Ask an owner.",
   "phone_invalid": "This is not a valid phone number. Example: 070 123 456 or +389 70 123 456.",
   "mail_not_sent": "The email could not be sent. Copy the link and send it another way.",
   "wrong_password": "The current password is not right.",
   "password_short": "Use at least 12 characters.",
-  "too_many_attempts": "Too many wrong tries. Wait 15 minutes, then try again."
+  "too_many_attempts": "Too many wrong tries. Wait 15 minutes, then try again.",
+  "team_taken": "A team with this name already exists.",
+  "team_needed": "Choose at least one team.",
+  "google_failed": "This did not work with Google. Try again.",
+  "google_cancelled": "Nothing was changed, because you did not finish at Google.",
+  "google_unknown": "Nobody here has connected this Google account. Choose another one, or sign in with your password and connect Google in your profile, also if it was connected before. No password yet? Ask your company to invite you.",
+  "google_taken": "This Google account already belongs to another login.",
+  "google_calendar_refused": "Google did not give the app permission for the calendar. Try again, and make sure that every box Google shows is ticked.",
+  "last_way_to_sign_in": "This is your only way to sign in. Set a password first."
 }

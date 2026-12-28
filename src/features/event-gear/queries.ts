@@ -1,6 +1,9 @@
 import { asc, inArray, sql, type SQL } from 'drizzle-orm'
-import { rows, type Tx } from '@/db/with-company'
 import { eventEquipment } from '@/db/schema'
+import { seesEvent } from '@/db/scope'
+import { rows, type Tx } from '@/db/with-company'
+import { hiddenNumber, ifSeen } from '@/features/events/hidden'
+import type { Member } from '@/lib/permissions'
 import { sameTimes } from './groups'
 
 export type Window = { out: Date; back: Date }
@@ -19,7 +22,9 @@ export type Clash = {
   planned: number | null
   left: number | null
   stock: number | null
+  /** Null too for an event the member may not see; `otherHidden` then has a number for it (BR-18) */
   otherEventId: string | null
+  otherHidden?: number | null
   otherEventName: string | null
   otherOutAt: Date | null
   otherBackAt: Date | null
@@ -27,7 +32,7 @@ export type Clash = {
   otherQuantity: number | null
 }
 
-const clashesOf = (tx: Tx, events: SQL) =>
+const clashesOf = (tx: Tx, member: Member, events: SQL) =>
   rows<Clash>(
     tx,
     sql`with e as materialized (${events})
@@ -36,7 +41,8 @@ const clashesOf = (tx: Tx, events: SQL) =>
                p.quantity as planned, case when p.id is not null then greatest(c.stock - (c.needed - p.quantity), 0) end as left, c.stock,
                (select sum(o.quantity)::int from event_bulk_items o
                  where o.item_id = p.item_id and o.event_id = c.other_event_id and o.booked_window = tstzrange(c.other_out_at, c.other_back_at)) as "otherQuantity",
-               c.other_event_id as "otherEventId", c.other_event_name as "otherEventName", c.other_out_at as "otherOutAt", c.other_back_at as "otherBackAt"
+               ${ifSeen(member, sql`c.other_event_id`, sql`c.other_event_id`)} as "otherEventId", ${ifSeen(member, sql`c.other_event_id`, sql`c.other_event_name`)} as "otherEventName",
+               ${hiddenNumber(member, sql`c.other_event_id`)} as "otherHidden", c.other_out_at as "otherOutAt", c.other_back_at as "otherBackAt"
           from e cross join lateral app.gear_clashes(e.id) c
           left join event_bulk_items p on p.id = c.line_id
           left join event_units l on l.id = c.line_id
@@ -46,9 +52,10 @@ const clashesOf = (tx: Tx, events: SQL) =>
     ['otherOutAt', 'otherBackAt'],
   )
 
-export const gearClashes = (tx: Tx, eventId: string): Promise<Clash[]> => clashesOf(tx, sql`select ${eventId}::uuid as id`)
-/** Of every tentative event that is still open */
-export const planClashes = (tx: Tx) => clashesOf(tx, sql`select id from events where status = 'tentative' and id in (select app.open_events())`)
+export const gearClashes = (tx: Tx, member: Member, eventId: string): Promise<Clash[]> => clashesOf(tx, member, sql`select ${eventId}::uuid as id`)
+/** Of every tentative event that is still open and that the member may see */
+export const planClashes = (tx: Tx, member: Member) =>
+  clashesOf(tx, member, sql`select id from events where status = 'tentative' and id in (select app.open_events()) and ${seesEvent(member, sql`events.id`)}`)
 
 export type GearLine = {
   id: string
@@ -125,26 +132,34 @@ export type StockItem = {
   freeIfAll: number
   /** Tentative events that want this item in the window */
   wantedBy: string[]
+  /** The same of events the member may not see: only when they have it (BR-18) */
+  hiddenPlans: Window[]
 }
 
 const range = (w: Window): SQL => sql`tstzrange(${w.out}, ${w.back})`
 
+/** Plans the member may not see, as the database gives them: without what tells which event it is */
+type HiddenPlans = { outAt: string; backAt: string }[] | null
+const hiddenWindows = (plans: HiddenPlans): Window[] => (plans ?? []).map((p) => ({ out: new Date(p.outAt), back: new Date(p.backAt) })).sort((a, b) => +a.out - +b.out || +a.back - +b.back)
+/** One entry per event and window, from bookings `b` */
+const hiddenPlans = (member: Member) => sql`jsonb_agg(distinct jsonb_build_object('event', b.event_id, 'outAt', lower(b.booked_window), 'backAt', upper(b.booked_window))) filter (where not ${seesEvent(member, sql`b.event_id`)})`
+
 /** What is free of every item, or of one, seen from an event and a gear window. One query, whatever the size of the inventory. */
-export function stockInWindow(tx: Tx, eventId: string, window: Window, itemId?: string): Promise<StockItem[]> {
-  return rows<StockItem>(tx, sql`
+export async function stockInWindow(tx: Tx, member: Member, eventId: string, window: Window, itemId?: string): Promise<StockItem[]> {
+  const found = await rows<Omit<StockItem, 'hiddenPlans'> & { hidden: HiddenPlans }>(tx, sql`
     with wanted as materialized (
-      select item_id, array_agg(distinct name order by name) as names, array_agg(unit_id) as unit_ids
-        from (select u.item_id, e.name, u.id as unit_id
+      select item_id, array_agg(distinct name order by name) filter (where ${seesEvent(member, sql`b.event_id`)}) as names, array_agg(unit_id) as unit_ids, ${hiddenPlans(member)} as hidden
+        from (select u.item_id, e.name, u.id as unit_id, b.event_id, b.booked_window
                 from events e join event_units b on b.event_id = e.id and b.booked_window && ${range(window)} join equipment_units u on u.id = b.unit_id
                where e.status = 'tentative' and e.id <> ${eventId}
               union all
-              select b.item_id, e.name, null
+              select b.item_id, e.name, null, b.event_id, b.booked_window
                 from events e join event_bulk_items b on b.event_id = e.id and b.booked_window && ${range(window)}
-               where e.status = 'tentative' and e.id <> ${eventId}) x
+               where e.status = 'tentative' and e.id <> ${eventId}) b
        group by item_id
     )
     select i.id, i.name, i.brand, i.model, i.item_group as "group", c.name as category, i.tracking,
-           s.total, greatest(s.free, 0) as free, greatest(coalesce(s.free_if_all, s.free), 0) as "freeIfAll", coalesce(w.names, '{}') as "wantedBy"
+           s.total, greatest(s.free, 0) as free, greatest(coalesce(s.free_if_all, s.free), 0) as "freeIfAll", coalesce(w.names, '{}') as "wantedBy", w.hidden
       from equipment_items i
       left join equipment_categories c on c.id = i.category_id
       left join wanted w on w.item_id = i.id
@@ -164,9 +179,11 @@ export function stockInWindow(tx: Tx, eventId: string, window: Window, itemId?: 
          where i.tracking = 'bulk') s
      where i.archived_at is null ${itemId ? sql`and i.id = ${itemId}` : sql``}
      order by lower(i.name), i.id`)
+  return found.map(({ hidden, ...item }) => ({ ...item, hiddenPlans: hiddenWindows(hidden) }))
 }
 
-export type Holder = { eventId: string; eventName: string; outAt: Date; backAt: Date }
+/** Without id and name if the member may not see the event */
+export type Holder = { eventId: string | null; eventName: string | null; outAt: Date; backAt: Date }
 export type UnitChoice = {
   id: string
   label: string
@@ -175,15 +192,18 @@ export type UnitChoice = {
   /** The confirmed event that has it in the window, or this event itself */
   heldBy: Holder | null
   wantedBy: string[]
+  hiddenPlans: Window[]
 }
 
 /** Every unit of an item that is not retired, and who has it in the window. */
-export async function unitsInWindow(tx: Tx, eventId: string, itemId: string, window: Window): Promise<UnitChoice[]> {
-  const units = await rows<Omit<UnitChoice, 'heldBy'> & Partial<Holder>>(tx, sql`
+export async function unitsInWindow(tx: Tx, member: Member, eventId: string, itemId: string, window: Window): Promise<UnitChoice[]> {
+  const units = await rows<Omit<UnitChoice, 'heldBy' | 'hiddenPlans'> & { eventId: string | null; eventName: string | null; outAt: Date | null; backAt: Date | null; hidden: HiddenPlans }>(tx, sql`
     select u.id, u.asset_label as label, u.condition, u.status = 'in_service' as "inService",
-           h.event_id as "eventId", h.name as "eventName", h.out_at as "outAt", h.back_at as "backAt",
+           ${ifSeen(member, sql`h.event_id`, sql`h.event_id`)} as "eventId", ${ifSeen(member, sql`h.event_id`, sql`h.name`)} as "eventName", h.out_at as "outAt", h.back_at as "backAt",
            array(select distinct e.name from event_units b join events e on e.id = b.event_id
-                  where b.unit_id = u.id and b.event_status = 'tentative' and b.event_id <> ${eventId} and b.booked_window && ${range(window)}) as "wantedBy"
+                  where b.unit_id = u.id and b.event_status = 'tentative' and b.event_id <> ${eventId} and b.booked_window && ${range(window)} and ${seesEvent(member, sql`b.event_id`)}) as "wantedBy",
+           (select ${hiddenPlans(member)} from event_units b
+             where b.unit_id = u.id and b.event_status = 'tentative' and b.event_id <> ${eventId} and b.booked_window && ${range(window)}) as hidden
       from equipment_units u
       left join lateral (select b.event_id, e.name, lower(b.booked_window) as out_at, upper(b.booked_window) as back_at
                            from event_units b join events e on e.id = b.event_id
@@ -191,6 +211,6 @@ export async function unitsInWindow(tx: Tx, eventId: string, itemId: string, win
                           order by b.event_id = ${eventId} desc, lower(b.booked_window) limit 1) h on true
      where u.item_id = ${itemId} and u.status <> 'retired'`, ['outAt', 'backAt'])
   return units
-    .map(({ eventId: holder, eventName, outAt, backAt, ...unit }) => ({ ...unit, heldBy: holder ? { eventId: holder, eventName: eventName!, outAt: outAt!, backAt: backAt! } : null }))
+    .map(({ eventId: holder, eventName, outAt, backAt, hidden, ...unit }) => ({ ...unit, hiddenPlans: hiddenWindows(hidden), heldBy: outAt && backAt ? { eventId: holder, eventName, outAt, backAt } : null }))
     .sort((a, b) => byLabel(a.label, b.label))
 }

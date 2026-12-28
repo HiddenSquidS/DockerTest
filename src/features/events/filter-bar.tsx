@@ -6,9 +6,10 @@ import { createContext, useContext, useState, type ComponentProps, type ReactNod
 import Link from '@/components/link'
 import { Loading } from '@/components/loading'
 import { Button, ButtonLink } from '@/components/ui/button'
-import { Input } from '@/components/ui/form'
+import { Input, Select } from '@/components/ui/form'
 import { useFilter } from '@/components/use-filter'
 import { cn } from '@/lib/cn'
+import type { Team } from '@/features/teams/queries'
 import { eventsHref, shiftMonth, type EventsFilter } from './filter'
 
 const Context = createContext<{ shown: EventsFilter; choose: (change: Partial<EventsFilter>) => void } | null>(null)
@@ -60,9 +61,21 @@ export function EventSearch() {
       {shown.view !== 'upcoming' && <input type="hidden" name="view" value={shown.view} />}
       {shown.view === 'month' && shown.month && <input type="hidden" name="month" value={shown.month} />}
       {shown.cancelled && <input type="hidden" name="cancelled" value="1" />}
+      {shown.team && <input type="hidden" name="team" value={shown.team} />}
       <Input type="search" name="q" maxLength={100} value={typed ?? shown.search} onChange={(e) => setTyped(e.target.value)} aria-label={t('label')} placeholder={t('label')} className="sm:w-72" />
       <Button type="submit" variant="secondary" className="px-3 pointer-coarse:min-w-11" aria-label={t('submit')}><Search aria-hidden /></Button>
     </form>
+  )
+}
+
+export function TeamFilter({ teams }: { teams: Team[] }) {
+  const t = useTranslations('events.search')
+  const { shown, choose } = useShown()
+  return (
+    <Select aria-label={t('team')} className="sm:w-48" value={shown.team} onChange={(e) => choose({ team: e.target.value })}>
+      <option value="">{t('allTeams')}</option>
+      {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+    </Select>
   )
 }
 

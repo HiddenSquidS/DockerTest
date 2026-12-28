@@ -1,0 +1,71 @@
+{
+  "title": "Teams",
+  "tabs": {
+    "label": "People and teams",
+    "people": "People",
+    "teams": "Teams"
+  },
+  "problems": {
+    "name": "Enter a name.",
+    "tooLong": "This is too long."
+  },
+  "list": {
+    "new": "New team",
+    "people": "{count, plural, =0 {Nobody yet} one {# person} other {# people}}",
+    "inactive": "{count} inactive",
+    "leaders": "{count, plural, one {Leader: {names}} other {Leaders: {names}}}",
+    "noLeader": "No leader",
+    "emptyTitle": "No teams yet",
+    "emptyText": "A team is a group of people who work together, for example the sound crew. You can add a whole team to a shift at once, let someone lead it, or limit a manager to it."
+  },
+  "form": {
+    "newTitle": "New team",
+    "name": "Name",
+    "nameHint": "For example Sound crew",
+    "create": "Create team",
+    "created": "{name} created. Now add its people.",
+    "rename": "Rename",
+    "renameTitle": "Rename team",
+    "renamed": "Team renamed"
+  },
+  "delete": {
+    "button": "Delete team",
+    "title": "Delete {name}?",
+    "people": "{count, plural, =0 {Nobody is in this team.} one {Its one person stays, with all their shifts. Only the team goes.} other {Its # people stay, with all their shifts. Only the team goes.}}",
+    "events": "{count, plural, one {Its open event stays too, but without this team.} other {Its # open events stay too, but without this team.}} Only owners, managers who see everything, and the crew on its shifts see an event without a team.",
+    "leaders": "{count, plural, one {{names} no longer leads it and no longer plans} other {{names} no longer lead it and no longer plan}} its people.",
+    "limited": "{count, plural, one {{names} sees only their teams, and this is the last one. They will see no events or people until they are in another team.} other {{names} see only their teams, and this is the last one for each of them. They will see no events or people until they are in another team.}}",
+    "deleted": "{name} deleted"
+  },
+  "people": {
+    "title": "People",
+    "leaderText": "A leader puts the people of this team on shifts of its events, takes them off, and records their answers. They see these people’s phone numbers, but cannot change events, shifts or equipment.",
+    "add": "Add people",
+    "addTo": "Add people to {name}",
+    "search": "Search by name, phone or email",
+    "noMatch": "Nobody matches.",
+    "found": "{count, plural, one {# person} other {# people}}",
+    "everybody": "Everyone who is active is in this team already.",
+    "addPerson": "Add a new person",
+    "submit": "{count, plural, =0 {Add people} one {Add 1 person} other {Add # people}}",
+    "added": "{count, plural, one {1 person added} other {# people added}}",
+    "leader": "Leader",
+    "leaderOf": "Leader: {name}",
+    "noLogin": "Cannot sign in yet, so cannot plan. <link>Invite them first.</link>",
+    "madeLeader": "{name} now leads this team",
+    "noLeader": "{name} no longer leads this team",
+    "onlyOwner": "Only an owner can change the teams of this manager, because they decide what the manager sees.",
+    "remove": "Remove",
+    "removeNamed": "Remove {name} from this team",
+    "removed": "{name} is no longer in this team",
+    "lastTitle": "Remove {name} from their last team?",
+    "lastText": "{name} is a manager who sees only their teams. Without a team they see no events and no people. Add them to another team, or let them see everything on their own page.",
+    "emptyTitle": "Nobody in this team yet",
+    "emptyText": "Add the people who belong to it. Someone can be in several teams."
+  },
+  "events": {
+    "title": "Next events",
+    "none": "No events ahead. Choose this team on an event to put it here.",
+    "all": "All events of this team"
+  }
+}

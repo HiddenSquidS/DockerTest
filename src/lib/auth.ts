@@ -1,13 +1,15 @@
 import { eq, sql } from 'drizzle-orm'
-import { betterAuth, type BetterAuthOptions } from 'better-auth'
+import { betterAuth, type BetterAuthOptions, type GenericEndpointContext } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from '@/db/client'
 import { toSafeError } from '@/db/errors'
 import { pushSubscriptions } from '@/db/schema'
 import * as authTables from '@/db/schema/auth'
 import { publicQuery, rows, withCompany } from '@/db/with-company'
+import { googleIsOn } from '@/google/client'
+import { readIdToken } from '@/google/id-token'
 import { translator } from '@/messages/translator'
-import { appUrl } from './env'
+import { appUrl, env } from './env'
 import { errorFields, log } from './log'
 import { clearAttempts } from './login-limit'
 import { mailErrorCode, sendMail } from './mail'
@@ -74,9 +76,27 @@ const options = (allowSignUp: boolean) =>
         await endResetLinks(user.id)
       },
     },
+    // The library only makes the session for a Google account that is connected already. Who gets in, and the way to
+    // Google and back, are ours (src/google, src/features/google), so it must neither create nor connect nor store anything.
+    socialProviders: googleIsOn()
+      ? {
+          google: {
+            clientId: env('GOOGLE_CLIENT_ID'),
+            clientSecret: env('GOOGLE_CLIENT_SECRET'),
+            disableSignUp: true,
+            verifyIdToken: async (token: string, nonce?: string) => (await readIdToken(token, nonce ?? '')) !== null,
+          },
+        }
+      : {},
+    account: { accountLinking: { enabled: false }, updateAccountOnSignIn: false },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
-    // Nothing reads the address and browser of a sign-in, so they are not kept (NFR-7).
-    databaseHooks: { session: { create: { before: async () => ({ data: { ipAddress: null, userAgent: null } }) } } },
+    databaseHooks: {
+      // Nothing reads the address and browser of a sign-in, so they are not kept (NFR-7).
+      session: { create: { before: async () => ({ data: { ipAddress: null, userAgent: null } }) } },
+      // The only verifications here are reset links. An expired one is just tidied up; any other goes because it is being used.
+      verification: { delete: { before: async (link, context) => void (link.expiresAt > new Date() && (await endGoogle(link.value, context!))) } },
+      account: { update: { before: async (_change, context) => void (context?.path === '/change-password' && (await endOthers(context))) } },
+    },
     // By address. The limit per account is in login-limit.ts.
     rateLimit: {
       enabled: process.env.NODE_ENV === 'production' && process.env.AUTH_RATE_LIMIT !== 'off',
@@ -103,7 +123,35 @@ export const signUpAuth = betterAuth(options(true))
 /** Every open link to set a new password. The value of a verification is the login's id. */
 export const endResetLinks = (userId: string) => publicQuery((tx) => tx.delete(authTables.verifications).where(eq(authTables.verifications.value, userId)))
 
-async function stopPush(userId: string) {
+/**
+ * A new password, by a link or in the profile, ends the way in through Google too (FR-ACC-4): someone who found the phone
+ * unlocked could have connected their own account. Only a first password leaves the account that the invitation was
+ * accepted with: the login was made with it in one transaction, so both have the same time. Everything connected later
+ * came with an email that promises this way out.
+ * Runs in the library's transaction, before it uses up the link or saves the password: the old state can still be seen,
+ * and all of it happens or nothing. Writing to the login locks it, as connecting does (src/features/google/service.ts).
+ */
+async function endGoogle(userId: string, { context: { internalAdapter } }: GenericEndpointContext) {
+  const login = await internalAdapter.updateUser(userId, { updatedAt: new Date() })
+  const accounts = await internalAdapter.findAccounts(userId)
+  const hadPassword = accounts.some((a) => a.providerId === 'credential' && a.password)
+  for (const a of accounts) {
+    if (a.providerId === 'google' && (hadPassword || a.createdAt.getTime() !== login.createdAt.getTime())) await internalAdapter.deleteAccount(a.id)
+  }
+}
+
+/**
+ * A new password in the profile: Google, and every session but this one. With the password in one transaction, so that a
+ * stranger who is at Google at this moment has no session any more to connect their account with.
+ */
+async function endOthers(context: GenericEndpointContext) {
+  const { internalAdapter, session } = context.context
+  await endGoogle(session!.user.id, context)
+  for (const { token } of await internalAdapter.listSessions(session!.user.id)) if (token !== session!.session.token) await internalAdapter.deleteSession(token)
+}
+
+/** On every device of this login. One that is still signed in gets push again when a page is loaded there (DeviceSync). */
+export async function stopPush(userId: string) {
   const companies = await publicQuery((tx) =>
     rows<{ company_id: string; employee_id: string }>(tx, sql`select company_id, employee_id from app.companies_of_user(${userId})`),
   )

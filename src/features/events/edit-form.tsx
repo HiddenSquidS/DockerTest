@@ -8,19 +8,22 @@ import { Actions } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Checkbox } from '@/components/ui/form'
 import { Panel, SectionHeader } from '@/components/ui/page'
+import type { Team } from '@/features/teams/queries'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { formatRange } from '@/lib/time'
 import { editEventAction, tryEditAction } from './actions'
-import { checkDetails, focusFirstError, NotesField, PlaceFields, useProblemText, type Details } from './form-parts'
+import { checkDetails, focusFirstError, NotesField, PlaceFields, TeamsField, useProblemText, type Details } from './form-parts'
 import { typedRange } from './format'
 import { gearIsOut, outsideGearTimes, proposeEdit, readTimes, toInput, type EventPlan } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
-export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventPlan; saved: Details; calledOff: boolean; now: Date }) {
+/** `teams`: those of the event, `choices`: those that can be chosen. Both without teams that this manager may not see. */
+export function EditForm({ plan, saved, teams, choices, teamNeeded, calledOff, now: opened }: { plan: EventPlan; saved: Details; teams: string[]; choices: Team[]; teamNeeded: boolean; calledOff: boolean; now: Date }) {
   const t = useTranslations('events')
   const common = useTranslations('common')
   const zone = plan.timeZone
   const [details, setDetails] = useState(saved)
+  const [chosen, setChosen] = useState(teams)
   const [typed, setTyped] = useState<{ start: LocalTime; end: LocalTime; gearOut?: LocalTime; gearBack?: LocalTime }>(() => ({
     start: writeLocalTime(new Date(plan.start), zone),
     end: writeLocalTime(new Date(plan.end), zone),
@@ -34,13 +37,15 @@ export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventP
   const { changes, problems } = readTimes(plan, input, now)
   const problem = useProblemText(problems, tried)
   const timesChanged = Boolean(changes.start || changes.end || changes.gearOut || changes.gearBack || changes.items.length)
-  const changed = timesChanged || (Object.keys(saved) as (keyof Details)[]).some((key) => details[key].trim() !== saved[key])
+  const teamChanges = { add: chosen.filter((id) => !teams.includes(id)), remove: teams.filter((id) => !chosen.includes(id)) }
+  const noTeam = teamNeeded && !chosen.length
+  const changed = timesChanged || teamChanges.add.length > 0 || teamChanges.remove.length > 0 || (Object.keys(saved) as (keyof Details)[]).some((key) => details[key].trim() !== saved[key])
   const errors = checkDetails(details)
-  const ready = changed && !problems.length && !Object.keys(errors).length
+  const ready = changed && !noTeam && !problems.length && !Object.keys(errors).length
   const state = useSaveTimes({
     eventId: plan.eventId,
     clock: [now, setNow],
-    input: ready ? { eventId: plan.eventId, version: plan.version, ...details, ...input } : null,
+    input: ready ? { eventId: plan.eventId, version: plan.version, ...details, ...input, teams: teamChanges } : null,
     look: tryEditAction,
     save: editEventAction,
     done: (count) => t('edit.done', { count }),
@@ -61,6 +66,7 @@ export function EditForm({ plan, saved, calledOff, now: opened }: { plan: EventP
       <Panel className="grid gap-5">
         <SectionHeader title={t('edit.details')} className="mb-0" />
         <PlaceFields details={details} errors={errors} onChange={change} />
+        <TeamsField teams={choices} value={chosen} onChange={setChosen} needed={teamNeeded} missing={noTeam} />
         <NotesField details={details} errors={errors} onChange={change} />
       </Panel>
       <Panel className="grid gap-5">

@@ -25,6 +25,10 @@ x-mail: &mail
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   MAIL_FROM: ${MAIL_FROM:?}
 
+x-google: &google
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
 services:
   caddy:
     <<: *service
@@ -42,7 +46,7 @@ services:
     <<: *app
     command: ['node', 'server.js']
     environment:
-      <<: *mail
+      <<: [*mail, *google]
       SERVICE_NAME: web
       APP_URL: https://${DOMAIN:?}
       DATABASE_URL: postgres://app:${APP_PASSWORD:?}@db:5432/eventapp
@@ -65,10 +69,11 @@ services:
     <<: *app
     command: ['node', 'worker.mjs']
     environment:
-      <<: *mail
+      <<: [*mail, *google]
       SERVICE_NAME: worker
       APP_URL: https://${DOMAIN:?}
       DATABASE_URL: postgres://app:${APP_PASSWORD:?}@db:5432/eventapp
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?} # opens the stored permissions for Google Calendar
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?}
       VAPID_SUBJECT: ${VAPID_SUBJECT:?}

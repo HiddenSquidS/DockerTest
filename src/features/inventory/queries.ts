@@ -2,6 +2,7 @@ import { and, eq, exists, gt, ilike, inArray, isNotNull, isNull, ne, or, sql, ty
 import { z } from 'zod'
 import { equipmentCategories, equipmentItems, equipmentUnits, eventBulkItems, eventEquipment, events, eventUnits } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
+import { hiddenNumber, ifSeen } from '@/features/events/hidden'
 import { requireManager, type Member } from '@/lib/permissions'
 import type { BookingLine } from './bookings'
 import { compareLabels } from './labels'
@@ -74,12 +75,17 @@ export async function listCategories(member: Member) {
 }
 export type Category = Awaited<ReturnType<typeof listCategories>>[number]
 
-/** Lines of current and future events that are not cancelled (FR-INV-6), soonest first. */
-export function currentBookings(tx: Tx, where: SQL | undefined): Promise<BookingLine[]> {
+/**
+ * Lines of current and future events that are not cancelled (FR-INV-6), soonest first. The inventory is for every manager,
+ * so also those of events that a limited one may not see: without what tells which event it is (BR-18).
+ */
+export function currentBookings(tx: Tx, member: Member, where: SQL | undefined): Promise<BookingLine[]> {
   const g = eventEquipment
+  const event = sql`events.id`
   return tx
     .select({
-      eventId: events.id, eventName: events.name, locationName: events.locationName, status: events.status, calledOff: sql<boolean>`${events.calledOffAt} is not null`, timeZone: events.timeZone,
+      eventId: ifSeen<string>(member, event, event), hidden: hiddenNumber(member, event), eventName: ifSeen<string>(member, event, sql`events.name`), locationName: ifSeen<string>(member, event, sql`events.location_name`),
+      status: events.status, calledOff: sql<boolean>`${events.calledOffAt} is not null`, timeZone: events.timeZone,
       gearOutAt: g.gearOutAt, gearBackAt: g.gearBackAt, unitId: g.unitId, assetLabel: g.assetLabel, quantity: g.quantity,
       state: sql<BookingLine['state']>`case when ${equipmentItems.archivedAt} is not null then 'archived' else coalesce(${equipmentUnits.status}, 'in_service') end`,
     })
@@ -127,7 +133,7 @@ export async function getItem(member: Member, id: string) {
     return {
       ...item,
       units: units.sort((a, b) => compareLabels(a.assetLabel, b.assetLabel)),
-      bookings: await currentBookings(tx, eq(eventEquipment.itemId, id)),
+      bookings: await currentBookings(tx, member, eq(eventEquipment.itemId, id)),
       peak: peak!,
       used: await itemWasUsed(tx, id),
     }

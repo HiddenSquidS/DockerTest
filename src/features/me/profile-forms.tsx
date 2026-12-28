@@ -53,12 +53,13 @@ export function DetailsForm({ profile, isOwner, smsOn }: { profile: Profile; isO
   )
 }
 
-export function PasswordForm({ signInEmail, vapidKey }: { signInEmail: string; vapidKey: string }) {
+/** `google`: Google is connected to sign in with, and a new password disconnects it. */
+export function PasswordForm({ signInEmail, vapidKey, google }: { signInEmail: string; vapidKey: string; google: boolean }) {
   const t = useTranslations('me.profile')
   const [show, setShow] = useState(false)
   const [round, setRound] = useState(0) // a new form after success, so that no password stays on the screen
   const change = useAction(changePassword, {
-    done: t('passwordChanged'),
+    done: t(google ? 'passwordChangedGoogle' : 'passwordChanged'),
     onDone: () => {
       setRound(round + 1)
       renewPush(vapidKey).catch(() => {}) // the change stopped push everywhere; this device is still ours
@@ -79,6 +80,7 @@ export function PasswordForm({ signInEmail, vapidKey }: { signInEmail: string; v
         }}
       >
         {code && code !== 'wrong_password' && code !== 'password_short' && <Notice tone="error">{change.message}</Notice>}
+        {google && <p className="-mt-3 text-soft">{t('passwordEndsGoogle')}</p>}
         <input type="text" name="username" autoComplete="username" defaultValue={signInEmail} readOnly hidden />
         <Field label={t('current')} error={code === 'wrong_password' && change.message}>{(p) => <Input {...p} name="current" type={type} autoComplete="current-password" maxLength={128} required />}</Field>
         <Field label={t('next')} hint={t('nextHint')} error={code === 'password_short' && change.message}>{(p) => <Input {...p} name="next" type={type} autoComplete="new-password" maxLength={128} required />}</Field>

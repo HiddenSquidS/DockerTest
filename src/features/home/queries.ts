@@ -1,16 +1,17 @@
 import { sql } from 'drizzle-orm'
+import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany } from '@/db/with-company'
 import type { CrewCounts } from '@/features/event-crew/crew-strip'
 import { calledOffMark, type CalledOffMark } from '@/features/events/queries'
 import { requireManager, type Member } from '@/lib/permissions'
 
-/** What the company has set up so far */
+/** What has been set up so far, as far as the member sees it */
 export async function getSetup(member: Member) {
   requireManager(member)
   const [setup] = await withCompany(member.companyId, member.userId, (tx) =>
     rows<{ timeZone: string; items: number; people: number; anyEvent: boolean }>(tx, sql`
       select c.time_zone as "timeZone", (select count(*)::int from equipment_items where archived_at is null) as items,
-             (select count(*)::int from employees where deactivated_at is null and id <> ${member.employeeId}) as people, exists (select from events) as "anyEvent"
+             (select count(*)::int from employees where deactivated_at is null and id <> ${member.employeeId} and ${seesPerson(member, sql`employees.id`)}) as people, exists (select from events where ${seesEvent(member, sql`events.id`)}) as "anyEvent"
         from companies c where c.id = ${member.companyId}`),
   )
   return setup!
@@ -26,7 +27,7 @@ export async function getNextEvents(member: Member): Promise<NextEvent[]> {
     rows<Row>(tx, sql`
       with next as materialized (
         select e.*, ${calledOffMark} as mark from events e
-         where status <> 'cancelled' and id in (select app.open_events()) order by starts_at, id limit 8)
+         where status <> 'cancelled' and id in (select app.open_events()) and ${seesEvent(member, sql`e.id`)} order by starts_at, id limit 8)
       select e.id, e.name, e.location_name as place, e.status, e.mark, e.time_zone, e.starts_at, e.ends_at, (select count(*)::int from event_shifts s where s.event_id = e.id) as shifts, c.*
         from next e cross join lateral (
           select count(*) filter (where a.response = 'accepted')::int as accepted, count(*) filter (where a.response = 'pending' and a.asked_at is not null)::int as waiting,

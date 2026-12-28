@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { NotificationKind } from '@/db/schema'
+import type { Role } from '@/lib/permissions'
 import { eventMail } from './mail'
 import { namedIn, type Change, type Message } from './message'
 import { pushPayload } from './push'
@@ -20,7 +21,7 @@ const change = (kind: NotificationKind, over: Partial<Change> = {}): Change => (
 type Over = Partial<Omit<Message, 'person' | 'event' | 'company'>> & { person?: Partial<Message['person']>; event?: Partial<Message['event']>; company?: Partial<Message['company']> }
 const message = (changes: Change[], { person, event, company, ...over }: Over = {}): Message => ({
   id: '0b0f4a58-5a5e-4a63-9d3c-0d5f2a1c9e11', companyId: 'c', isUrgent: true, changes, seesEvent: true, upTo: '2027-01-10 12:00:00+00',
-  person: { name: 'Ana Ilievska', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
+  person: { name: 'Ana Ilievska', role: 'employee', email: 'ana@example.com', phone: '+38970200002', hasLogin: true, isActive: true, devices: [], ...person },
   event: { id: 'e1', name: 'Summer Stage', place: { name: 'City Park', address: null }, timeZone: 'Europe/Skopje', ...skopje('12', '20:00', '23:00'), ...event },
   company: { name: 'Company A', phone: '+38970123456', contactEmail: null, timeZone: 'Europe/Skopje', ...company },
   ...over,
@@ -149,8 +150,10 @@ describe('push', () => {
   })
   test('addresses: My shifts when no longer on the event; the event page for managers', () => {
     expect(pushPayload(message([change('removed')], { seesEvent: false })).notification.navigate).toBe('https://crew.example.com/me')
-    const declined = pushPayload(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' })).notification
+    const saidNo = (role: Role) => pushPayload(message([change('declined', { was: undefined })], { person: { role }, declinedBy: 'Filip Dimov' })).notification
+    const declined = saidNo('manager')
     expect(declined).toMatchObject({ title: 'Filip Dimov declined', body: 'Summer Stage: Fri 12 Mar 18:00–23:00', navigate: 'https://crew.example.com/events/e1' })
+    expect(saidNo('employee').navigate).toBe('https://crew.example.com/team/events/e1') // a team leader
   })
   test('new times do not hide a new place', () => {
     const moved = message([change('times_changed'), change('location_changed'), change('assigned')], { oldPlace: { name: 'City Hall', address: null } })
@@ -233,7 +236,7 @@ Times are local time at the event (Europe/Skopje).
     expect(smsText(message([change('cancelled', { was, now: undefined })], event))).toContain('Shift cancelled at Summer Stage: Fri 12 Mar 18:00-23:00.')
   })
   test('to a manager: who said no, and what can be done', () => {
-    const { subject, text } = eventMail(message([change('declined', { was: undefined })], { declinedBy: 'Filip Dimov' }))
+    const { subject, text } = eventMail(message([change('declined', { was: undefined })], { person: { role: 'owner' }, declinedBy: 'Filip Dimov' }))
     expect(subject).toBe('Filip Dimov declined: Summer Stage')
     expect(text).toContain('Open the event: https://crew.example.com/events/e1')
     expect(text).not.toContain('Questions?')

@@ -1,32 +1,46 @@
 import { eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { saveEvent } from '@/db/save-event'
+import { requirePerson } from '@/db/scope'
 import { companies, employees } from '@/db/schema'
 import { sessions } from '@/db/schema/auth'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
+import { leadsElsewhere } from '@/features/teams/queries'
+import { isInTeam, saveTeamsOf } from '@/features/teams/service'
 import { AppError } from '@/lib/errors'
-import { requireCanManage, requireManager, requireOwner, type Member } from '@/lib/permissions'
+import { requireCanManage, requireManager, requireOwner, requireSeesAll, type Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
 import type { deactivateSchema, editPersonSchema, PersonInput, personSchema } from './schemas'
 
 type Person = typeof employees.$inferSelect
 
 /**
- * Every change to an existing person: checks that this member may change them, and that nobody else does at the same
- * moment. The company's turn comes first, the same order as every save on an event.
+ * Every change to an existing person: checks that this member sees them and may change them, and that nobody else does
+ * at the same moment. The company's turn comes first, the same order as every save on an event.
  */
 export async function changePerson<T>(member: Member, id: string, fn: (tx: Tx, person: Person) => Promise<T>): Promise<T> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    await tx.execute(sql`select app.lock_gear()`)
+    await takeTurn(tx, member)
     const [person] = await tx.select().from(employees).where(eq(employees.id, id)).for('update')
     if (!person) throw new AppError('not_found')
+    await requirePerson(tx, member, person.id)
     requireCanManage(member, person)
     return fn(tx, person)
   })
 }
 
-async function columns(tx: Tx, input: PersonInput) {
+/**
+ * Whoever holds the email address or the link of someone can sign in as them. So a limited manager leaves both alone for
+ * someone who leads a team outside their own: they would get to see its events and people (FR-ACC-3).
+ */
+export async function requireSignInIsOurs(tx: Tx, member: Member, employeeId: string) {
+  const [found] = await rows<{ elsewhere: boolean }>(tx, sql`select ${leadsElsewhere(member, sql`${employeeId}::uuid`)} as elsewhere`)
+  if (found!.elsewhere) throw new AppError('sign_in_by_others')
+}
+
+async function columns(tx: Tx, input: PersonInput, before?: Person) {
   const [company] = await tx.select({ country: companies.country }).from(companies)
   return {
     fullName: input.fullName,
@@ -34,22 +48,34 @@ async function columns(tx: Tx, input: PersonInput) {
     email: input.email.toLowerCase() || null,
     phone: normalizePhone(input.phone, company!.country),
     notes: input.notes || null,
+    seesOnlyTeams: input.role === 'manager' && (input.seesOnlyTeams ?? before?.seesOnlyTeams ?? false), // the limit ends with the role
   }
 }
 
 export async function createPerson(member: Member, input: PersonInput): Promise<{ id: string }> {
   requireCanManage(member, input)
   return withCompany(member.companyId, member.userId, async (tx) => {
-    const [person] = await tx.insert(employees).values({ companyId: member.companyId, ...(await columns(tx, input)) }).returning({ id: employees.id })
-    return person!
+    await takeTurn(tx, member)
+    const [person] = await tx.insert(employees).values({ companyId: member.companyId, ...(await columns(tx, input)) }).returning()
+    await saveTeamsOf(tx, member, person!.id, input.teams ?? { shown: [], chosen: [] })
+    if (person!.seesOnlyTeams && !(await isInTeam(tx, person!.id))) throw new AppError('team_needed')
+    return { id: person!.id }
   })
 }
 
-/** A new email cancels an open invitation (database trigger). It does not change the address someone signs in with. */
+/**
+ * A new email cancels an open invitation (database trigger). It does not change the address someone signs in with.
+ * Someone limited to teams needs one, unless their last one has gone before: then a new phone number can still be saved.
+ */
 export async function editPerson(member: Member, input: z.infer<typeof editPersonSchema>): Promise<void> {
   await changePerson(member, input.id, async (tx, person) => {
     if (input.role !== person.role) requireOwner(member)
-    await tx.update(employees).set(await columns(tx, input)).where(eq(employees.id, person.id))
+    const sawNothing = person.seesOnlyTeams && !(await isInTeam(tx, person.id))
+    const now = await columns(tx, input, person)
+    if (now.email !== person.email) await requireSignInIsOurs(tx, member, person.id)
+    await tx.update(employees).set(now).where(eq(employees.id, person.id))
+    if (input.teams) await saveTeamsOf(tx, member, person.id, input.teams)
+    if (now.seesOnlyTeams && !sawNothing && !(await isInTeam(tx, person.id))) throw new AppError('team_needed')
   })
 }
 
@@ -58,6 +84,7 @@ export async function editPerson(member: Member, input: z.infer<typeof editPerso
  * database cancels an open invitation and removes the devices.
  */
 export async function deactivatePerson(member: Member, input: z.infer<typeof deactivateSchema>): Promise<void> {
+  requireSeesAll(member) // their shifts may be on any event
   await changePerson(member, input.id, async (tx, person) => {
     if (person.deactivatedAt) throw new AppError('reload')
     const open = await rows<{ shift_id: string; event_id: string }>(
@@ -79,5 +106,6 @@ export async function deactivatePerson(member: Member, input: z.infer<typeof dea
 }
 
 export async function reactivatePerson(member: Member, input: z.infer<typeof personSchema>): Promise<void> {
+  requireSeesAll(member)
   await changePerson(member, input.id, (tx, person) => tx.update(employees).set({ deactivatedAt: null }).where(eq(employees.id, person.id)))
 }

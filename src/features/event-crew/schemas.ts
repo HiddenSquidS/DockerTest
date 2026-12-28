@@ -19,6 +19,8 @@ export const shiftSchema = z.object({ eventId: id, shiftId: id })
 export const assignSchema = z.object({
   eventId: id,
   places: z.array(z.object({ shiftId: id, employeeId: id, duty })).min(1),
+  /** Whole teams that were chosen in the form: they work on the event too (FR-TEAM-2). `places` names their people one by one. */
+  teams: z.array(id).optional(),
   allowed,
 })
 export const placeSchema = shiftSchema.extend({ employeeId: id })
