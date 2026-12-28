@@ -1,0 +1,38 @@
+import { eq, sql } from 'drizzle-orm'
+import { getCountries } from 'libphonenumber-js'
+import type { z } from 'zod'
+import { companies } from '@/db/schema'
+import { rows, withCompany } from '@/db/with-company'
+import { AppError } from '@/lib/errors'
+import { requireOwner, type Member } from '@/lib/permissions'
+import { normalizePhone } from '@/lib/phone'
+import type { settingsSchema } from './schemas'
+
+export async function getSettings(member: Member) {
+  requireOwner(member)
+  return withCompany(member.companyId, member.userId, async (tx) => {
+    const [company] = await tx.select().from(companies)
+    const zones = await rows<{ name: string }>(tx, sql`select name from pg_timezone_names where app.is_time_zone(name) order by name`)
+    return { company: company!, timeZones: zones.map((z) => z.name), countries: getCountries() }
+  })
+}
+
+/** The new times and hours count from now on: existing events and messages keep theirs, and so do saved phone numbers. */
+export async function saveSettings(member: Member, input: z.output<typeof settingsSchema>): Promise<void> {
+  requireOwner(member)
+  if (!getCountries().some((c) => c === input.country)) throw new AppError('invalid')
+  await withCompany(member.companyId, member.userId, async (tx) => {
+    const [zone] = await rows<{ ok: boolean }>(tx, sql`select app.is_time_zone(${input.timeZone}) as ok`)
+    if (!zone!.ok) throw new AppError('invalid')
+    await tx.update(companies).set({
+      name: input.name,
+      timeZone: input.timeZone,
+      defaultPrepMinutes: input.prepMinutes,
+      defaultReturnMinutes: input.returnMinutes,
+      urgentNoticeHours: input.urgentHours,
+      country: input.country,
+      contactPhone: normalizePhone(input.contactPhone, input.country)!,
+      contactEmail: input.contactEmail.toLowerCase() || null,
+    }).where(eq(companies.id, member.companyId))
+  })
+}
