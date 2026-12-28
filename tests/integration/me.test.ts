@@ -2,11 +2,12 @@ import { and, eq, sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { POST as authRoute } from '@/app/api/auth/[...all]/route'
 import { saveEvent } from '@/db/save-event'
-import { employees, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
+import { employees, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { publicQuery, rows } from '@/db/with-company'
-import { answerSchema, pushSchema } from '@/features/me/schemas'
+import { answerSchema, profileSchema, pushSchema } from '@/features/me/schemas'
 import { myEvent, myEvents, myProfile } from '@/features/me/queries'
 import { answerShift, changePassword, removePush, savePush, updateProfile } from '@/features/me/service'
+import { deactivatePerson } from '@/features/people/service'
 import { createLogin } from '@/lib/create-login'
 import { toAppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
@@ -106,6 +107,15 @@ describe('what a crew member sees', () => {
     expect((await myEvent(ana.member, event.id)).event.shifts[0]!.mine).toMatchObject({ answer: 'pending', again: 'asked_again' })
   })
 
+  test('cancelled, restored and cancelled again: still there for those who had been asked, not for those added in between', async () => {
+    const { event, shift } = await planned(c, [ana], 'cancelled')
+    await setStatus(c, event.id, 'tentative')
+    await assign(c, shift, [ben])
+    await setStatus(c, event.id, 'cancelled')
+    expect((await myEvents(ana.member)).events.find((e) => e.id === event.id)).toMatchObject({ cancelled: true, shifts: [{ mine: { answer: 'pending' } }] })
+    expect(await seen(ben.member)).not.toContain(event.id)
+  })
+
   test('a past event is not in the list, but opens', async () => {
     const past = await planned(c, [ana], 'confirmed', { inHours: -10, hours: 4 })
     expect(await seen(ana.member)).not.toContain(past.event.id)
@@ -125,6 +135,13 @@ describe('what a crew member sees', () => {
     expect(before.shifts[0]!.crew).toEqual([{ name: 'Ana Crew', duty: null, me: true }, { name: 'Ben Crew', duty: null, me: false }])
     expect(before.gear.map((g) => [g.item, g.quantity, g.labels.length, g.ownTimes])).toEqual([['Cable drum', 7, 0, false], ['Vox AC30', 1, 1, true], ['Vox AC30', 2, 2, false]])
     expect(before.gear[1]).toMatchObject({ gearOutAt: own.ownGearOutAt.toISOString() })
+    await c.run((tx) => tx.delete(eventUnits).where(eq(eventUnits.eventId, event.id)))
+    const lamps = await c.unitItem('Lamp', 12)
+    await c.run(async (tx) => {
+      for (const [i, u] of lamps.units.entries()) await tx.update(equipmentUnits).set({ assetLabel: `L-${i + 1}` }).where(eq(equipmentUnits.id, u.id))
+      await tx.insert(eventUnits).values(lamps.units.map((u) => ({ companyId: c.companyId, eventId: event.id, unitId: u.id })))
+    })
+    expect((await myEvent(ana.member, event.id)).event.gear[1]!.labels).toEqual(Array.from({ length: 12 }, (_, i) => `L-${i + 1}`)) // L-2 before L-10
 
     await say(ben.member, shift, 'declined')
     expect((await myEvent(ana.member, event.id)).event.shifts[0]!.crew.map((p) => p.name)).toEqual(['Ana Crew'])
@@ -222,7 +239,37 @@ describe('answering a shift', () => {
   })
 })
 
+describe('someone who was deactivated while their request was on its way', () => {
+  const person = () => c.person({ fullName: 'Gone Soon' })
+  const deactivate = (id: string, shift: Shift) => deactivatePerson(c.owner, { id, shiftIds: [shift.id] })
+
+  test('cannot answer or register a device any more', async () => {
+    const gone = await person()
+    const { shift } = await planned(c, [gone])
+    await deactivate(gone.id, shift)
+    await expect(say(gone.member, shift, 'accepted')).rejects.toMatchObject({ code: 'not_signed_in' })
+    await expect(savePush(gone.member, device('https://fcm.googleapis.com/fcm/send/gone'))).rejects.toMatchObject({ code: 'not_signed_in' })
+    expect((await answerOf(c, shift, gone)).response).toBe('declined')
+    expect(await devices(gone.id)).toEqual([])
+  })
+
+  test('at the same moment: never ends as accepted', async () => {
+    for (let i = 0; i < 12; i++) {
+      const gone = await person()
+      const { shift } = await planned(c, [gone])
+      const [, deactivated] = await Promise.allSettled([say(gone.member, shift, 'accepted'), deactivate(gone.id, shift)])
+      expect(deactivated.status).toBe('fulfilled')
+      expect((await answerOf(c, shift, gone)).response).toBe('declined')
+    }
+  })
+})
+
 describe('own profile', () => {
+  test('a name that a manager could not save either is refused', () => {
+    expect(profileSchema.safeParse({ fullName: 'x'.repeat(121), phone: '' }).success).toBe(false)
+    expect(profileSchema.safeParse({ fullName: 'x'.repeat(120), phone: '' }).success).toBe(true)
+  })
+
   test('name and phone in local form; nobody else changes; an impossible number is refused', async () => {
     const dana = await c.person({ fullName: 'Dana' })
     await updateProfile(dana.member, { fullName: 'Dana New', phone: '070 987 654' })

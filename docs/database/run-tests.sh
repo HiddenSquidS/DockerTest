@@ -51,7 +51,7 @@ part_queries() {   # every query printed in section 5 of database-schema.md runs
     [5.9n]="SELECT count(*) = 1 FROM notifications WHERE kind = 'declined' AND employee_id = t.a(1,1) AND app.live_changes(id) IS NOT NULL"
     [5.10]="SELECT count(*) = 1 FROM notifications JOIN events e ON e.id = event_id WHERE kind = 'asked_again' AND employee_id = t.a(1,2) AND e.status = 'confirmed'"
     [5.11]="SELECT count(*) = 1 FROM event_units WHERE event_id = t.a(4,1) AND unit_id = t.a(3,2) AND own_gear_out_at = t.at('09:00')")
-  declare -A rows=([5.1]=3 [5.2]=1 [5.6]=1 [5.7]=1 [5.9]=1 [5.9n]=1 [5.12]=2 [5.13]=1 [5.14]=1)
+  declare -A rows=([5.1]=3 [5.2]=1 [5.6]=1 [5.7]=1 [5.9]=2 [5.9n]=2 [5.12]=2 [5.13]=1 [5.14]=1)
   cp "$TMP/q5.9" "$TMP/q5.9n"   # once more, with a no
   local q n got
   for q in $(ls "$TMP" | grep '^q5' | sort -V); do

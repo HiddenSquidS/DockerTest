@@ -3,8 +3,11 @@ import { z } from 'zod'
 /** The messages are keys under people.problems. */
 const text = (max: number) => z.string().trim().max(max, 'tooLong')
 
+export const NAME_LENGTH = 120
+export const fullName = text(NAME_LENGTH).min(1, 'name')
+
 const details = {
-  fullName: text(120).min(1, 'name'),
+  fullName,
   role: z.enum(['owner', 'manager', 'employee']),
   email: z.union([z.literal(''), z.email('email').max(254, 'tooLong')], 'email'),
   phone: text(40),

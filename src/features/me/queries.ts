@@ -1,19 +1,25 @@
 import { asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
-import { companies, employees, eventEquipment, events, eventShifts, shiftAssignments } from '@/db/schema'
+import { companies, employees, events, eventShifts, shiftAssignments } from '@/db/schema'
 import { users } from '@/db/schema/auth'
 import { publicQuery, rows, withCompany, type Tx } from '@/db/with-company'
+import { crewGearList } from '@/features/event-gear/queries'
 import { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import type { Company, GearRow, MyAnswer, MyEvent, SavedCopy } from './types'
+import type { Company, MyAnswer, MyEvent, SavedCopy } from './types'
+
+/** Restoring an event empties asked_at. If it is then cancelled again, only the messages still know who had been asked. */
+const hadBeenAsked = sql<boolean>`(${shiftAssignments.askedAt} is not null or exists (select from notifications n
+  where n.event_id = ${shiftAssignments.eventId} and n.employee_id = ${shiftAssignments.employeeId} and n.kind <> 'declined'
+    and n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', ${shiftAssignments.shiftId})))))`
 
 /**
  * Which events a person may open (BR-5): confirmed ones they have a shift on, and cancelled ones they had been
  * asked for, until those would have closed. Tentative events do not exist here.
  */
 const myAssignments = (member: Member, extra: SQL) => sql`
-  from shift_assignments a join event_shifts s on s.id = a.shift_id join events e on e.id = a.event_id
-  where a.employee_id = ${member.employeeId} and ${extra}
-    and (e.status = 'confirmed' or e.status = 'cancelled' and a.asked_at is not null and app.event_closes_at(e.id) > now())`
+  from shift_assignments join event_shifts s on s.id = shift_assignments.shift_id join events e on e.id = s.event_id
+  where shift_assignments.employee_id = ${member.employeeId} and ${extra}
+    and (e.status = 'confirmed' or e.status = 'cancelled' and ${hadBeenAsked} and app.event_closes_at(e.id) > now())`
 
 /** Everything the crew app shows, online and from the saved copy. */
 export function myEvents(member: Member): Promise<SavedCopy> {
@@ -50,18 +56,18 @@ async function load(tx: Tx, member: Member, ids: string[]): Promise<MyEvent[]> {
   const crew = await tx
     .select({
       shiftId: shiftAssignments.shiftId, employeeId: employees.id, name: employees.fullName, duty: shiftAssignments.duty,
-      response: shiftAssignments.response, askedAt: shiftAssignments.askedAt, askedBecause: shiftAssignments.askedBecause,
+      response: shiftAssignments.response, asked: hadBeenAsked, askedBecause: shiftAssignments.askedBecause,
     })
     .from(shiftAssignments)
     .innerJoin(employees, eq(employees.id, shiftAssignments.employeeId))
     .where(inArray(shiftAssignments.eventId, ids))
     .orderBy(asc(employees.fullName), asc(employees.id))
-  const gear = await tx.select().from(eventEquipment).where(inArray(eventEquipment.eventId, ids)).orderBy(asc(eventEquipment.itemName), asc(eventEquipment.gearOutAt), asc(eventEquipment.assetLabel))
+  const gear = await crewGearList(tx, ids)
   const old = await oldTimes(tx, member, ids)
 
   const answerOf = (shiftId: string, cancelled: boolean): MyAnswer | null => {
     const a = crew.find((c) => c.shiftId === shiftId && c.employeeId === member.employeeId)
-    if (!a || (cancelled && !a.askedAt)) return null
+    if (!a || (cancelled && !a.asked)) return null
     const again = a.response !== 'pending' || a.askedBecause === 'assigned' ? null : a.askedBecause === 'times_changed' ? 'times_changed' : 'asked_again'
     const before = again === 'times_changed' ? old.get(shiftId) : undefined
     return { answer: a.response, duty: a.duty, again, oldStartsAt: before?.starts.toISOString() ?? null, oldEndsAt: before?.ends.toISOString() ?? null }
@@ -87,7 +93,7 @@ async function load(tx: Tx, member: Member, ids: string[]): Promise<MyEvent[]> {
       crew: crew.filter((c) => c.shiftId === s.id && c.response !== 'declined').map((c) => ({ name: c.name, duty: c.duty, me: c.employeeId === member.employeeId })),
       mine: answerOf(s.id, e.status === 'cancelled'),
     })),
-    gear: gearRows(gear.filter((g) => g.eventId === e.id)),
+    gear: gear.get(e.id)!.map(({ itemName, outAt, backAt, ...row }) => ({ item: itemName, ...row, gearOutAt: outAt.toISOString(), gearBackAt: backAt.toISOString() })),
   }))
 }
 
@@ -102,19 +108,6 @@ async function oldTimes(tx: Tx, member: Member, eventIds: string[]) {
     ['starts', 'ends'],
   )
   return new Map(found.map((r) => [r.shift_id, r]))
-}
-
-/** Units of one item that leave and return together are one line, the way they are picked from the shelf. */
-function gearRows(lines: (typeof eventEquipment.$inferSelect)[]): GearRow[] {
-  const byKey = new Map<string, GearRow>()
-  for (const line of lines) {
-    const key = [line.itemId, line.gearOutAt.getTime(), line.gearBackAt.getTime()].join()
-    const row = byKey.get(key) ?? { item: line.itemName, quantity: 0, labels: [], gearOutAt: line.gearOutAt.toISOString(), gearBackAt: line.gearBackAt.toISOString(), ownTimes: line.hasOwnTimes }
-    row.quantity += line.quantity
-    if (line.assetLabel) row.labels.push(line.assetLabel)
-    byKey.set(key, row)
-  }
-  return [...byKey.values()]
 }
 
 export type Profile = { fullName: string; phone: string | null; email: string | null; signInEmail: string; company: Company }

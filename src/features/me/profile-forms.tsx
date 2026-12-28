@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/feedback'
 import { Checkbox, Field, Input } from '@/components/ui/form'
 import { Panel } from '@/components/ui/page'
 import { useAction } from '@/components/use-action'
+import { NAME_LENGTH } from '@/features/people/schemas'
 import { formatPhone } from '@/lib/phone'
 import { changePassword, updateProfile } from './actions'
 import { CallLink } from './call-link'
@@ -37,7 +38,7 @@ export function DetailsForm({ profile, isOwner }: { profile: Profile; isOwner: b
         }}
       >
         {save.failure && !badPhone && <Notice tone="error">{save.message}</Notice>}
-        <Field label={t('name')}>{(p) => <Input {...p} name="fullName" defaultValue={profile.fullName} autoComplete="name" maxLength={200} required />}</Field>
+        <Field label={t('name')}>{(p) => <Input {...p} name="fullName" defaultValue={profile.fullName} autoComplete="name" maxLength={NAME_LENGTH} required />}</Field>
         {/* A new key when the saved number changes, so that it is shown the way it was saved. */}
         <Field label={t('phone')} optional={tc('optional')} hint={t('phoneHint')} error={badPhone && save.message}>{(p) => <Input {...p} key={phone} name="phone" type="tel" defaultValue={phone} autoComplete="tel" maxLength={40} />}</Field>
         <Button type="submit" busy={save.busy} className="sm:justify-self-start">{tc('save')}</Button>
