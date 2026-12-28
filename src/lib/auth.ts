@@ -71,6 +71,7 @@ const options = (allowSignUp: boolean) =>
       onPasswordReset: async ({ user }) => {
         await clearAttempts(user.email) // a new password is the way out of a locked account
         await stopPush(user.id) // a lost phone must not keep receiving messages
+        await endResetLinks(user.id)
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
@@ -96,6 +97,9 @@ export const auth = betterAuth(options(false))
 
 /** Can create logins. Only for accepting an invitation and for server commands; never attach it to an address. */
 export const signUpAuth = betterAuth(options(true))
+
+/** Every open link to set a new password. The value of a verification is the login's id. */
+export const endResetLinks = (userId: string) => publicQuery((tx) => tx.delete(authTables.verifications).where(eq(authTables.verifications.value, userId)))
 
 async function stopPush(userId: string) {
   const companies = await publicQuery((tx) =>

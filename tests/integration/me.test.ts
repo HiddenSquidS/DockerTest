@@ -261,6 +261,7 @@ describe('own profile', () => {
     const [here] = [await signIn('first password 1'), await signIn('first password 1')]
     const sessions = () => publicQuery((tx) => rows(tx, sql`select 1 from auth.sessions where user_id = ${userId}`))
     await savePush(member, device('https://fcm.googleapis.com/fcm/send/pw'))
+    await publicQuery((tx) => tx.execute(sql`insert into auth.verifications (id, identifier, value, expires_at) values (${userId}, 'reset-password:open', ${userId}, now() + interval '1 hour')`))
     expect(await sessions()).toHaveLength(2)
 
     await expect(changePassword(member, { current: 'not this one 1', next: 'second password 2' }, here!.headers)).rejects.toMatchObject({ code: 'wrong_password' })
@@ -270,6 +271,7 @@ describe('own profile', () => {
     await changePassword(member, { current: 'first password 1', next: 'second password 2' }, here!.headers)
     expect(await sessions()).toHaveLength(1)
     expect(await devices(person.id)).toEqual([])
+    expect(await publicQuery((tx) => rows(tx, sql`select 1 from auth.verifications where value = ${userId}`))).toEqual([]) // no open reset link
     await changePassword(member, { current: 'second password 2', next: 'third password 3' }, here!.headers) // still signed in here
     expect((await signIn('first password 1')).status).toBe(401)
     expect((await signIn('third password 3')).status).toBe(200)

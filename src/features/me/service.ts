@@ -1,7 +1,7 @@
 import { and, eq, ne, sql } from 'drizzle-orm'
 import { companies, employees, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
-import { auth } from '@/lib/auth'
+import { auth, endResetLinks } from '@/lib/auth'
 import { AppError } from '@/lib/errors'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import type { Member } from '@/lib/permissions'
@@ -54,7 +54,7 @@ export function updateProfile(member: Member, { fullName, phone }: ProfileInput)
 }
 
 /**
- * Ends every other session and stops push on every device: someone who changes a password may have lost a phone.
+ * Ends every other session and every open link to reset the password, and stops push on every device: someone who changes a password may have lost a phone.
  * Wrong tries count like failed sign-ins. `headers` carry the login cookie of this request.
  */
 export async function changePassword(member: Member, { current, next }: PasswordInput, headers: Headers): Promise<void> {
@@ -70,6 +70,7 @@ export async function changePassword(member: Member, { current, next }: Password
   }
   await clearAttempts(email)
   await auth.api.revokeOtherSessions({ headers })
+  await endResetLinks(member.userId)
   await withCompany(member.companyId, member.userId, (tx) => tx.delete(pushSubscriptions).where(eq(pushSubscriptions.employeeId, member.employeeId)))
 }
 

@@ -78,7 +78,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
 
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
-- A reset link works once and expires after 1 hour. The page does not reveal whether an email has an account.
+- A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
 - Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
 

@@ -356,6 +356,14 @@ describe('forgotten password (FR-ACC-4)', () => {
     expect((await reset(token, 'another password 2')).status).toBe(400)
   })
 
+  test('a new password ends the other open links of this person, and nobody else\'s', async () => {
+    const [a, b] = [await makeCompany(), await makeCompany()]
+    const [first, second, theirs] = [await resetToken(a.email), await resetToken(a.email), await resetToken(b.email)]
+    expect((await reset(first, 'my new password 1')).status).toBe(200)
+    expect((await reset(second, 'another password 2')).status).toBe(400)
+    expect((await reset(theirs, 'their new password')).status).toBe(200)
+  })
+
   test('an email that cannot be sent leaves its code in the log, not the address', async () => {
     const a = await makeCompany()
     const logged = vi.spyOn(log, 'error')
