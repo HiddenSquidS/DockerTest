@@ -8,6 +8,7 @@ import { publicQuery, rows, withCompany } from '@/db/with-company'
 import { translator } from '@/messages/translator'
 import { appUrl } from './env'
 import { errorFields, log } from './log'
+import { clearAttempts } from './login-limit'
 import { sendMail } from './mail'
 
 export const MIN_PASSWORD_LENGTH = 12
@@ -34,7 +35,10 @@ const options = (allowSignUp: boolean) =>
         const t = translator('send')
         await sendMail({ to: user.email, subject: t('reset.subject'), text: t('reset.text', { link: `${appUrl()}/reset-password?token=${token}` }) })
       },
-      onPasswordReset: async ({ user }) => stopPush(user.id), // a lost phone must not keep receiving messages
+      onPasswordReset: async ({ user }) => {
+        await clearAttempts(user.email) // a new password is the way out of a locked account
+        await stopPush(user.id) // a lost phone must not keep receiving messages
+      },
     },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     // By address. The limit per account is in login-limit.ts.

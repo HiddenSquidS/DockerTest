@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
+import { enter, postAuth } from '../post-auth'
 
 /** Only paths on this site: "//evil.example" and "https:..." must not get through. */
 const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/')
@@ -13,7 +14,7 @@ const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? n
 export function SignInForm() {
   const t = useTranslations('common.signIn')
   const next = safeNext(useSearchParams().get('next'))
-  const [error, setError] = useState<'wrong' | 'tooMany' | 'failed' | null>(null)
+  const [error, setError] = useState<'wrong' | 'tooMany' | 'failed' | 'deactivated' | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -21,17 +22,11 @@ export function SignInForm() {
     const form = new FormData(e.currentTarget)
     setBusy(true)
     setError(null)
-    try {
-      const response = await fetch('/api/auth/sign-in/email', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: String(form.get('email')).trim(), password: form.get('password') }),
-      })
-      if (response.ok) return window.location.assign(next) // a full load, so nothing of an earlier login stays in memory
-      setError(response.status === 429 ? 'tooMany' : response.status < 500 ? 'wrong' : 'failed')
-    } catch {
-      setError('failed')
-    }
+    const answer = await postAuth('sign-in/email', { email: String(form.get('email')).trim(), password: String(form.get('password')) })
+    if (answer === 'ok') return enter(next)
+    if (answer === 'offline' || answer.status >= 500) setError('failed')
+    else if (answer.status === 429) setError('tooMany')
+    else setError(answer.code === 'NO_ACCESS' ? 'deactivated' : 'wrong')
     setBusy(false)
   }
 
