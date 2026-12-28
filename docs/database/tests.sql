@@ -707,6 +707,8 @@ SELECT t.ok('audit holds no names, emails or phones', NOT EXISTS (SELECT FROM au
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 SELECT t.fails('booking in REPEATABLE READ refused', $$SELECT t.bulk('a0000000-0000-0000-0000-000000000000', 6, 1)$$, '0A000');
 COMMIT;
+INSERT INTO saved_requests(company_id, user_id, key) VALUES (:A, 'ua', t.a(9,1)), (:A, 'ub', t.a(9,1));
+SELECT t.fails('the same press of the same person is refused', $$INSERT INTO saved_requests(company_id, user_id, key) VALUES ('a0000000-0000-0000-0000-000000000000', 'ua', t.a(9,1))$$, 'saved_requests_pkey');
 SELECT t.ok('no table with company_id lacks row-level security', NOT EXISTS (SELECT FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attname='company_id' AND NOT c.relrowsecurity));
 SELECT t.ok('no foreign key between business tables omits company_id', NOT EXISTS (SELECT FROM pg_constraint k WHERE contype='f' AND connamespace='public'::regnamespace

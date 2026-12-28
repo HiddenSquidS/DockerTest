@@ -26,14 +26,18 @@ export async function runWorker(senders: Senders, stop: AbortSignal, pauseMs = 2
   ])
 }
 
-/** Sessions, reset links and counted sign-ins hold personal data, and nobody needs them once they have ended (NFR-7). */
+/** Sessions, reset links and counted sign-ins hold personal data, and nobody needs them once they have ended (NFR-7). Nor the keys of saves: no page repeats one after days. */
 async function cleanUpDaily(stop: AbortSignal) {
   while (!stop.aborted) {
     await publicQuery(async (tx) => {
       await tx.execute(sql`delete from auth.sessions where expires_at < now()`)
       await tx.execute(sql`delete from auth.verifications where expires_at < now()`)
       await tx.execute(sql`delete from auth.login_attempts where window_started_at < now() - interval '15 minutes'`)
-    }).catch((error: unknown) => log.error(errorFields(error), 'could not delete ended sessions'))
+      for (const { id } of await rows<{ id: string }>(tx, sql`select app.company_ids() as id`)) {
+        await tx.execute(sql`select set_config('app.company_id', ${id}, true)`)
+        await tx.execute(sql`delete from saved_requests where created_at < now() - interval '2 days'`)
+      }
+    }).catch((error: unknown) => log.error(errorFields(error), 'could not delete what has ended'))
     await sleep(24 * 60 * 60 * 1000, undefined, { signal: stop }).catch(() => {})
   }
 }

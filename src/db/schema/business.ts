@@ -185,6 +185,13 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   createdAt: createdAt(),
 })
 
+export const savedRequests = pgTable('saved_requests', {
+  companyId: companyId(),
+  userId: text('user_id').notNull(),
+  key: uuid('key').notNull(),
+  createdAt: createdAt(),
+})
+
 export const notificationKinds = ['cancelled', 'times_changed', 'assigned', 'asked_again', 'removed', 'location_changed', 'declined'] as const
 export type NotificationKind = (typeof notificationKinds)[number]
 
