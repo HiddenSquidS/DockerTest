@@ -69,6 +69,7 @@ bash setup.sh ghcr.io/YOUR-ACCOUNT/YOUR-REPOSITORY
 2. Wait until the provider shows the domain as verified. Without these records, messages land in spam.
 3. Switch off "click tracking" and "open tracking" if the provider has them. They rewrite the links in emails, and invitation and password links are secret.
 4. Note the SMTP server name, port, user name and password.
+5. **Emails that come back.** The app sees only that the provider took an email. If the address turns out wrong later, the app still shows it as delivered. So switch on the provider's alert for bounced emails, or make `MAIL_FROM` a mailbox that someone reads. Try it once with an address that does not exist, and look at the provider's list of bounces every week. Correct a wrong address on the person's page.
 
 ## 6 Backup storage
 
@@ -250,7 +251,7 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 
 Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 24 hours. After you have corrected a setting (`docker compose up -d --wait`), waiting messages leave by themselves within the hour.
 
-**3. Until it works again, call the crew.** Each event shows who has not been reached or has not answered.
+**3. Until it works again, call the crew.** Beside each person, the event shows "Email not delivered yet, the app keeps trying" from the first failure on. Emails with a password or invitation link are sent once only: if one fails, `docker compose logs web` shows `password reset email not sent` or `invitation email not sent` with a code from the table. Ask for a new link once it works.
 
 ## 15 Other problems
 

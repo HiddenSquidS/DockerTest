@@ -16,6 +16,7 @@
     "asked_again": "Asked again"
   },
   "before": "Before: {times}",
+  "beforeElsewhere": "Before: {times}. Now {zone}.",
   "duty": "Your role: {duty}",
   "answer": {
     "accept": "Accept",

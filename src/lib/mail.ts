@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer'
+import { safeCode } from '@/channels/http'
 import { env } from './env'
 
 let transport: Transporter | undefined
@@ -45,3 +46,11 @@ export type Mail = {
 /** Sends now. Used directly for invitations and resets, and by the worker for everything else. */
 export const sendMail = (mail: Mail) =>
   mailTransport().sendMail({ from: env('MAIL_FROM'), headers: { 'Auto-Submitted': 'auto-generated' }, ...mail }) // asks holiday replies to stay quiet
+
+export type SmtpError = { code?: string; originalCode?: string; command?: string; responseCode?: number }
+
+/** What went wrong in one word: `email_535`, `email_econnrefused`, `email_timeout`. Never the server's own text, which can hold the address. */
+export function mailErrorCode(error: unknown): string {
+  const { responseCode, code, originalCode } = error as SmtpError
+  return `email_${responseCode ?? (code === 'EABORT' ? 'timeout' : safeCode({ code: originalCode ?? code }))}`
+}

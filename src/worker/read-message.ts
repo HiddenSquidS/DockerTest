@@ -29,7 +29,7 @@ type Row = {
   contact_email: string | null
   company_time_zone: string
 }
-type ShiftNow = { id: string; name: string; starts_at: Date; ends_at: Date; duty: string | null; response: string | null }
+type ShiftNow = { id: string; name: string; starts_at: Date; ends_at: Date; duty: string | null; response: string | null; asked_because: string | null }
 
 /**
  * Reads what a message says at this moment. A retry can come hours later, so the database works out which of its
@@ -56,7 +56,7 @@ export async function readMessage(tx: Tx, id: string): Promise<Message> {
 
   const shifts = await rows<ShiftNow>(
     tx,
-    sql`select s.id, s.name, s.starts_at, s.ends_at, a.duty, a.response
+    sql`select s.id, s.name, s.starts_at, s.ends_at, a.duty, a.response, a.asked_because
         from event_shifts s left join shift_assignments a on a.shift_id = s.id and a.employee_id = ${n.subject_id}
         where s.event_id = ${n.event_id}`,
     ['starts_at', 'ends_at'],
@@ -86,7 +86,8 @@ const readChange = (change: NotificationChange, shift: ShiftNow | undefined): Ch
   kind: change.change,
   name: shift?.name ?? change.name ?? '',
   duty: shift?.duty ?? null,
-  was: change.old_starts_at && change.old_ends_at ? { startsAt: parseTimestamp(change.old_starts_at), endsAt: parseTimestamp(change.old_ends_at) } : undefined,
+  was: change.old_starts_at && change.old_ends_at ? { startsAt: parseTimestamp(change.old_starts_at), endsAt: parseTimestamp(change.old_ends_at), oldTimeZone: change.old_time_zone } : undefined,
   now: shift && { startsAt: shift.starts_at, endsAt: shift.ends_at },
   needsAnswer: shift?.response === 'pending' && shift.ends_at > new Date() && ['times_changed', 'assigned', 'asked_again'].includes(change.change),
+  restored: shift?.asked_because === 'restored',
 })

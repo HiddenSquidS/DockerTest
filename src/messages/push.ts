@@ -1,5 +1,5 @@
 import { messageLink } from './links'
-import { eventIsOff, headline, oneLine, shortTimes, type Message } from './message'
+import { besides, headline, oneLine, shortTimes, wording, type Message } from './message'
 import { translator } from './translator'
 
 /**
@@ -13,10 +13,12 @@ export function pushPayload(message: Message) {
 
 function pushText(message: Message) {
   const t = translator('send')
-  const { kind, first, more } = headline(message)
+  const { kind, first } = headline(message)
+  const { more, place } = besides(message)
   const event = oneLine(message.event.name)
-  const values = { event, when: shortTimes(message, first), more: more ? t('more', { count: more }) : '' }
-  const title = t(`push.title.${eventIsOff(first) ? 'event_cancelled' : kind}`, { person: oneLine(message.declinedBy ?? '') })
+  const others = more ? t('more', { count: more }) : ''
+  const values = { event, when: shortTimes(message, first), more: place ? others + t('morePlace', { place: oneLine(place) }) : others }
+  const title = t(`push.title.${wording(first)}`, { person: oneLine(message.declinedBy ?? '') })
   if (kind === 'location_changed') return { title, body: t('push.bodyPlace', { event, place: oneLine(message.event.place.name) }) }
   if (kind !== 'times_changed') return { title, body: t('push.body', values) }
   const text = t('push.bodyTimesChanged', values)

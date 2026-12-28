@@ -78,7 +78,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
 
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
-- A reset link works once and expires after 1 hour. The page does not reveal whether an email has an account.
+- A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
 - Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
 
@@ -167,7 +167,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-CREW-3 Assign people to shifts [U][D].** One or more people per shift, each with an optional role such as "Sound" (free text). Several shifts can be picked for one person in one step.
 - One person can work several shifts, but appears at most once on each. Inactive people cannot be assigned, and nobody can be added to a shift that is over.
 - Every new assignment starts as **pending**. On a tentative event it is marked "not asked yet".
-- If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number. The manager then has to call [A].
+- If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number or while SMS is off. The manager then has to call [A].
 
 **FR-CREW-4 Accept or decline each shift [D].** An employee answers every shift separately on the PWA, and can change an answer until that shift ends. A declined shift stays visible to them, marked "Declined", until then.
 - The manager sees the state (not asked yet, pending, accepted, declined) and when it changed.
@@ -214,17 +214,18 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Asked for a shift: event confirmed, newly assigned, or asked again | The employee | If close to the shift |
 | Taken off a shift | The employee, unless they had declined | No |
 | Location changed | Pending and accepted crew, with old and new place | No |
-| Employee declined in the app (not when a manager records it) | The manager who assigned them, or all owners if that person is no longer an active owner or manager | No |
+| Employee declined in the app (not when a manager records it) | The manager who assigned them. If that is the person themselves, or no longer an active owner or manager: all other owners | No |
 
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
 - **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
 - **One save sends at most one message per person.** It lists everything that changed for them. If several rows of the table apply, the first one decides the title and whether SMS is used, so an urgent change is never hidden behind a small one.
-- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others.
+- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others. If the place changed together with the times, they name the new place too, so that nobody drives to the old one.
+- An event that was cancelled, restored and confirmed again is asked with "the event takes place after all". After a move to another time zone, old times are shown as they were told, and old and new times name their clock.
 - Changes to the event's own times without a shift change, to the gear list or to notes, and acceptances, send nothing. They are visible in the app.
 - A person without a login gets the details and is asked to call the company's contact phone, not a link to a page they cannot open.
 
 **FR-NOT-2 Delivery [A].** Each channel is sent, retried and recorded separately.
-- A failed message never blocks or undoes the change. It is retried for 24 hours, then shown to managers as "not delivered" beside that person on the event page, per channel. A missing email address, phone number or device is shown as "not possible".
+- A failed message never blocks or undoes the change. It is retried for 24 hours. Beside that person on the event page, managers see per channel "not delivered yet, the app keeps trying" from the first failure, and "not delivered" once it is given up. A missing email address, phone number or device is shown as "not possible".
 - Before confirming, moving, editing or cancelling, the manager sees who gets a message, whether an SMS goes out, and separately whom the app cannot reach, with their phone number, to call them. "2 people are told" counts only those who get a message.
 - **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again.
 - A message to a crew member that got through on **no** channel appears in "Needs attention", so that someone can call. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
@@ -313,7 +314,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Travel time between two places is not included. The manager has to judge it, or make the shift longer.
 
 **BR-12 Deactivating a person.**
-- The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms.
+- The manager first sees the person's shifts that have not ended, including on tentative events and on cancelled ones that could be restored, and confirms. Messages go only to active people, so if the person had been asked, the page tells the manager to call them.
 - Those shifts become **declined**, recorded as made by that manager. The gap therefore shows in "Needs attention". Shifts that have ended are unchanged; if one is later moved ahead or made longer, it becomes declined then.
 - Their sign-in, push messages and any unused invitation link stop working at once, and all sessions end. The record and history are kept. Reactivating does not bring old answers back.
 - A company always keeps at least one active owner with a login. Deactivating or demoting the last one is refused.
@@ -357,7 +358,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | NFR-4 | Uptime | Target 99.5% a month (about 3.6 hours down). An update may cause up to 5 minutes of downtime |
 | NFR-5 | Backup | Automatic daily database backup, a copy kept off the server, 14 days retained. At most 24 hours of data lost; restored within 4 hours. A test restore passes before launch |
 | NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords at least 12 characters and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
-| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
+| NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. No IP address or browser is kept with a sign-in, and ended sessions are deleted daily. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message. A documented server command removes a former employee's personal details but keeps event history |
 | NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
 | NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale |

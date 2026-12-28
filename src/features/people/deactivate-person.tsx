@@ -1,4 +1,5 @@
 'use client'
+import { Phone } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
@@ -6,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { useAction } from '@/components/use-action'
+import { formatPhone } from '@/lib/phone'
 import { deactivatePerson, reactivatePerson } from './actions'
 import type { Person } from './queries'
 import { ShiftList } from './shift-list'
@@ -17,6 +19,7 @@ export function DeactivatePerson({ person, isMe }: { person: Person; isMe: boole
   const [open, setOpen] = useState(false)
   const { name } = person
   const shifts = person.shifts.filter((s) => s.answer !== 'declined')
+  const expected = shifts.some((s) => s.event_status === 'confirmed' && s.answer !== 'notAsked')
   const deactivate = useAction(async () => {
     const result = await deactivatePerson({ id: person.id, shiftIds: shifts.map((s) => s.id) })
     if (!result.ok && result.error === 'reload') router.refresh() // brings the new list into the open dialog
@@ -36,6 +39,17 @@ export function DeactivatePerson({ person, isMe }: { person: Person; isMe: boole
             </div>
           ) : (
             <p>{t('noShifts')}</p>
+          )}
+          {expected && !isMe && (
+            <div>
+              <p>{t('tellThem')}</p>
+              {person.phone && (
+                <a href={`tel:${person.phone}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-congo hover:underline">
+                  <Phone aria-hidden className="size-4" />
+                  {t('call', { phone: formatPhone(person.phone) })}
+                </a>
+              )}
+            </div>
           )}
         </div>
       </ConfirmDialog>

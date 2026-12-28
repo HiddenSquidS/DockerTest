@@ -80,3 +80,9 @@ export function formatRange(from: Date, to: Date, timeZone: string, locale = LOC
   if (sameDay) return `${day(from, timeZone, year, locale)} ${start}–${end}`
   return `${day(from, timeZone, false, locale)} ${start} – ${day(to, timeZone, year, locale)} ${end}`
 }
+
+/** "Europe/Skopje" to "Skopje time" */
+export const zoneName = (timeZone: string) => `${timeZone.split('/').at(-1)!.replaceAll('_', ' ')} time`
+
+/** "Fri 12 Mar 18:00–23:00 (Skopje time)", where more than one clock is in play */
+export const formatRangeWithZone = (from: Date, to: Date, timeZone: string) => `${formatRange(from, to, timeZone)} (${zoneName(timeZone)})`

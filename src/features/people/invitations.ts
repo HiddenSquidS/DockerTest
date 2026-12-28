@@ -7,9 +7,11 @@ import { publicQuery, rows, type Tx } from '@/db/with-company'
 import { createLogin } from '@/lib/create-login'
 import { appUrl } from '@/lib/env'
 import { AppError } from '@/lib/errors'
-import { errorFields, log } from '@/lib/log'
-import { sendMail } from '@/lib/mail'
+import { log } from '@/lib/log'
+import { mailErrorCode, sendMail } from '@/lib/mail'
 import type { Member } from '@/lib/permissions'
+import { formatPhone } from '@/lib/phone'
+import { smsIsOn } from '@/lib/sms'
 import { translator } from '@/messages/translator'
 import type { acceptSchema, inviteSchema, personSchema } from './schemas'
 import { changePerson } from './service'
@@ -26,25 +28,30 @@ const revokeOpen = (tx: Tx, employeeId: string) =>
  */
 export async function invitePerson(member: Member, input: z.infer<typeof inviteSchema>): Promise<{ link: string; sent: boolean }> {
   const token = randomBytes(32).toString('base64url')
-  const { email, fullName, hasPhone, replyTo } = await changePerson(member, input.id, async (tx, person) => {
+  const { email, fullName, hasPhone, contactPhone, contactEmail } = await changePerson(member, input.id, async (tx, person) => {
     if (person.userId) throw new AppError('reload') // signed up in the meantime
     if (person.deactivatedAt) throw new AppError('employee_inactive')
     if (!person.email) throw new AppError('email_needed')
     await revokeOpen(tx, person.id)
     await tx.insert(invitations).values({ companyId: member.companyId, employeeId: person.id, email: person.email, tokenHash: hashToken(token), invitedBy: member.employeeId })
-    const [company] = await tx.select({ replyTo: companies.contactEmail }).from(companies)
-    return { email: person.email, fullName: person.fullName, hasPhone: person.phone !== null, replyTo: company!.replyTo ?? undefined }
+    const [company] = await tx.select({ contactPhone: companies.contactPhone, contactEmail: companies.contactEmail }).from(companies)
+    return { email: person.email, fullName: person.fullName, hasPhone: person.phone !== null, ...company! }
   })
   const link = `${appUrl()}/invite/${token}`
   if (input.by === 'link') return { link, sent: false }
 
   const t = translator('send')
-  const sms = t(hasPhone ? 'invitation.smsOn' : 'invitation.smsOff', { company: member.companyName })
+  const company = member.companyName
+  const text = [
+    t('invitation.text', { name: fullName, company, link }),
+    ...(smsIsOn() ? [t(hasPhone ? 'invitation.smsWithPhone' : 'invitation.smsNoPhone', { company })] : []),
+    t('email.questions', { company, phone: formatPhone(contactPhone) }),
+  ].join('\n\n')
   try {
-    await sendMail({ to: email, replyTo, subject: t('invitation.subject', { company: member.companyName }), text: t('invitation.text', { name: fullName, company: member.companyName, link, sms }) })
+    await sendMail({ to: email, replyTo: contactEmail ?? undefined, subject: t('invitation.subject', { company }), text })
     return { link, sent: true }
   } catch (error) {
-    log.error(errorFields(error), 'invitation email not sent')
+    log.error({ code: mailErrorCode(error) }, 'invitation email not sent')
     return { link, sent: false }
   }
 }

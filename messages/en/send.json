@@ -5,13 +5,14 @@
   },
   "invitation": {
     "subject": "{company} invites you to Backline",
-    "text": "Hello {name},\n\n{company} uses Backline to plan events. With your own login you can see your shifts and answer them from your phone.\n\nOpen this link to choose a password. It works once, within 7 days:\n\n{link}\n\n{sms}\n\nQuestions? Contact {company}.",
-    "smsOn": "Urgent changes, such as a cancelled shift or a new time, also go by SMS to the phone number {company} has for you. If you do not want these SMS, remove the number in Profile after signing in.",
-    "smsOff": "Urgent changes, such as a cancelled shift or a new time, can also reach you by SMS: add your phone number in Profile after signing in. You can remove it there at any time."
+    "text": "Hello {name},\n\n{company} uses Backline to plan events. With your own login you can see your shifts and answer them from your phone.\n\nOpen this link to choose a password. It works once, within 7 days:\n\n{link}",
+    "smsWithPhone": "Urgent changes, such as a cancelled shift or a new time, also go by SMS to the phone number {company} has for you. If you do not want these SMS, remove the number in Profile after signing in.",
+    "smsNoPhone": "Urgent changes, such as a cancelled shift or a new time, can also reach you by SMS: add your phone number in Profile after signing in. You can remove it there at any time."
   },
   "email": {
     "subject": {
       "event_cancelled": "Cancelled: {event}",
+      "event_restored": "Takes place after all: {event}",
       "cancelled": "Shift cancelled: {event}",
       "times_changed": "Shift time changed: {event}",
       "assigned": "New shift: {event}",
@@ -22,6 +23,7 @@
     },
     "hello": "Hello {name},",
     "intro": {
+      "event_restored": "The event takes place after all. Can you work on {count, plural, one {this shift} other {these shifts}}?",
       "event_cancelled": "This event is cancelled. You do not have to come to {count, plural, one {this shift} other {these shifts}}:",
       "cancelled": "{count, plural, one {This shift is} other {These shifts are}} cancelled. You do not have to come:",
       "times_changed": "The time of {count, plural, one {this shift} other {these shifts}} has changed:",
@@ -50,6 +52,7 @@
   "push": {
     "title": {
       "event_cancelled": "Event cancelled",
+      "event_restored": "Event takes place after all: can you work?",
       "cancelled": "Shift cancelled",
       "times_changed": "Shift time changed",
       "assigned": "New shift: can you work?",
@@ -64,12 +67,14 @@
     "answerAgain": "{text}. Please answer again."
   },
   "sms": {
+    "event_restored": "{event} takes place after all. Can you work {when}{more}? {next}",
     "event_cancelled": "Cancelled: {event}. You do not have to come {when}{more}. {next}",
     "cancelled": "Shift cancelled at {event}: {when}{more}. {next}",
     "times_changed": "Shift time changed for {event}: now {when}{more}. {next}",
     "assigned": "Can you work at {event}, {when}{more}? {next}",
     "asked_again": "We ask again: can you work at {event}, {when}{more}? {next}",
     "short": {
+      "event_restored": "The event takes place after all. Can you work {when}{more}? {next}",
       "event_cancelled": "Event cancelled. You do not have to come {when}{more}. {next}",
       "cancelled": "Shift cancelled: {when}{more}. {next}",
       "times_changed": "Shift time changed: now {when}{more}. {next}",
@@ -87,5 +92,6 @@
       "seeCallCompany": "Questions? Call {company}: {phone}"
     }
   },
-  "more": ", + {count} more"
+  "more": ", + {count} more",
+  "morePlace": ". New place: {place}"
 }

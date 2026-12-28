@@ -31,6 +31,8 @@ export type MyAnswer = {
   again: 'times_changed' | 'asked_again' | null
   oldStartsAt: string | null
   oldEndsAt: string | null
+  /** The event's clock at that time, only if it changed. Missing in copies saved by an older version. */
+  oldTimeZone?: string | null
 }
 export type Answer = 'pending' | 'accepted' | 'declined'
 /** Units of one item with the same times are one row. Labels are empty for items that are only counted. */

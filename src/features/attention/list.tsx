@@ -10,7 +10,7 @@ import { AllowOverlapButton } from '@/features/event-crew/person-dialog'
 import { ClashText } from '@/features/event-gear/clash-text'
 import { cn } from '@/lib/cn'
 import type { Member } from '@/lib/permissions'
-import { formatRange } from '@/lib/time'
+import { formatRange, formatRangeWithZone } from '@/lib/time'
 import { getAttention, type AttentionEvent, type Cause } from './queries'
 import { ToldButton } from './told-button'
 
@@ -73,6 +73,11 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
   const crew = await getTranslations('crew')
   const format = await getFormatter()
   const range = (s: { startsAt: Date; endsAt: Date }) => formatRange(s.startsAt, s.endsAt, event.timeZone)
+  /** New and old times, each with its clock if that changed */
+  const moved = (shift: Parameters<typeof range>[0], old: Extract<Cause, { kind: 'message' }>['changes'][number]['old']) => ({
+    range: old?.timeZone ? formatRangeWithZone(shift.startsAt, shift.endsAt, event.timeZone) : range(shift),
+    old: old?.timeZone ? formatRangeWithZone(old.startsAt, old.endsAt, old.timeZone) : old ? range(old) : '',
+  })
   const b = (chunks: ReactNode) => <b className="font-semibold">{chunks}</b>
   const openShift = (shift: { id: string; name: string }) => (
     <ButtonLink size="small" variant="secondary" href={`/events/${event.id}#shift-${shift.id}`} aria-label={t('seeShiftNamed', { name: shift.name })}>{t('seeShift')}</ButtonLink>
@@ -117,7 +122,7 @@ async function CauseRow({ event, cause }: { event: AttentionEvent; cause: Cause 
             {cause.changes.map(({ change, shift, old }, i) => (
               <li key={i}>
                 {change === 'times_changed'
-                  ? t.rich('change.times_changed', { b, shift: shift.name, range: range(shift), old: old ? formatRange(old.startsAt, old.endsAt, old.timeZone ?? event.timeZone) : '' })
+                  ? t.rich('change.times_changed', { b, shift: shift.name, ...moved(shift, old) })
                   : t.rich(`change.${change}`, { b, shift: shift.name, range: range(shift), place: event.place })}
               </li>
             ))}

@@ -10,12 +10,13 @@ import { getPerson, listPeople } from '@/features/people/queries'
 import { createPerson, deactivatePerson, editPerson, reactivatePerson } from '@/features/people/service'
 import { createLogin } from '@/lib/create-login'
 import { toAppError } from '@/lib/errors'
+import { log } from '@/lib/log'
 import { sendMail } from '@/lib/mail'
 import type { Role } from '@/lib/permissions'
 import { memberOf } from '@/lib/session'
 import { makeCompany } from './world'
 
-vi.mock('@/lib/mail', () => ({ sendMail: vi.fn(async () => ({})) }))
+vi.mock('@/lib/mail', async (original) => ({ ...(await original<typeof import('@/lib/mail')>()), sendMail: vi.fn(async () => ({})) }))
 const mail = vi.mocked(sendMail)
 
 type Company = Awaited<ReturnType<typeof makeCompany>>
@@ -118,14 +119,27 @@ describe('invitations', () => {
     const a = await makeCompany('Vardar & Sons')
     const p = await a.person()
     mail.mockClear()
+    vi.stubEnv('SMS_PROVIDER', 'live')
     const { link, sent } = await invitePerson(a.owner, { id: p.id, by: 'email' })
+    vi.unstubAllEnvs()
     expect([sent, link]).toEqual([true, expect.stringMatching(/^http:\/\/localhost:3000\/invite\/[\w-]{43}$/)])
     expect(mail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: p.email, subject: 'Vardar & Sons invites you to Backline' }))
     expect(mail.mock.calls[0]![0].text).toContain(link)
-    expect(mail.mock.calls[0]![0].text).toMatch(/SMS to the phone number.*remove the number in Profile/)
+    expect(mail.mock.calls[0]![0].text).toMatch(/SMS to the phone number.*remove the number in Profile[^]*\n\nQuestions\? Call Vardar & Sons: \+389 70 \d{3} \d{3}$/)
     const stored = await a.run((tx) => rows<{ row: string }>(tx, sql`select i::text as row from invitations i where employee_id = ${p.id}`))
     expect(stored).toHaveLength(1)
     expect(stored[0]!.row).not.toContain(tokenIn(link))
+  })
+
+  test('email while SMS is off: no word about SMS', async () => {
+    const a = await makeCompany()
+    vi.stubEnv('SMS_PROVIDER', 'off')
+    for (const phone of ['+38970555111', null]) {
+      mail.mockClear()
+      await invitePerson(a.owner, { id: (await a.person({ phone })).id, by: 'email' })
+      expect(mail.mock.calls[0]![0].text).not.toMatch(/SMS|Profile/)
+    }
+    vi.unstubAllEnvs()
   })
 
   test('a failed email still gives a link that works', async () => {
@@ -353,6 +367,24 @@ describe('forgotten password (FR-ACC-4)', () => {
     expect((await signIn(p.email, 'my new password 1')).status).toBe(200)
     expect((await signIn(p.email)).status).toBe(401)
     expect((await reset(token, 'another password 2')).status).toBe(400)
+  })
+
+  test('a new password ends the other open links of this person, and nobody else\'s', async () => {
+    const [a, b] = [await makeCompany(), await makeCompany()]
+    const [first, second, theirs] = [await resetToken(a.email), await resetToken(a.email), await resetToken(b.email)]
+    expect((await reset(first, 'my new password 1')).status).toBe(200)
+    expect((await reset(second, 'another password 2')).status).toBe(400)
+    expect((await reset(theirs, 'their new password')).status).toBe(200)
+  })
+
+  test('an email that cannot be sent leaves its code in the log, not the address', async () => {
+    const a = await makeCompany()
+    const logged = vi.spyOn(log, 'error')
+    mail.mockRejectedValueOnce(Object.assign(new Error(`535 no login for ${a.email}`), { code: 'EAUTH', responseCode: 535 }))
+    expect((await post('request-password-reset', { email: a.email })).status).toBe(200)
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled())
+    expect(logged.mock.calls).toEqual([[{ code: 'email_535' }, 'password reset email not sent']])
+    logged.mockRestore()
   })
 
   test('the link ends after 1 hour', async () => {

@@ -187,6 +187,18 @@ describe('answering a shift', () => {
     expect((await myEvent(ana.member, event.id)).event.shifts[0]!.mine).toMatchObject({ answer: 'accepted', again: null, oldStartsAt: null })
   })
 
+  test('after a move to another time zone, the old times come with their old clock', async () => {
+    const { event, shift } = await planned(c, [ana])
+    const mine = async () => (await myEvent(ana.member, event.id)).event.shifts[0]!.mine
+    await moveShift(c, shift, 2)
+    expect(await mine()).toMatchObject({ oldStartsAt: shift.startsAt.toISOString(), oldTimeZone: null })
+    await c.run((tx) => saveEvent(tx, event.id, async () => {
+      await tx.update(events).set({ timeZone: 'Europe/London' }).where(eq(events.id, event.id))
+      await tx.update(eventShifts).set({ startsAt: later(shift.startsAt, 3), endsAt: later(shift.endsAt, 3) }).where(eq(eventShifts.id, shift.id))
+    }))
+    expect(await mine()).toMatchObject({ oldStartsAt: later(shift.startsAt, 2).toISOString(), oldTimeZone: 'Europe/Skopje' })
+  })
+
   test('an answer and a time change at the same moment: a yes never counts for the new times', async () => {
     for (let i = 0; i < 12; i++) {
       const { shift } = await planned(c, [ana])
@@ -224,6 +236,20 @@ describe('answering a shift', () => {
     expect(await told(c, event.id)).toEqual([])
     await Promise.all([1, 2, 3, 4].map(() => say(ana.member, shift, 'declined')))
     expect(await told(c, event.id)).toEqual([boss.id])
+  })
+
+  test('a no to a shift someone gave themselves goes to the other owners', async () => {
+    const boss = await c.person({ role: 'manager' })
+    const [event, own] = [await c.event(), await c.event()]
+    const [shift, ownersShift] = [await c.shift(event), await c.shift(own)]
+    for (const [e, s, id] of [[event, shift, boss.id], [own, ownersShift, c.owner.employeeId]] as const) {
+      await setStatus(c, e.id, 'confirmed')
+      await assign(c, s, [{ id }], id)
+    }
+    await say(boss.member, shift, 'declined')
+    expect(await told(c, event.id)).toEqual([c.owner.employeeId])
+    await say(c.owner, ownersShift, 'declined')
+    expect(await told(c, own.id)).toEqual([]) // nobody else to tell
   })
 
   test('a no goes to all active owners if whoever assigned them is no longer an active manager', async () => {
@@ -294,6 +320,7 @@ describe('own profile', () => {
     const [here] = [await signIn('first password 1'), await signIn('first password 1')]
     const sessions = () => publicQuery((tx) => rows(tx, sql`select 1 from auth.sessions where user_id = ${userId}`))
     await savePush(member, device('https://fcm.googleapis.com/fcm/send/pw'))
+    await publicQuery((tx) => tx.execute(sql`insert into auth.verifications (id, identifier, value, expires_at) values (${userId}, 'reset-password:open', ${userId}, now() + interval '1 hour')`))
     expect(await sessions()).toHaveLength(2)
 
     await expect(changePassword(member, { current: 'not this one 1', next: 'second password 2' }, here!.headers)).rejects.toMatchObject({ code: 'wrong_password' })
@@ -303,6 +330,7 @@ describe('own profile', () => {
     await changePassword(member, { current: 'first password 1', next: 'second password 2' }, here!.headers)
     expect(await sessions()).toHaveLength(1)
     expect(await devices(person.id)).toEqual([])
+    expect(await publicQuery((tx) => rows(tx, sql`select 1 from auth.verifications where value = ${userId}`))).toEqual([]) // no open reset link
     await changePassword(member, { current: 'second password 2', next: 'third password 3' }, here!.headers) // still signed in here
     expect((await signIn('first password 1')).status).toBe(401)
     expect((await signIn('third password 3')).status).toBe(200)

@@ -1,7 +1,7 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { companies, employees, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
-import { auth } from '@/lib/auth'
+import { auth, endResetLinks } from '@/lib/auth'
 import { AppError } from '@/lib/errors'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import type { Member } from '@/lib/permissions'
@@ -42,16 +42,16 @@ export function answerShift(member: Member, { shiftId, answer, startsAt, endsAt 
   })
 }
 
-/** To the manager who assigned them, or to all owners if that person is no longer an active owner or manager. */
+/** To the manager who assigned them. If that is the person themselves or no longer an active owner or manager: to all other owners. */
 const tellWhoAssigned = (tx: Tx, member: Member, shiftId: string) =>
   tx.execute(sql`
     insert into notifications (company_id, event_id, employee_id, kind, data)
     select a.company_id, a.event_id, m.id, 'declined', jsonb_build_object('employee_id', a.employee_id,
            'changes', jsonb_build_array(jsonb_build_object('shift_id', a.shift_id, 'change', 'declined')))
-    from shift_assignments a join employees m on m.role <> 'employee' and m.deactivated_at is null
+    from shift_assignments a join employees m on m.id <> a.employee_id and m.role <> 'employee' and m.deactivated_at is null
     where a.shift_id = ${shiftId} and a.employee_id = ${member.employeeId} and a.response = 'declined'
       and (m.id = a.assigned_by or m.role = 'owner' and not exists (select from employees x
-           where x.id = a.assigned_by and x.role <> 'employee' and x.deactivated_at is null))`)
+           where x.id = a.assigned_by and x.id <> a.employee_id and x.role <> 'employee' and x.deactivated_at is null))`)
 
 export function updateProfile(member: Member, { fullName, phone }: ProfileInput): Promise<void> {
   return withCompany(member.companyId, member.userId, async (tx) => {
@@ -61,7 +61,7 @@ export function updateProfile(member: Member, { fullName, phone }: ProfileInput)
 }
 
 /**
- * Ends every other session and stops push on every device: someone who changes a password may have lost a phone.
+ * Ends every other session and every open link to reset the password, and stops push on every device: someone who changes a password may have lost a phone.
  * Wrong tries count like failed sign-ins. `headers` carry the login cookie of this request.
  */
 export async function changePassword(member: Member, { current, next }: PasswordInput, headers: Headers): Promise<void> {
@@ -77,6 +77,7 @@ export async function changePassword(member: Member, { current, next }: Password
   }
   await clearAttempts(email)
   await auth.api.revokeOtherSessions({ headers })
+  await endResetLinks(member.userId)
   await withCompany(member.companyId, member.userId, (tx) => tx.delete(pushSubscriptions).where(eq(pushSubscriptions.employeeId, member.employeeId)))
 }
 
