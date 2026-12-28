@@ -41,7 +41,7 @@ export function MonthView({ month, today, events, label }: { month: string; toda
         events={events.map((e) => ({ id: e.id, title: e.name, start: e.start, end: e.end, url: `/events/${e.id}`, contrastColor: e.status === 'confirmed' ? 'white' : 'var(--color-ink)', extendedProps: { status: e.status, statusText: e.statusText, place: e.place } }))}
         eventClass={({ event }) => look[event.extendedProps.status as EventStatus]}
         eventContent={({ event, timeText }) => (
-          <span className="block min-w-0 overflow-hidden px-1.5 text-ellipsis whitespace-nowrap text-sm max-sm:h-2.5">
+          <span title={event.title} className="line-clamp-2 min-w-0 px-1.5 text-sm break-words max-sm:h-2.5">
             {timeText && <span className="max-sm:sr-only font-condensed tabular-nums">{timeText} </span>}
             <span className="font-medium max-sm:sr-only">{event.title}</span>
             <span className="sr-only">, {event.extendedProps.place}, {event.extendedProps.statusText}</span>

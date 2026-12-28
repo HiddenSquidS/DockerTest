@@ -205,7 +205,7 @@ export function readNewTimes(input: NewTimes, company: { prepMinutes: number; re
   if (start >= end) problems.push({ key: 'end', code: 'event_times_order' })
   if (times.gearOut > start) problems.push({ key: 'gearOut', code: 'event_times_order' })
   if (start < end && end > times.gearBack) problems.push({ key: 'gearBack', code: 'event_times_order' })
-  if (times.gearBack < now) problems.push({ key: back ? 'gearBack' : 'end', code: 'gear_back_in_past' })
+  if (times.gearBack < now) problems.push(back ? { key: 'gearBack', code: 'gear_back_in_past' } : { key: 'end', code: 'event_over' })
   return { times: problems.length ? null : times, problems }
 }
 

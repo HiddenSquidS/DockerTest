@@ -13,6 +13,8 @@
     "submit": "Search",
     "clear": "Clear search",
     "showCancelled": "Show cancelled events",
+    "cancelledMatches": "{count, plural, one {# cancelled event matches.} other {# cancelled events match.}}",
+    "showMatches": "{count, plural, one {Show it} other {Show them}}",
     "hideCancelled": "Hide cancelled events"
   },
   "list": {
@@ -41,6 +43,7 @@
     "confirmed": "Confirmed",
     "cancelled": "Cancelled",
     "empty": "No events in {month}.",
+    "noMatch": "No events with “{search}” in {month}.",
     "listTitle": "In {month}",
     "calendar": "Calendar of {month}"
   },

@@ -138,7 +138,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
 
-**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested.
+**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
 
 **FR-EVT-7 "Needs attention" list [A].** On the home page for all open events, soonest first, and on the page of each event, with any of these causes:
 

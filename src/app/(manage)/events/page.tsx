@@ -67,9 +67,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
 async function List({ member, filter, view }: { member: Member; filter: EventsFilter; view: 'upcoming' | 'past' }) {
   const t = await getTranslations('events')
   const { events, more } = await listEvents(member, { ...filter, view })
+  const cancelled = !events.length && filter.search && !filter.cancelled ? (await listEvents(member, { ...filter, view, cancelled: true })).events.length : 0
   if (!events.length && filter.page === 1)
     return filter.search ? (
-      <Empty title={t('list.noMatch', { search: filter.search })} action={<ButtonLink variant="secondary" href={hrefOf(filter, { search: '' })}>{t('search.clear')}</ButtonLink>}>{t('list.noMatchText')}</Empty>
+      <Empty title={t('list.noMatch', { search: filter.search })} action={<ButtonLink variant="secondary" href={hrefOf(filter, { search: '' })}>{t('search.clear')}</ButtonLink>}>
+        {cancelled ? <CancelledMatches count={cancelled} filter={filter} /> : t('list.noMatchText')}
+      </Empty>
     ) : (
       <Empty title={t(`list.${view}Empty`)} action={view === 'upcoming' && <ButtonLink href="/events/new"><Plus aria-hidden />{t('new')}</ButtonLink>}>{t(`list.${view}EmptyText`)}</Empty>
     )
@@ -82,6 +85,17 @@ async function List({ member, filter, view }: { member: Member; filter: EventsFi
           {more && <ButtonLink variant="secondary" href={hrefOf(filter, { page: filter.page + 1 })}>{t('list.more')}</ButtonLink>}
         </div>
       )}
+    </>
+  )
+}
+
+/** A search that finds only cancelled events, which are hidden unless requested. */
+async function CancelledMatches({ count, filter }: { count: number; filter: EventsFilter }) {
+  const t = await getTranslations('events.search')
+  return (
+    <>
+      {t('cancelledMatches', { count })}{' '}
+      <Link href={hrefOf(filter, { cancelled: true })} className="inline-flex min-h-11 items-center font-medium text-congo hover:underline">{t('showMatches', { count })}</Link>
     </>
   )
 }
@@ -99,6 +113,7 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
   // The grid also shows the days around the month; an event's own zone can differ from ours by some hours.
   const events = await eventsBetween(member, new Date(first.getTime() - 7 * DAY), new Date(last.getTime() + 7 * DAY), filter)
   const inMonth = events.filter((e) => e.starts_at < last && e.ends_at > first)
+  const cancelled = !inMonth.length && filter.search && !filter.cancelled ? (await eventsBetween(member, first, last, { ...filter, cancelled: true })).length : 0
   const name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00Z`))
   return (
     <>
@@ -117,7 +132,12 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
         />
       </div>
       <p className="mt-3 flex gap-2"><Tag look="confirmed">{t('month.confirmed')}</Tag><Tag look="tentative">{t('month.tentative')}</Tag>{filter.cancelled && <Tag look="cancelled">{t('month.cancelled')}</Tag>}</p>
-      {inMonth.length === 0 ? <p className="mt-4 text-soft">{t('month.empty', { month: name })}</p> : (
+      {inMonth.length === 0 ? (
+        <p className="mt-4 text-soft">
+          {filter.search ? t('month.noMatch', { search: filter.search, month: name }) : t('month.empty', { month: name })}{' '}
+          {cancelled > 0 && <CancelledMatches count={cancelled} filter={filter} />}
+        </p>
+      ) : (
         <div className="mt-6 sm:hidden">
           <h2 className="mb-2 text-xl">{t('month.listTitle', { month: name })}</h2>
           <EventList events={inMonth} headings={false} />

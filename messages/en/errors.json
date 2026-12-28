@@ -13,6 +13,7 @@
   "equipment_still_booked": "This is still booked for a confirmed event. Replace or remove that booking first.",
   "line_repeated": "This is already on the list with the same times.",
   "own_times_order": "Gear back must be after gear out.",
+  "event_over": "This event would already be over. Check the dates.",
   "gear_back_in_past": "Gear back cannot be set to a time that has passed.",
   "not_enough_free": "Not that many are free at that time.",
   "gear_conflicts": "Some equipment is not available at these times. Nothing was changed.",

@@ -103,12 +103,12 @@ describe('new event', () => {
     const { id } = await createEvent(a.owner, newEvent({ timeZone: 'Europe/London', end: { local: '2031-06-12T02:00' }, gearOut: { local: '2031-06-11T10:00' }, gearBack: { local: '2031-06-12T12:00' } }))
     expect((await read(a, id)).gearOutAt.toISOString()).toBe('2031-06-11T09:00:00.000Z')
   })
-  test('refused: wrong order, gear back in the past, unknown zone, skipped and repeated times', async () => {
+  test('refused: wrong order, already over, unknown zone, skipped and repeated times', async () => {
     const refused = (over: Parameters<typeof newEvent>[0]) => createEvent(a.owner, newEvent(over)).then(() => 'saved', (e: { code: string }) => e.code)
     expect(await refused({ end: { local: '2031-06-11T20:00' } })).toBe('event_times_order')
     expect(await refused({ gearOut: { local: '2031-06-11T20:01' } })).toBe('event_times_order')
     expect(await refused({ gearBack: { local: '2031-06-11T22:59' } })).toBe('event_times_order')
-    expect(await refused({ start: { local: '2020-06-11T20:00' }, end: { local: '2020-06-11T23:00' } })).toBe('gear_back_in_past')
+    expect(await refused({ start: { local: '2020-06-11T20:00' }, end: { local: '2020-06-11T23:00' } })).toBe('event_over')
     expect(await refused({ timeZone: 'UTC+3' })).toBe('invalid')
     expect(await refused({ start: { local: '2027-03-28T02:30' } })).toBe('local_time_missing')
     expect(await refused({ end: { local: '2031-10-26T02:30' } })).toBe('local_time_twice')

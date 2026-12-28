@@ -20,8 +20,8 @@ describe('times of a new event', () => {
     expect(problems({ start: { local: '2027-03-28T02:30' }, end: { local: '2027-03-28T05:00' } })).toEqual([{ key: 'start', code: 'local_time_missing' }])
     expect(problems({ start: { local: '2027-10-31T01:00' }, end: { local: '2027-10-31T02:30' } })).toEqual([{ key: 'end', code: 'local_time_twice' }])
   })
-  it('refuses an event whose gear would already be back', () => {
-    expect(problems({ start: { local: '2027-01-09T20:00' }, end: { local: '2027-01-09T23:00' } })).toEqual([{ key: 'end', code: 'gear_back_in_past' }])
+  it('refuses an event whose gear would already be back, and speaks of gear only if that time was entered', () => {
+    expect(problems({ start: { local: '2027-01-09T20:00' }, end: { local: '2027-01-09T23:00' } })).toEqual([{ key: 'end', code: 'event_over' }])
     expect(problems({ start: { local: '2027-01-09T20:00' }, end: { local: '2027-01-09T23:00' }, gearBack: { local: '2027-01-10T09:00' } })).toEqual([{ key: 'gearBack', code: 'gear_back_in_past' }])
   })
 })
