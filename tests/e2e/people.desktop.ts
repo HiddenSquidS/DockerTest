@@ -114,6 +114,7 @@ test('a forgotten password: the page never tells who has a login, and the link w
   for (const address of [`nobody-${id}@example.com`, email]) {
     await visitor.goto('/sign-in')
     await visitor.getByRole('link', { name: 'Forgot your password?' }).click()
+    await expect(visitor.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible() // sign-in has a field Email too
     await visitor.getByLabel('Email').fill(address)
     await visitor.getByRole('button', { name: 'Send link' }).click()
     await expect(visitor.getByText(`If ${address} has a login here, a link is on its way.`)).toBeVisible()
