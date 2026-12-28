@@ -1,6 +1,7 @@
 import { CalendarClock, MapPin, Pencil } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
+import { cache } from 'react'
 import { ZoneNote } from '@/components/zone-note'
 import { ButtonLink } from '@/components/ui/button'
 import { Notice, Tag } from '@/components/ui/feedback'
@@ -18,14 +19,16 @@ import { managerPage } from '@/lib/session'
 
 type Props = { params: Promise<{ id: string }> }
 
+const load = cache(async (id: string) => orNotFound(eventPage(await managerPage(), id)))
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const event = await orNotFound(eventPage(await managerPage(), (await params).id))
+  const event = await load((await params).id)
   return { title: event.name }
 }
 
 export default async function EventPage({ params }: Props) {
   const member = await managerPage()
-  const event = await orNotFound(eventPage(member, (await params).id))
+  const event = await load((await params).id)
   const t = await getTranslations('events')
   const status = await getTranslations('common.status')
   const zone = event.time_zone

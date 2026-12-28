@@ -1,12 +1,13 @@
 import { eq, sql } from 'drizzle-orm'
 import { Client } from 'pg'
 import { describe, expect, test } from 'vitest'
-import { employees, equipmentItems, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits } from '@/db/schema'
+import { employees, equipmentItems, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } from '@/db/schema'
 import { saveEvent } from '@/db/save-event'
 import { getAttention, type Cause } from '@/features/attention/queries'
 import { markTold } from '@/features/attention/service'
 import { getCrew } from '@/features/event-crew/queries'
 import * as crew from '@/features/event-crew/service'
+import { listEvents } from '@/features/events/queries'
 import { getNextEvents, getSetup } from '@/features/home/queries'
 import { crewSteps, plus, typed } from './crew-steps'
 import { hoursFromNow, makeCompany } from './world'
@@ -289,6 +290,17 @@ describe('home page', () => {
     const now = await w.a.shift(running, { endsAt: hoursFromNow(5) })
     await w.assign(now, [w.ana])
     expect((await getAttention(w.a.owner)).map((e) => e.name)).toEqual(['Running', 'Summer Stage'])
+  })
+
+  test('only shifts that are not over count for the crew, as in the event list', async () => {
+    const w = await world()
+    const running = await w.a.event({ name: 'Running', inHours: -10, hours: 40 })
+    const [over, now] = [await w.a.shift(running, { startsAt: hoursFromNow(-9), endsAt: hoursFromNow(-1) }), await w.a.shift(running, { endsAt: hoursFromNow(5) })]
+    await w.confirm(running.id)
+    await w.a.run((tx) => tx.insert(shiftAssignments).values([over, now].map((s) => ({ companyId: w.a.companyId, eventId: running.id, shiftId: s.id, employeeId: w.ana.id }))))
+    await w.answer(now.id, w.ana.id, 'accepted')
+    expect((await getNextEvents(w.a.owner))[0]).toMatchObject({ name: 'Running', shifts: 2, crew: { accepted: 1, waiting: 0, notAsked: 0, declined: 0 } })
+    expect((await listEvents(w.a.owner, { view: 'upcoming' })).events[0]).toMatchObject({ name: 'Running', accepted: 1, waiting: 0 })
   })
 
   test('a new company has nothing yet', async () => {

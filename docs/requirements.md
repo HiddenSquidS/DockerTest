@@ -149,7 +149,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
 | Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
 | Tentative event: gear that is no longer available | The gear is swapped, removed or free again |
-| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over |
+| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over or the event has closed |
 
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 

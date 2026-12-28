@@ -39,7 +39,7 @@ export async function listEvents(member: Member, { page = 1, ...filter }: Filter
     const found = await rows<ListedEvent>(tx, sql`
       with shown as materialized (
         select e.* from events e
-         where ${matches(filter)} and ${past ? sql`e.starts_at < now() and app.event_closes_at(e.id) <= now()` : sql`app.event_closes_at(e.id) > now()`}
+         where ${matches(filter)} and ${past ? sql`e.id not in (select app.open_events())` : sql`e.id in (select app.open_events())`}
          order by ${past ? sql`e.starts_at desc, e.id` : sql`e.starts_at, e.id`} limit ${PAGE_SIZE + 1} offset ${(page - 1) * PAGE_SIZE})
       select ${listed}, ${past}::boolean as closed, c.accepted, c.waiting, c.declined,
              ${!past} and case e.status

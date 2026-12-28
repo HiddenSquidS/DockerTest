@@ -3,9 +3,9 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 317 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 353 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-This version was tested on PostgreSQL 16.16 and on 18.7, the version planned for production: all 317 checks pass on both.
+This version was tested on PostgreSQL 16.16 and on 18.7, the version planned for production: all 353 checks pass on both.
 
 **In short:** 16 business tables, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
@@ -375,13 +375,13 @@ WHERE id = $line AND lower(booked_window) < now();         -- 0 rows: it had not
 
 -- 5.12 Open events, for the upcoming list
 SELECT id, name, status, starts_at, app.event_closes_at(id) AS closes_at FROM events
-WHERE status <> 'cancelled' AND app.event_closes_at(id) > now() ORDER BY starts_at;
+WHERE status <> 'cancelled' AND id IN (SELECT app.open_events()) ORDER BY starts_at;
 
 -- 5.13 Messages that reached the crew member on no channel ("Needs attention"). Urgent ones are listed after
 -- 10 minutes, while retries go on; others once every channel has given up or has nowhere to send it
 WITH unsent AS MATERIALIZED (             -- first the few that nobody received, then ask which are still true
   SELECT n.id, n.employee_id, n.event_id, n.kind FROM notifications n JOIN employees p ON p.id = n.employee_id AND p.deactivated_at IS NULL
-  WHERE n.handled_at IS NULL AND n.kind <> 'declined'
+  WHERE n.handled_at IS NULL AND n.kind <> 'declined' AND n.event_id IN (SELECT app.open_events())
     AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent')
     AND (n.is_urgent AND n.created_at < now() - interval '10 minutes'
          OR NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'pending')))
@@ -403,8 +403,9 @@ Primary keys and unique constraints already cover most lookups. Extra indexes:
 | Index | For |
 |---|---|
 | GiST `(unit_id, booked_window)` where confirmed | Created by the exclusion constraint; unit clashes |
-| GiST `(item_id, booked_window)` where not cancelled | Bulk peak: only reads bookings that overlap |
-| `events (company_id, starts_at)` | Calendar and upcoming list |
+| GiST `(item_id, booked_window)` where not cancelled | Bulk peak: only reads bookings that overlap. See below |
+| `events (company_id, starts_at)` | Calendar and event lists |
+| `events (company_id, gear_back_at)`, `event_shifts (company_id, ends_at)`, and `(company_id, own_gear_back_at)` where set on both gear tables | `app.open_events()`: reads only what is still ahead |
 | `shift_assignments (company_id, employee_id)`, `(company_id, event_id, shift_id)` | "My shifts" and overlap warning; crew of an event |
 | `event_units (company_id, unit_id)`, `event_bulk_items (company_id, item_id)` | An item's booking history, cancelled ones included |
 | `equipment_units (company_id, item_id)`, `audit_log (company_id, subject_id, id)` and the other foreign key indexes | Item page, event history, fast foreign key checks |
@@ -412,22 +413,26 @@ Primary keys and unique constraints already cover most lookups. Extra indexes:
 
 There is no search index. A company's 2,000 items are few enough to scan.
 
-Measured on PostgreSQL 16 with 10 companies, 30,000 events, 600,000 unit lines, 300,000 bulk lines and 360,000 shift assignments, as the app role, one user at a time. Each company has the size in NFR-1, with 500 days fully planned ahead:
+**Under row-level security, a condition on ranges (`&&`) cannot use an index**, because PostgreSQL only trusts operators marked "leakproof" to run before the policy. The rules are not affected: constraints ignore RLS. Queries for units also have `unit_id`, which leaves few rows. `app.bulk_peak` would read the item's whole history, so it runs as the owner (`SECURITY DEFINER`).
+
+Measured on PostgreSQL 18.7 with 3 companies of 5,000 events (600 of them open, 150 tentative), 100,000 unit lines, 50,000 bulk lines, 60,000 shift assignments and 58,000 messages each, as the app role, one user at a time. Median of 15:
 
 | Action | Time |
 |---|---|
-| Free units of one model | 1 to 3 ms |
-| Free quantity for all 500 bulk items at once | 22 to 32 ms |
-| Free counts for all 1,500 unit-tracked items at once | 15 to 22 ms |
-| All warnings for one event with 30 gear lines | 5 ms |
-| All warnings for all 150 open tentative events | 140 ms |
-| Unconfirmed crew overlaps of the whole company | 33 to 42 ms |
-| List of all 1,500 open events | 110 ms |
+| Free units of one model | 1 ms |
+| Free quantity for all 500 bulk items at once | 14 ms |
+| Free counts for all 1,500 unit-tracked items at once | 23 ms |
+| All warnings for one event with 30 gear lines | 4 ms |
+| All warnings for all 150 open tentative events | 150 ms |
+| Unconfirmed crew overlaps of the whole company | 19 ms |
+| `app.open_events()` / list of all open events (5.12) | 2 ms / 3 ms |
 | Add one bulk line / one unit | 1 ms each |
-| Move or confirm an event with 30 gear lines | 4 to 9 ms |
-| `app.start_change` / `app.tell_crew`, event with 12 assignments | 1 to 2 ms / 4 to 7 ms |
-| "Needs attention" messages (5.13), 18,000 stored messages in the company | 20 to 25 ms |
+| Move or confirm an event with 30 gear lines | 3 to 4 ms |
+| `app.start_change` / `app.tell_crew`, event with 60 assignments, all shifts moved | 1 ms / 11 ms |
+| "Needs attention" messages (5.13) | 51 ms |
 | The worker looks for a due delivery | 1 ms |
+
+Before `app.bulk_peak` ran as the owner, the warnings for all tentative events took 900 ms, and before `app.open_events()`, finding the open events took 160 ms and grew with every past event.
 
 A plain self-join for the overlaps took 1.2 seconds, which is why query 5.7 marks candidates first. In the same way, query 5.13 first finds the few messages nobody received: asking `app.live_changes` for every message took 0.6 seconds.
 
@@ -446,9 +451,10 @@ Details that matter:
 - The app must take the company from the session on the server, never from the browser. RLS trusts the value it is given.
 - **RLS separates companies, not roles.** That an employee sees only confirmed events they are on is checked in the app.
 - The login library's tables have no RLS, because the company is unknown until after login.
-- Five functions work before a company is known: `companies_of_user`, `find_invitation`, `accept_invitation`, `company_ids`, which the message worker uses to visit each company in turn, and `message_delay`, which tells the health check how long the oldest due message has been waiting. The invitation is accepted only by a login with the invited email. `find_invitation` also tells whether that email has no login, a login left over from a failed attempt, or one already in use.
+- Five functions work before a company is known: `companies_of_user`, `find_invitation`, `accept_invitation`, `company_ids`, which the message worker uses to visit each company in turn, and `message_delay`, which tells the health check how long the oldest due message has been waiting. `message_delay` counts a message that failed on our side or the provider's from when it was written, not from its next try. The invitation is accepted only by a login with the invited email. `find_invitation` also tells whether that email has no login, a login left over from a failed attempt, or one already in use.
 - New companies are created by a server command as the owner role, with country and contact phone. There is no public signup.
 - One login can already belong to several companies. Going SaaS needs signup, billing and a company switcher, not a change to these tables.
+- `app.bulk_peak` also runs as the owner, for speed (section 6), and filters on `app.current_company_id()` itself. Without a company it counts nothing, so the bulk rule refuses every booking then, for the owner role too.
 - **Every new table** needs `company_id`, composite keys, a policy and grants. The test script fails if RLS or a company key is missing.
 
 ## 8. Left out of v1

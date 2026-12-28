@@ -35,7 +35,7 @@ SELECT t.ok('B sees only its own rows', (SELECT count(*) FROM events) = 1 AND (S
    AND (SELECT count(*) FROM equipment_units) = 0 AND (SELECT array_agg(name) FROM companies) = '{Company B}');
 SELECT t.ok('B cannot read A''s item by id', NOT EXISTS (SELECT FROM equipment_items WHERE id = t.a(2,1)));
 SELECT t.ok('helper functions give B nothing about A', NOT EXISTS (SELECT FROM app.gear_clashes(t.a(4,1)))
-   AND app.event_closes_at(t.a(4,1)) IS NULL AND app.bulk_peak(t.a(2,1), '(,)') = 0);
+   AND app.event_closes_at(t.a(4,1)) IS NULL AND (SELECT array_agg(o) FROM app.open_events() o) = ARRAY[t.id(:B,4,1)]);
 UPDATE equipment_items SET name = 'hacked' WHERE id = t.a(2,1);
 DELETE FROM equipment_units WHERE id = t.a(3,2);
 SELECT t.fails('B cannot insert rows for A', $$INSERT INTO equipment_categories(company_id,name) VALUES ('a0000000-0000-0000-0000-000000000000','x')$$, '42501');
@@ -68,6 +68,11 @@ SELECT t.fails('stock below booked peak refused', $$UPDATE equipment_items SET b
 UPDATE equipment_items SET bulk_quantity = 11 WHERE name = 'XLR cable';
 UPDATE equipment_items SET bulk_quantity = 10 WHERE name = 'XLR cable';
 SELECT t.ok('stock down to exactly the peak accepted', (SELECT bulk_quantity FROM equipment_items WHERE name = 'XLR cable') = 10);
+SELECT set_config('app.company_id', :B, false) \g /dev/null
+SELECT t.ok('the peak skips row-level security, but tells B nothing about A', app.bulk_peak(t.a(2,1), '(,)') = 0 AND app.bulk_peak(t.a(2,1), '(,)', t.a(4,1), true) = 0);
+SELECT set_config('app.company_id', '', false) \g /dev/null
+SELECT t.ok('nor anyone without a company', app.bulk_peak(t.a(2,1), '(,)') = 0);
+SELECT set_config('app.company_id', :A, false) \g /dev/null
 SELECT t.fails('archiving a booked bulk item refused', $$UPDATE equipment_items SET archived_at = now() WHERE name = 'XLR cable'$$, 'bulk_stock_not_exceeded');
 
 \echo '# 3. Units: no double booking, back-to-back allowed'
@@ -456,17 +461,17 @@ SELECT t.says('cancelled on day two: only crew with a shift not yet over', 72, $
 SELECT t.status(72, 'tentative') \g /dev/null
 SELECT t.ok('restoring leaves worked shifts as they were', pg_temp.crew(72) = 'shift 75/2 accepted assigned, shift 75/3 accepted assigned, shift 76/2 pending -, shift 77/2 pending -');
 SELECT t.says('confirmed again: asked for the open shifts, and SMS because they are close', 72, $$SELECT t.status(72,'confirmed')$$, '2 asked_again+sms: asked_again 76, asked_again 77');
-SELECT t.says('a finished shift deleted: nobody', 72, $$DELETE FROM event_shifts WHERE id = t.a(5,75)$$, 'nobody');
-
-\echo '# 10d. People who were never asked, and answers that must not count'
-SELECT t.event(:A, 73, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 78, 73, '08:00', '12:00'), t.shift(:A, 79, 73, '13:00', '14:00'), t.assign(:A, 78, 2) \g /dev/null
-INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,80), :A, t.a(4,73), 'shift 80', now() - interval '3 hours', now() - interval '2 hours');
 -- 74 is over; 3 was not asked, 2 is assigned later and has said yes
 INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,74), :A, t.a(4,72), 'shift 74', now() - interval '3 hours', now() - interval '1 hour');
 SELECT t.status(72, 'cancelled'), t.status(72, 'tentative'), t.assign(:A, 74, 3), t.status(72, 'confirmed'), t.assign(:A, 74, 2) \g /dev/null
 SELECT pg_temp.answer(74, 2, 'accepted') \g /dev/null
 SELECT t.says('a finished shift turns out longer: who was never asked is asked, the other hears the new end', 72, $$UPDATE event_shifts SET ends_at = now() + interval '3 hours' WHERE id = t.a(5,74)$$, '2 times_changed+sms: times_changed 74 | 3 assigned+sms: assigned 74');
 SELECT t.ok('and keeps the answer', pg_temp.crew(72) LIKE 'shift 74/2 accepted assigned, shift 74/3 pending assigned%');
+SELECT t.says('a finished shift deleted: nobody', 72, $$DELETE FROM event_shifts WHERE id = t.a(5,75)$$, 'nobody');
+
+\echo '# 10d. People who were never asked, and answers that must not count'
+SELECT t.event(:A, 73, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 78, 73, '08:00', '12:00'), t.shift(:A, 79, 73, '13:00', '14:00'), t.assign(:A, 78, 2) \g /dev/null
+INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) VALUES (t.a(5,80), :A, t.a(4,73), 'shift 80', now() - interval '3 hours', now() - interval '2 hours');
 SELECT t.assign(:A, 80, 3) \g /dev/null
 UPDATE shift_assignments SET response = 'declined', responded_at = now(), responded_by = t.a(1,1) WHERE shift_id = t.a(5,78);
 SELECT t.says('confirmed: a no from planning and a finished shift are not asked', 73, $$SELECT t.status(73,'confirmed')$$, 'nobody');
@@ -480,11 +485,6 @@ SELECT t.fails('after a restore, a no cannot become a yes before confirming', $$
 SELECT t.status(73, 'confirmed') \g /dev/null
 SELECT pg_temp.answer(78, 2, 'accepted') \g /dev/null
 SELECT t.ok('but afterwards it can', pg_temp.crew(73) LIKE 'shift 78/2 accepted assigned%');
-
-\echo '# 10e. Messages that wait: only what is still true goes out'
-SELECT t.event(:A, 74, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 81, 74, '08:00', '12:00'), t.shift(:A, 82, 74, '13:00', '14:00'), t.assign(:A, 81, 2), t.assign(:A, 82, 2) \g /dev/null
-SELECT t.save(74, $$SELECT t.status(74,'confirmed')$$) \g /dev/null
-SELECT t.ok('asked, no answer yet', t.live(74) = '2 assigned: assigned 81, assigned 82');
 INSERT INTO event_shifts(id, company_id, event_id, name, starts_at, ends_at) SELECT t.a(5,n), :A, t.a(4,73), 'shift ' || n, now() - interval '3 hours', now() - interval '1 hour' FROM generate_series(83,84) n;
 SELECT t.assign(:A, 83, 2), t.assign(:A, 84, 2) \g /dev/null
 SELECT pg_temp.answer(83, 2, 'accepted'), pg_temp.answer(84, 2, 'accepted'), t.status(73, 'cancelled'), t.status(73, 'tentative') \g /dev/null
@@ -499,6 +499,11 @@ SELECT t.ok('someone deactivated since is declined, by the one who moved the shi
 UPDATE employees SET deactivated_at = NULL WHERE id = t.a(1,2);
 UPDATE shift_assignments SET response = 'pending', responded_at = NULL, responded_by = NULL WHERE shift_id = t.a(5,84);
 SELECT t.says('confirmed: asked again for them too', 73, $$SELECT t.status(73,'confirmed')$$, '2 asked_again+sms: asked_again 83, asked_again 84, asked_again 78 | 3 asked_again: asked_again 80');
+
+\echo '# 10e. Messages that wait: only what is still true goes out'
+SELECT t.event(:A, 74, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 81, 74, '08:00', '12:00'), t.shift(:A, 82, 74, '13:00', '14:00'), t.assign(:A, 81, 2), t.assign(:A, 82, 2) \g /dev/null
+SELECT t.save(74, $$SELECT t.status(74,'confirmed')$$) \g /dev/null
+SELECT t.ok('asked, no answer yet', t.live(74) = '2 assigned: assigned 81, assigned 82');
 SELECT pg_temp.answer(81, 2, 'accepted') \g /dev/null
 SELECT t.ok('answered shifts drop out', t.live(74) = '2 assigned: assigned 82');
 SELECT t.save(74, $$DELETE FROM event_shifts WHERE id = t.a(5,81); UPDATE event_shifts SET ends_at = ends_at + interval '1 hour' WHERE id = t.a(5,82)$$) \g /dev/null
@@ -518,11 +523,6 @@ INSERT INTO notifications(company_id, event_id, employee_id, kind, data) VALUES 
 SELECT t.ok('the manager hears of the no', t.live(74) LIKE '1 declined: declined 82%');
 SELECT pg_temp.answer(82, 2, 'accepted') \g /dev/null
 SELECT t.ok('unless it has become a yes', t.live(74) NOT LIKE '%declined%');
-SELECT t.ok('the health check sees how long a due message waits', app.message_delay() > '0');
-UPDATE notification_deliveries SET next_attempt_at = now() - interval '6 minutes' WHERE status = 'pending' AND channel = 'push';
-SELECT t.ok('and that it grows', app.message_delay() BETWEEN '6 minutes' AND '7 minutes');
-
-\echo '# 10f. Messages that reached nobody (query 5.13)'
 SELECT t.event(:A, 81, '09:00', '20:00', 30, 'tentative'), t.shift(:A, 89, 81, '08:00', '12:00'), t.assign(:A, 89, 2), t.status(81, 'confirmed') \g /dev/null
 SELECT t.says('a shift moved to a time already over: its people are told', 81, $$UPDATE event_shifts SET starts_at = now() - interval '5 hours', ends_at = now() - interval '1 hour' WHERE id = t.a(5,89)$$, '2 times_changed+sms: times_changed 89');
 SELECT t.ok('and it does go out, or they would still come', t.live(81) = '2 times_changed: times_changed 89');
@@ -532,10 +532,15 @@ SELECT t.ok('same time zone: not stored', pg_temp.old_zone(81) IS NULL);
 SELECT t.save(81, $$UPDATE events SET time_zone = 'Europe/London' WHERE id = t.a(4,81); UPDATE event_shifts SET starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' WHERE id = t.a(5,89)$$) \g /dev/null
 SELECT t.ok('new time zone: the message keeps the old one, in which the old times were told', pg_temp.old_zone(81) = 'Europe/Paris'
   AND (SELECT app.live_changes(id) -> 0 ->> 'old_time_zone' = 'Europe/Paris' FROM notifications WHERE event_id = t.a(4,81) ORDER BY created_at DESC LIMIT 1));
+SELECT t.ok('the health check sees how long a due message waits', app.message_delay() > '0');
+UPDATE notification_deliveries SET next_attempt_at = now() - interval '6 minutes' WHERE status = 'pending' AND channel = 'push';
+SELECT t.ok('and that it grows', app.message_delay() BETWEEN '6 minutes' AND '7 minutes');
+
+\echo '# 10f. Messages that reached nobody (query 5.13)'
 CREATE TEMP VIEW unreached AS
 WITH unsent AS MATERIALIZED (             -- first the few that nobody received, then ask which are still true
   SELECT n.id, n.employee_id, n.event_id, n.kind FROM notifications n JOIN employees p ON p.id = n.employee_id AND p.deactivated_at IS NULL
-  WHERE n.handled_at IS NULL AND n.kind <> 'declined'
+  WHERE n.handled_at IS NULL AND n.kind <> 'declined' AND n.event_id IN (SELECT app.open_events())
     AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent')
     AND (n.is_urgent AND n.created_at < now() - interval '10 minutes'
          OR NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'pending')))
@@ -566,11 +571,6 @@ SELECT pg_temp.note(2, 86, '0', 'skipped', 'skipped', NULL) \g /dev/null
 SELECT t.ok('asked 99 hours ahead, no email and no device: listed at once', pg_temp.unreached() = 1);
 UPDATE shift_assignments SET response = 'accepted', responded_at = now(), responded_by = t.a(1,1) WHERE shift_id = t.a(5,86) AND employee_id = t.a(1,2);
 SELECT t.ok('the manager called and recorded the answer: gone', pg_temp.unreached() = 0);
-
-\echo '# 10g. Gear that has already left, limits, checks that cannot be skipped'
-INSERT INTO equipment_units(id, company_id, item_id, asset_label) SELECT t.a(3,n), :A, t.a(2,2), 'OUT-' || n FROM generate_series(40,44) n;
-INSERT INTO events(id, company_id, name, location_name, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, status) SELECT
-  t.a(4,n), :A, 'event ' || n, 'Field', 'UTC', now() + interval '20 hours', now() + interval '24 hours', now() - interval '4 hours', now() + interval '25 hours', 'confirmed' FROM generate_series(76,78) n;
 -- the health check, for a message of 20 minutes ago whose next try is in half an hour
 UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending';
 SELECT pg_temp.note(2, 86, '20 minutes', 'pending', 'skipped', NULL) \g /dev/null
@@ -583,6 +583,11 @@ SELECT t.ok('the provider asked to send later: not late (' || code || ')', pg_te
 SELECT t.ok('nor is one that was not tried yet', pg_temp.delay_after(NULL) = '0');
 UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending';
 SELECT t.ok('nothing waits: no delay', app.message_delay() = '0');
+
+\echo '# 10g. Gear that has already left, limits, checks that cannot be skipped'
+INSERT INTO equipment_units(id, company_id, item_id, asset_label) SELECT t.a(3,n), :A, t.a(2,2), 'OUT-' || n FROM generate_series(40,44) n;
+INSERT INTO events(id, company_id, name, location_name, time_zone, starts_at, ends_at, gear_out_at, gear_back_at, status) SELECT
+  t.a(4,n), :A, 'event ' || n, 'Field', 'UTC', now() + interval '20 hours', now() + interval '24 hours', now() - interval '4 hours', now() + interval '25 hours', 'confirmed' FROM generate_series(76,78) n;
 SELECT t.event(:A, 79, '09:00', '12:00', 30, 'tentative') \g /dev/null
 CREATE FUNCTION pg_temp.book(u int, s interval, e interval) RETURNS text LANGUAGE sql AS $$ SELECT format('INSERT INTO event_units(company_id,event_id,unit_id,own_gear_out_at,own_gear_back_at) SELECT company_id, id, %L, now() + %L, now() + %L FROM events WHERE id = t.a(4,2)', t.a(3,u), s, e) $$;
 SELECT t.unit(:A, 76, 40) \g /dev/null
@@ -600,11 +605,6 @@ SELECT t.unit(:A, 78, 43), t.shift(:A, 88, 78, '17:00', '23:00', 2), t.assign(:A
 SELECT t.says('called off with the gear out: crew told, SMS too', 78, $$DELETE FROM event_shifts WHERE event_id = t.a(4,78) AND ends_at > now();
   UPDATE events SET called_off_at = now(), starts_at = least(starts_at, now()), ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78)$$, '2 cancelled+sms: cancelled 88');
 SELECT t.fails('its gear stays booked until it is back', pg_temp.book(43, '1 hour', '2 hours'), 'event_units_no_double_booking');
-SELECT t.ok('and is free afterwards', t.save(2, pg_temp.book(43, '3 hours', '4 hours')) = 0);
--- a line changed by someone else since the form was opened
-UPDATE event_units SET own_gear_back_at = now() WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at IS NOT DISTINCT FROM NULL AND own_gear_back_at IS NOT DISTINCT FROM NULL;
-SELECT t.ok('a stale save of own times changes nothing', (SELECT own_gear_back_at > now() FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2)));
-SELECT t.unit(:A, 79, 43, '10:00', '11:00'), t.event(:A, 80, '10:00', '11:00'), t.unit(:A, 80, 43) \g /dev/null
 SELECT t.fails('it cannot start later after all', $$UPDATE events SET starts_at = starts_at + interval '1 hour' WHERE id = t.a(4,78)$$, 'events_called_off');
 SELECT t.fails('nor lose the mark', $$UPDATE events SET called_off_at = NULL WHERE id = t.a(4,78)$$, 'events_called_off');
 SELECT t.fails('nor get a new shift', $$SELECT t.shift('a0000000-0000-0000-0000-000000000000', 87, 78, '17:00', '23:00', 2)$$, 'events_called_off');
@@ -615,11 +615,16 @@ SELECT t.ok('only corrected', (SELECT ends_at < now() - interval '1 hour' FROM e
 UPDATE events SET ends_at = now() + interval '5 hours', gear_back_at = now() + interval '5 hours' WHERE id = t.a(4,78);
 UPDATE events SET ends_at = now() + interval '3 hours', gear_back_at = now() + interval '3 hours' WHERE id = t.a(4,78);
 SELECT t.ok('its gear can come back later or earlier', (SELECT gear_back_at < now() + interval '4 hours' FROM events WHERE id = t.a(4,78)));
-SELECT t.move_whole(t.a(4,79), '10 minutes') \g /dev/null
+SELECT t.ok('and is free afterwards', t.save(2, pg_temp.book(43, '3 hours', '4 hours')) = 0);
 SELECT t.status(78, 'cancelled') \g /dev/null
 SELECT t.ok('cancelling it frees the gear at once', t.save(2, pg_temp.book(43, '1 hour', '2 hours')) = 0);
 SELECT t.fails('but it cannot be restored', $$SELECT t.status(78, 'tentative')$$, 'events_called_off');
 DELETE FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at < now() + interval '2 hours';
+-- a line changed by someone else since the form was opened
+UPDATE event_units SET own_gear_back_at = now() WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2) AND own_gear_out_at IS NOT DISTINCT FROM NULL AND own_gear_back_at IS NOT DISTINCT FROM NULL;
+SELECT t.ok('a stale save of own times changes nothing', (SELECT own_gear_back_at > now() FROM event_units WHERE unit_id = t.a(3,43) AND event_id = t.a(4,2)));
+SELECT t.unit(:A, 79, 43, '10:00', '11:00'), t.event(:A, 80, '10:00', '11:00'), t.unit(:A, 80, 43) \g /dev/null
+SELECT t.move_whole(t.a(4,79), '10 minutes') \g /dev/null
 SELECT t.ok('a tentative event with a clash can be moved; the clash is a warning', t.clashes(79) = 'booked:OUT-43>event 80' AND (SELECT starts_at = t.at('09:10') FROM events WHERE name = 'event 79'));
 UPDATE equipment_units SET status = 'out_of_service' WHERE asset_label IN ('OUT-43', 'OUT-44');
 SELECT t.fails('unit out of service: no new line', $$SELECT t.unit('a0000000-0000-0000-0000-000000000000', 80, 44)$$, 'event_units_unit_bookable');
@@ -662,19 +667,14 @@ SELECT t.ok('reactivating does not revive an old link', NOT EXISTS (SELECT FROM 
 INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'e90@example.test', 'h91');
 UPDATE employees SET email = 'new90@example.test' WHERE id = t.a(1,90);
 SELECT t.ok('changing the email cancels an unused link', NOT EXISTS (SELECT FROM app.find_invitation('h91')));
-INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'a2@example.test', 'h92');
-SELECT t.ok('invitation: address already in use', (SELECT login_is_linked FROM app.find_invitation('h92')));
-
-\echo '# 12. Data quality, audit, isolation level'
-SELECT t.fails('end before start refused', $$UPDATE events SET ends_at = starts_at - interval '1 minute'$$, 'events_times_in_order');
 INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'new90@example.test', 'h93');
 UPDATE employees SET role = 'employee', full_name = 'Emp Ninety' WHERE id = t.a(1,90);
 SELECT t.ok('saving the person with the same role keeps it', EXISTS (SELECT FROM app.find_invitation('h93')));
 UPDATE employees SET role = 'manager' WHERE id = t.a(1,90);
 SELECT t.ok('a new role cancels it: whoever made the link may not have been allowed to give that role', NOT EXISTS (SELECT FROM app.find_invitation('h93')));
-SELECT t.fails('gear back before gear out refused, by name', $$UPDATE events SET gear_back_at = gear_out_at - interval '1 minute'$$, 'events_times_in_order');
-SELECT t.fails('unknown time zone refused', $$UPDATE events SET time_zone = 'Mars/Base'$$, 'events_time_zone_check');
-SELECT t.fails('offset posing as a time zone refused', $$UPDATE events SET time_zone = 'UTC+3'$$, 'events_time_zone_check');
+INSERT INTO invitations(company_id, employee_id, email, token_hash) VALUES (:A, t.a(1,90), 'a2@example.test', 'h92');
+SELECT t.ok('invitation: address already in use', (SELECT login_is_linked FROM app.find_invitation('h92')));
+
 -- the daily clean-up of the login tables, which have no company
 SELECT set_config('app.company_id', '', false) \g /dev/null
 INSERT INTO auth.sessions(id, user_id, token, expires_at, updated_at) VALUES ('s1', 'ua', 't1', now() - interval '1 day', now()), ('s2', 'ua', 't2', now() + interval '1 day', now());
@@ -687,6 +687,11 @@ SELECT t.ok('the app can delete old sessions, links and attempts, for all compan
   AND (SELECT array_agg(id) FROM auth.verifications) = '{v2}' AND (SELECT array_agg(email) FROM auth.login_attempts) = '{new@example.test}');
 SELECT set_config('app.company_id', :A, false) \g /dev/null
 
+\echo '# 12. Data quality, audit, isolation level'
+SELECT t.fails('end before start refused', $$UPDATE events SET ends_at = starts_at - interval '1 minute'$$, 'events_times_in_order');
+SELECT t.fails('gear back before gear out refused, by name', $$UPDATE events SET gear_back_at = gear_out_at - interval '1 minute'$$, 'events_times_in_order');
+SELECT t.fails('unknown time zone refused', $$UPDATE events SET time_zone = 'Mars/Base'$$, 'events_time_zone_check');
+SELECT t.fails('offset posing as a time zone refused', $$UPDATE events SET time_zone = 'UTC+3'$$, 'events_time_zone_check');
 SELECT t.ok('every "Area/City" name PostgreSQL knows is accepted', (SELECT bool_and(app.is_time_zone(name)) AND count(*) > 400
   FROM pg_timezone_names WHERE name LIKE '%/%' AND name !~ '^(Etc|posix|right)/'));
 SELECT t.event(:A, 6, '22:00', '26:00') \g /dev/null

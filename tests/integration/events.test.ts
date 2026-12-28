@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { crewOverlapConfirmations, eventBulkItems, events, eventShifts, eventUnits, notifications, shiftAssignments } from '@/db/schema'
 import { saveEvent } from '@/db/save-event'
-import { withCompany } from '@/db/with-company'
+import { rows, withCompany } from '@/db/with-company'
 import { readPlan } from '@/features/events/plan'
 import { eventForm, eventPage, eventsBetween, listEvents, newEventDefaults } from '@/features/events/queries'
 import { saveEdit, saveMove, tryEditTimes, tryMove } from '@/features/events/save-times'
@@ -353,6 +353,26 @@ describe('call off, gear still out', () => {
     const later = await a.event()
     await confirm(a, later.id)
     await expect(callOffEvent(a.owner, { ...(await ref(a, later.id)), gearBack: local(hoursFromNow(1)) })).rejects.toMatchObject({ code: 'reload' })
+  })
+})
+
+describe('open events', () => {
+  test('app.open_events() agrees with the closing time of each event, whatever keeps it open', async () => {
+    const c = await makeCompany()
+    const [unit, cable] = [await c.unitItem('Amp', 1), await c.bulkItem()]
+    const past = (name: string) => c.event({ name, inHours: -30 })
+    await past('closed')
+    await c.event({ name: 'gear out' })
+    await c.shift(await past('shift ahead'), { startsAt: hoursFromNow(1), endsAt: hoursFromNow(2) })
+    await book(c, (await past('unit out')).id, unit.units[0]!.id, [hoursFromNow(-30), hoursFromNow(1)])
+    await bookBulk(c, (await past('cable out')).id, cable.id, 1, [hoursFromNow(-30), hoursFromNow(1)])
+    const cancelled = await c.event({ name: 'cancelled' })
+    await cancelEvent(c.owner, { ...(await ref(c, cancelled.id)), gearIsHere: false })
+    const names = (condition: SQL) => c.run((tx) => rows<{ name: string }>(tx, sql`select name from events where ${condition} order by name`)).then((r) => r.map((e) => e.name))
+    const open = await names(sql`id in (select app.open_events())`)
+    expect(open).toEqual(['cable out', 'cancelled', 'gear out', 'shift ahead', 'unit out'])
+    expect(open).toEqual(await names(sql`app.event_closes_at(id) > now()`))
+    expect((await listEvents(c.owner, { view: 'past' })).events.map((e) => e.name)).toEqual(['closed'])
   })
 })
 

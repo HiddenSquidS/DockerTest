@@ -257,6 +257,7 @@ CREATE TABLE events (
   UNIQUE (company_id, id, gear_window, status)       -- target for the gear lines, see section 5
 );
 CREATE INDEX events_calendar_idx ON events (company_id, starts_at);
+CREATE INDEX events_gear_back_idx ON events (company_id, gear_back_at);
 
 CREATE FUNCTION app.check_status_step() RETURNS trigger LANGUAGE plpgsql
 AS $$ BEGIN
@@ -269,7 +270,6 @@ END $$;
 CREATE TRIGGER status_step BEFORE UPDATE OF status ON events
   FOR EACH ROW EXECUTE FUNCTION app.check_status_step();
 
--- ============================================================================
 -- An event called off with gear still out is over for good: it only waits for the gear. So it never becomes
 -- tentative again (check above) and never starts later. Its gear may still come back earlier or later, and
 -- cancelling it frees the gear at once.
@@ -284,6 +284,7 @@ END $$;
 CREATE TRIGGER called_off BEFORE UPDATE ON events
   FOR EACH ROW WHEN (OLD.called_off_at IS NOT NULL) EXECUTE FUNCTION app.keep_called_off();
 
+-- ============================================================================
 -- 4. CREW: SHIFTS, ASSIGNMENTS, OVERLAPS
 -- ============================================================================
 -- A named working time on an event ("Stage set-up, Fri 08:00-12:00"). It may lie outside the event's
@@ -302,6 +303,7 @@ CREATE TABLE event_shifts (
   UNIQUE (company_id, event_id, id),
   FOREIGN KEY (company_id, event_id) REFERENCES events (company_id, id)
 );
+CREATE INDEX event_shifts_ends_idx ON event_shifts (company_id, ends_at);
 
 -- Nobody works on an event that was called off. Work already done stays, and can be corrected.
 CREATE FUNCTION app.check_shift_event() RETURNS trigger LANGUAGE plpgsql
@@ -314,6 +316,7 @@ AS $$ BEGIN
 END $$;
 CREATE TRIGGER event_open BEFORE INSERT OR UPDATE ON event_shifts
   FOR EACH ROW WHEN (NEW.ends_at > now()) EXECUTE FUNCTION app.check_shift_event();
+
 -- One person on one shift, with their own answer. Several shifts = several rows.
 -- asked_at says whether the person has been told: NULL means never, for example while the event is
 -- tentative. Triggers maintain it, and app.tell_crew() writes the messages.
@@ -406,9 +409,6 @@ BEGIN
     FROM public.employees p
    WHERE p.company_id = a.company_id AND p.id = a.employee_id AND p.deactivated_at IS NOT NULL AND NEW.ends_at > now()
      AND a.company_id = NEW.company_id AND a.shift_id = NEW.id AND a.response <> 'declined';
-  RETURN NULL;
-END $$;
-CREATE TRIGGER ask AFTER UPDATE OF starts_at, ends_at ON event_shifts
   IF v_status = 'confirmed' THEN
     UPDATE public.shift_assignments a
        SET response = 'pending', responded_at = NULL, responded_by = NULL, asked_at = now(),
@@ -418,6 +418,9 @@ CREATE TRIGGER ask AFTER UPDATE OF starts_at, ends_at ON event_shifts
   ELSIF v_status = 'tentative' THEN
     PERFORM app.forget_answers(NEW.company_id, NEW.event_id);
   END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER ask AFTER UPDATE OF starts_at, ends_at ON event_shifts
   FOR EACH ROW WHEN (NEW.period <> OLD.period AND
                      (greatest(OLD.starts_at, NEW.starts_at) > now() OR OLD.ends_at <= now() AND NEW.ends_at > now()))
   EXECUTE FUNCTION app.ask_when_shift_moves();
@@ -482,6 +485,7 @@ CREATE TABLE event_units (                   -- specific physical units
     EXCLUDE USING gist (unit_id WITH =, booked_window WITH &&) WHERE (event_status = 'confirmed') DEFERRABLE
 );
 CREATE INDEX event_units_unit_idx ON event_units (company_id, unit_id);
+CREATE INDEX event_units_own_back_idx ON event_units (company_id, own_gear_back_at) WHERE own_gear_back_at IS NOT NULL;
 
 CREATE TABLE event_bulk_items (              -- a quantity of a bulk item
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -511,6 +515,7 @@ CREATE TABLE event_bulk_items (              -- a quantity of a bulk item
 CREATE INDEX event_bulk_items_booking_idx ON event_bulk_items USING gist (item_id, booked_window)
   WHERE (event_status <> 'cancelled');
 CREATE INDEX event_bulk_items_item_idx ON event_bulk_items (company_id, item_id);
+CREATE INDEX event_bulk_items_own_back_idx ON event_bulk_items (company_id, own_gear_back_at) WHERE own_gear_back_at IS NOT NULL;
 
 -- The checks below lock a row and then re-read bookings. That needs a fresh snapshot after the
 -- lock, which only READ COMMITTED (PostgreSQL's default) gives. Refuse to run otherwise.
@@ -591,13 +596,15 @@ CREATE TRIGGER unit_bookable AFTER INSERT OR UPDATE ON event_units
 -- Walks starts (+quantity) and ends (-quantity) in time order and takes the highest running total;
 -- at equal times, ends come first. Bookings that overlap the window and all overlap each other also
 -- share a moment inside the window, so the bookings need no clipping to it.
+-- Runs as the owner: row-level security lets no range condition use an index, and this would then read the
+-- item's whole history. So it must filter on the company itself, and counts nothing if none is set.
 CREATE FUNCTION app.bulk_peak(p_item uuid, p_window tstzrange, p_with_event uuid DEFAULT NULL,
                               p_with_tentative boolean DEFAULT false)
-RETURNS integer LANGUAGE sql STABLE
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   WITH b AS (
     SELECT booked_window, quantity FROM public.event_bulk_items
-     WHERE item_id = p_item AND event_status <> 'cancelled' AND booked_window && p_window
+     WHERE company_id = app.current_company_id() AND item_id = p_item AND event_status <> 'cancelled' AND booked_window && p_window
        AND (event_status = 'confirmed' OR event_id = p_with_event OR p_with_tentative)
   ), change AS (
     SELECT lower(booked_window) AS at, quantity AS delta FROM b
@@ -619,9 +626,9 @@ BEGIN
   IF isempty(p_window) THEN RETURN; END IF;  -- entirely in the past: history is not re-judged
   PERFORM app.require_read_committed();
   SELECT name, bulk_quantity, archived_at INTO i
-    FROM public.equipment_items WHERE id = p_item AND tracking = 'bulk' FOR NO KEY UPDATE;
-  -- Never return quietly here. This can run at COMMIT; if the company setting was changed meanwhile, row-level
-  -- security hides the item, and the check would be skipped.
+    FROM public.equipment_items WHERE company_id = app.current_company_id() AND id = p_item AND tracking = 'bulk' FOR NO KEY UPDATE;
+  -- Never return quietly here. This can run at COMMIT; if the company setting was changed meanwhile, the
+  -- bookings are not counted, and the check would be skipped.
   IF NOT FOUND THEN RAISE EXCEPTION 'Bulk item not found' USING ERRCODE = 'foreign_key_violation'; END IF;
   v_stock := CASE WHEN i.archived_at IS NULL THEN i.bulk_quantity ELSE 0 END;
   v_peak  := app.bulk_peak(p_item, p_window);
@@ -753,6 +760,16 @@ AS $$
     (SELECT max(own_gear_back_at) FROM public.event_bulk_items WHERE company_id = e.company_id AND event_id = e.id),
     (SELECT max(ends_at)          FROM public.event_shifts     WHERE company_id = e.company_id AND event_id = e.id))
   FROM public.events e WHERE e.id = p_event
+$$;
+
+-- All events that are not closed, cancelled ones included. Asking event_closes_at() for every event the company
+-- ever had takes longer each year; this reads only what is still ahead.
+CREATE FUNCTION app.open_events() RETURNS SETOF uuid LANGUAGE sql STABLE
+AS $$
+  SELECT id       FROM public.events           WHERE gear_back_at > now()
+  UNION SELECT event_id FROM public.event_shifts     WHERE ends_at > now()
+  UNION SELECT event_id FROM public.event_units      WHERE own_gear_back_at > now()
+  UNION SELECT event_id FROM public.event_bulk_items WHERE own_gear_back_at > now()
 $$;
 
 -- ============================================================================
@@ -892,6 +909,7 @@ AS $$
   ), c AS (
     SELECT e.company_id, coalesce(o.employee_id, a.employee_id) AS employee_id, coalesce(o.shift_id, a.shift_id) AS shift_id,
            o.name, o.starts_at AS old_starts_at, o.ends_at AS old_ends_at, coalesce(s.starts_at, o.starts_at) AS starts_at,
+           CASE WHEN o.shift_id IS NOT NULL AND e.time_zone <> p_before ->> 'time_zone' THEN p_before ->> 'time_zone' END AS old_time_zone,
            jsonb_build_array(e.location_name, e.location_address) <> p_before -> 'place' AS new_place,
            CASE WHEN o.told AND (e.status = 'cancelled' OR s.id IS NULL) THEN 'cancelled'
                 WHEN o.told AND a.shift_id IS NULL THEN 'removed'
@@ -909,7 +927,6 @@ AS $$
     SELECT c.company_id, p_event, c.employee_id, k.kinds[min(array_position(k.kinds, c.change))], min(c.starts_at),
            jsonb_strip_nulls(jsonb_build_object(
              'changes', jsonb_agg(jsonb_build_object('shift_id', c.shift_id, 'change', c.change, 'name', c.name,
-           CASE WHEN o.shift_id IS NOT NULL AND e.time_zone <> p_before ->> 'time_zone' THEN p_before ->> 'time_zone' END AS old_time_zone,
                                     'old_starts_at', c.old_starts_at, 'old_ends_at', c.old_ends_at,
                                     'old_time_zone', c.old_time_zone) ORDER BY c.starts_at, c.shift_id),
              'old_place', CASE WHEN bool_or(c.new_place AND c.change IN ('times_changed', 'location_changed')) THEN p_before -> 'place' END))

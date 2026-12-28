@@ -43,7 +43,8 @@ type Found = { event: string; cause: Cause }[]
 
 /**
  * Query 5.13: messages that reached the person on no channel. A change also stops mattering once the person has
- * answered for that shift after the message was written: whoever took the answer has spoken with them.
+ * answered for that shift after the message was written: whoever took the answer has spoken with them. Only open
+ * events are looked at, because a company's old messages are many.
  */
 async function messages(tx: Tx, eventId: string | null): Promise<Found> {
   type Row = {
@@ -55,7 +56,7 @@ async function messages(tx: Tx, eventId: string | null): Promise<Found> {
       select n.id, n.employee_id, n.event_id, n.created_at, p.full_name, p.phone,
              exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'pending') as retrying
         from notifications n join employees p on p.id = n.employee_id and p.deactivated_at is null
-       where n.handled_at is null and n.kind <> 'declined' and (${eventId}::uuid is null or n.event_id = ${eventId})
+       where n.handled_at is null and n.kind <> 'declined' and n.event_id in (select app.open_events()) and (${eventId}::uuid is null or n.event_id = ${eventId})
          and not exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'sent')
          and (n.is_urgent and n.created_at < now() - interval '10 minutes'
               or not exists (select from notification_deliveries d where d.notification_id = n.id and d.status = 'pending'))
@@ -138,7 +139,7 @@ async function overlaps(tx: Tx, eventId: string | null): Promise<Found> {
 async function replacements(tx: Tx, eventId: string | null): Promise<Found> {
   const found = await rows<{ event_id: string; item_id: string; item_name: string; asset_label: string | null }>(tx, sql`
     select g.event_id, g.item_id, g.item_name, g.asset_label from event_equipment g join events e on e.id = g.event_id and e.status = 'confirmed'
-     where g.needs_replacement and (${eventId}::uuid is null or g.event_id = ${eventId})
+     where g.needs_replacement and g.event_id in (select app.open_events()) and (${eventId}::uuid is null or g.event_id = ${eventId})
      order by g.item_name, g.asset_label`)
   return [...groupBy(found, (r) => r.event_id + r.item_id).values()].map((group) => ({
     event: group[0]!.event_id,
@@ -154,7 +155,7 @@ async function clashes(tx: Tx, eventId: string | null): Promise<Found> {
   }
   const found = await rows<Row>(tx, sql`
     with planned as materialized (
-      select id from events where status = 'tentative' and (${eventId}::uuid is null or id = ${eventId}) and app.event_closes_at(id) > now())
+      select id from events where status = 'tentative' and (${eventId}::uuid is null or id = ${eventId}) and id in (select app.open_events()))
     select p.id as event_id, g.* from planned p cross join lateral app.gear_clashes(p.id) g
      where g.problem <> 'also_tentative' order by g.item_name, g.asset_label, g.other_out_at`, ['other_out_at', 'other_back_at'])
   const key = (r: Row) => [r.event_id, r.problem, r.item_name, r.problem === 'booked' ? `${r.other_event_id}${r.other_out_at.getTime()}${r.other_back_at.getTime()}` : ''].join('/')

@@ -7,6 +7,7 @@ export async function bookOnEvent(eventName: string, itemName: string, gear: { l
   const db = new Client({ connectionString: testUrls(`backline_e2e_${process.env.E2E_PORT ?? '3100'}`).admin })
   await db.connect()
   const { rows: [item] } = await db.query('select id, company_id from equipment_items where name = $1', [itemName])
+  await db.query(`select set_config('app.company_id', $1, false)`, [item.company_id]) // the stock check needs it
   const { rows: [event] } = await db.query(
     `insert into events (company_id, name, location_name, time_zone, starts_at, ends_at, gear_out_at, gear_back_at)
      select $1, $2, 'Test hall', 'Europe/Skopje', t, t + interval '4 hours', t, t + interval '4 hours' from (select date_trunc('hour', now()) + interval '70 days' as t) x returning id`,
