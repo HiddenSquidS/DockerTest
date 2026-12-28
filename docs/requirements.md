@@ -87,7 +87,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
 - A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
-- Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command.
+- A new password set by a link also disconnects Google (FR-ACC-7), because someone else could have connected their account on an unlocked phone; only a first password leaves the account that the invitation was accepted with.
+- Changing a person's email in the app changes where messages go, not the address they sign in with. In v1 the sign-in address is changed by a server command, which disconnects Google too.
 
 **FR-ACC-5 Role enforcement [A].** The permission matrix is enforced on the server.
 - Calling a forbidden action directly, bypassing the screen, is refused.
@@ -102,6 +103,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - After that the Google account itself counts, not its address. The address may change at Google or in the app.
 - An invitation can be accepted with Google instead of choosing a password. The link decides who the person is, so any Google account will do.
 - In the profile, a person connects and disconnects Google. The last way to sign in cannot be removed.
+- When a Google account is connected to an existing login, in the profile or by the address, an email to the login's address says so, and what to do if it was someone else.
 - The app asks Google only for the account's number, name and address, and stores only the number.
 - Deactivating someone ends this way in too.
 

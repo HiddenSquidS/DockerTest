@@ -14,7 +14,10 @@ export type Visit = {
   claims?: Record<string, unknown>
   /** Signs it with a key that is not Google's */
   forged?: boolean
+  /** When the person's main calendar is busy. Goes along in the tokens, for the browser tests; others use setBusy() */
+  busy?: FakeBusy[]
 }
+export type FakeBusy = { start: string; end: string }
 type Grant = Visit & { person: FakePerson; scopes: string[]; nonce: string; challenge: string; redirect: string; client: string; offline: boolean; id: string }
 
 const pack = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -60,10 +63,17 @@ function idToken({ person, nonce, client, claims, forged }: Grant): string {
 }
 
 /** What a refresh or access token stands for. `grant`: the same for all tokens of one permission */
-export type FakeToken = { sub: string; email: string; scopes: string[]; grant: string }
+export type FakeToken = { sub: string; email: string; scopes: string[]; grant: string; busy?: FakeBusy[] }
+export type FakeEntry = { id: string; status: string; summary: string; location?: string; description?: string; transparency?: string; start: { dateTime: string; timeZone?: string }; end: { dateTime: string; timeZone?: string } }
+export type FakeCalendar = { id: string; sub: string; summary: string; description?: string; timeZone?: string; /** With those that were deleted: status "cancelled" */ entries: Map<string, FakeEntry> }
 type Handler = (request: Request) => Response | Promise<Response>
 
 export const json = (value: unknown, status = 200) => Response.json(value, { status })
+/** Errors of the calendar API look like this */
+export const refusal = (code: number, reason: string) => json({ error: { code, message: reason, errors: [{ domain: 'global', reason, message: reason }] } }, code)
+const CALENDARS = 'https://www.googleapis.com/calendar/v3/'
+const MAY_WRITE = 'https://www.googleapis.com/auth/calendar.app.created'
+const MAY_SEE_BUSY = 'https://www.googleapis.com/auth/calendar.freebusy'
 const hosts = ['https://oauth2.googleapis.com/', 'https://www.googleapis.com/']
 
 export function installFakeGoogle() {
@@ -72,6 +82,10 @@ export function installFakeGoogle() {
   const revoked = new Set<string>()
   const handlers = new Map<string, Handler>()
   const requests: string[] = []
+  /** Google ends all that an account has allowed the app, not only the one token (revoke, or by the person). */
+  const grants = new Map<string, Set<string>>()
+  const calendars = new Map<string, FakeCalendar>()
+  const busy = new Map<string, FakeBusy[]>()
 
   const ours = (form: URLSearchParams) => form.get('client_id') === FAKE_CLIENT.GOOGLE_CLIENT_ID && form.get('client_secret') === FAKE_CLIENT.GOOGLE_CLIENT_SECRET
   const accessFor = (token: FakeToken) => ({ access_token: `access.${pack(token)}`, expires_in: 3599, token_type: 'Bearer', scope: token.scopes.join(' ') })
@@ -81,6 +95,9 @@ export function installFakeGoogle() {
     const known = unpack<FakeToken>(token.slice(kind.length + 1))
     return revoked.has(known.grant) ? null : known
   }
+
+  const remember = ({ sub, grant }: FakeToken) => void grants.set(sub, (grants.get(sub) ?? new Set()).add(grant))
+  const end = ({ sub, grant }: FakeToken) => [grant, ...(grants.get(sub) ?? [])].forEach((g) => revoked.add(g))
 
   handlers.set('https://oauth2.googleapis.com/token', async (request) => {
     const form = new URLSearchParams(await request.text())
@@ -95,17 +112,58 @@ export function installFakeGoogle() {
     const grant = unpack<Grant>(code.slice(5))
     const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
     if (challenge !== grant.challenge || form.get('redirect_uri') !== grant.redirect || form.get('client_id') !== grant.client) return json({ error: 'invalid_grant' }, 400)
-    const token: FakeToken = { sub: grant.person.sub, email: grant.person.email, scopes: grant.scopes, grant: grant.id }
+    const token: FakeToken = { sub: grant.person.sub, email: grant.person.email, scopes: grant.scopes, grant: grant.id, ...(grant.busy && { busy: grant.busy }) }
+    remember(token)
     return json({ ...accessFor(token), id_token: idToken(grant), ...(grant.offline && { refresh_token: `refresh.${pack(token)}` }) })
   })
   handlers.set('https://oauth2.googleapis.com/revoke', async (request) => {
     const token = new URLSearchParams(await request.text()).get('token')
     const known = permission(token, 'refresh') ?? permission(token, 'access')
     if (!known) return json({ error: 'invalid_token', error_description: 'Token expired or revoked' }, 400)
-    revoked.add(known.grant)
+    end(known)
     return new Response(null, { status: 200 })
   })
   handlers.set('https://www.googleapis.com/oauth2/v3/certs', () => json({ keys: [{ ...googles!.publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' }] }))
+
+  const calendarApi: Handler = async (request) => {
+    const who = permission(request.headers.get('authorization')?.replace('Bearer ', ''), 'access')
+    if (!who) return refusal(401, 'authError')
+    const path = decodeURIComponent(request.url.slice(CALENDARS.length))
+    const body = request.method === 'GET' || request.method === 'DELETE' ? undefined : await request.json()
+    if (!who.scopes.includes(path === 'freeBusy' ? MAY_SEE_BUSY : MAY_WRITE)) return refusal(403, 'insufficientPermissions')
+    if (path === 'freeBusy') {
+      if (request.method !== 'POST' || !(Date.parse(body.timeMin) < Date.parse(body.timeMax))) return refusal(400, 'timeRangeEmpty')
+      const during = (busy.get(who.sub) ?? who.busy ?? []).filter((b) => Date.parse(b.start) < Date.parse(body.timeMax) && Date.parse(b.end) > Date.parse(body.timeMin))
+      return json({ kind: 'calendar#freeBusy', calendars: Object.fromEntries(body.items.map(({ id }: { id: string }) => [id, id === 'primary' ? { busy: during } : { errors: [{ domain: 'global', reason: 'notFound' }], busy: [] }])) })
+    }
+    if (path === 'calendars' && request.method === 'POST') {
+      if (!body.summary) return refusal(400, 'required')
+      const calendar: FakeCalendar = { ...body, id: `${newId()}@group.calendar.google.com`, sub: who.sub, entries: new Map() }
+      calendars.set(calendar.id, calendar)
+      return json({ kind: 'calendar#calendar', id: calendar.id, summary: calendar.summary })
+    }
+    const [, calendarId, entryId] = path.match(/^calendars\/([^/]+)\/events(?:\/([^/]+))?$/) ?? []
+    const calendar = calendars.get(calendarId ?? '')
+    if (calendar?.sub !== who.sub) return refusal(404, 'notFound')
+    const { entries } = calendar
+    const before = entries.get(entryId ?? body?.id)
+    if (request.method === 'DELETE') {
+      if (!before) return refusal(404, 'notFound')
+      if (before.status === 'cancelled') return refusal(410, 'deleted')
+      before.status = 'cancelled'
+      return new Response(null, { status: 204 })
+    }
+    if (request.method === 'POST' && !entryId) {
+      if (!/^[a-v0-9]{5,1024}$/.test(body.id)) return refusal(400, 'invalid')
+      if (before) return refusal(409, 'duplicate')
+    } else if (request.method !== 'PUT' || !entryId) return refusal(404, 'notFound')
+    else if (!before) return refusal(404, 'notFound')
+    if (!(Date.parse(body.start?.dateTime) < Date.parse(body.end?.dateTime))) return refusal(400, 'timeRangeEmpty')
+    const entry: FakeEntry = { status: 'confirmed', ...body, id: entryId ?? body.id }
+    entries.set(entry.id, entry)
+    return json({ kind: 'calendar#event', id: entry.id, status: entry.status })
+  }
+  handlers.set(CALENDARS, calendarApi)
 
   const answer: typeof fetch = async (input, init) => {
     const address = input instanceof Request ? input.url : String(input)
@@ -129,7 +187,20 @@ export function installFakeGoogle() {
     /** Who asks with `Authorization: Bearer ...`; null if that is no longer allowed */
     whoAsks: (request: Request) => permission(request.headers.get('authorization')?.replace('Bearer ', ''), 'access'),
     /** The person takes the permission back at Google. */
-    withdraw: (refreshToken: string) => void revoked.add(unpack<FakeToken>(refreshToken.slice('refresh.'.length)).grant),
+    withdraw: (refreshToken: string) => end(unpack<FakeToken>(refreshToken.slice('refresh.'.length))),
+    /** A lasting permission, as if the person had been at Google */
+    permit(person: FakePerson, scopes: string[]) {
+      const token: FakeToken = { sub: person.sub, email: person.email, scopes, grant: newId() }
+      remember(token)
+      return `refresh.${pack(token)}`
+    },
+    /** The calendars the app has made in this account */
+    calendarsOf: (sub: string) => [...calendars.values()].filter((c) => c.sub === sub),
+    /** The person deletes a calendar at Google. */
+    deleteCalendar: (id: string) => void calendars.delete(id),
+    setBusy: (sub: string, times: FakeBusy[]) => void busy.set(sub, times),
+    /** For a handler that lets some requests through */
+    calendarApi,
     isRevoked: (refreshToken: string) => permission(refreshToken, 'refresh') === null,
     restore: () => void (globalThis.fetch = before),
   }

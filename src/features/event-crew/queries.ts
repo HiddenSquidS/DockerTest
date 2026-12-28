@@ -3,6 +3,7 @@ import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { eventNow } from '@/features/events/edit-event'
 import { teamChoices, type Team } from '@/features/teams/queries'
+import { googleIsOn } from '@/google/client'
 import { AppError } from '@/lib/errors'
 import { isManager, requirePlanner, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
@@ -37,7 +38,7 @@ export type CrewMember = {
   overlaps: Overlap[]
 }
 export type CrewShift = { id: string; name: string; startsAt: Date; endsAt: Date; over: boolean; crew: CrewMember[] }
-export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; /** Ids, of those the member can choose from */ teams: string[]; busy: { shiftId: string; other: BusyWith }[] }
+export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; /** Ids, of those the member can choose from */ teams: string[]; busy: { shiftId: string; other: BusyWith }[]; /** Agreed that planners see when they are busy in their own calendar (FR-CAL-3) */ sharesBusy: boolean }
 /** Without names and id if the member may not see that event */
 export type BusyWith = { eventId: string | null; name: string | null; startsAt: Date; endsAt: Date; eventName: string | null; tentative: boolean; timeZone: string }
 
@@ -125,9 +126,10 @@ function undeliveredOf(tx: Tx, eventId: string) {
 /** Active people this member may plan, and with which other shift each is busy during the shifts of this event that are still ahead (query 5.6). */
 async function candidatesFor(tx: Tx, member: Member, eventId: string): Promise<Candidate[]> {
   const teams = (await teamChoices(tx, member)).map((team) => team.id)
-  const people = await rows<Contact & { id: string; full_name: string; teams: string[] }>(tx, sql`
+  const people = await rows<Contact & { id: string; full_name: string; teams: string[]; shares_busy: boolean }>(tx, sql`
     select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
-           array(select m.team_id from team_members m where m.employee_id = p.id and m.team_id = any (${sql.param(teams)}::uuid[])) as teams
+           array(select m.team_id from team_members m where m.employee_id = p.id and m.team_id = any (${sql.param(teams)}::uuid[])) as teams,
+           ${googleIsOn()} and exists (select from calendar_connections c where c.employee_id = p.id and c.shares_busy) as shares_busy
       from employees p where p.deactivated_at is null and ${seesPerson(member, sql`p.id`)} order by p.full_name, p.id`)
   const busy = await rows<{ shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; event_id: string; event_name: string; seen: boolean; status: string; time_zone: string; my_time_zone: string }>(tx, sql`
     select me.id as shift_id, a.employee_id, o.name, o.starts_at, o.ends_at, e.id as event_id, e.name as event_name, ${seesEvent(member, sql`e.id`)} as seen, e.status, e.time_zone, mine.time_zone as my_time_zone
@@ -138,7 +140,7 @@ async function candidatesFor(tx: Tx, member: Member, eventId: string): Promise<C
      where me.event_id = ${eventId} and me.ends_at > now()
      order by o.starts_at, o.id`, ['starts_at', 'ends_at'])
   return people.map((p) => ({
-    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p), teams: p.teams,
+    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p), teams: p.teams, sharesBusy: p.shares_busy,
     busy: busy.filter((b) => b.employee_id === p.id).map((b) => ({
       shiftId: b.shift_id,
       other: {

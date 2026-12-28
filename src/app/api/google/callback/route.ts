@@ -32,6 +32,7 @@ async function finish(flow: Flow, request: Request): Promise<Outcome> {
     const code = error instanceof GoogleError ? 'google_failed' : toAppError(error).code
     if (error instanceof GoogleError) log.warn({ code: error.code, for: flow.for }, 'Google refused or did not answer')
     if (code === 'unexpected') log.error(errorFields(error), 'coming back from Google failed')
+    if (code === 'not_signed_in') return { path: pageOf({ for: 'signin', next: pageOf(flow) }, code) }
     return { path: pageOf(flow, code === 'unexpected' ? 'google_failed' : code) }
   }
 }
@@ -44,7 +45,7 @@ async function answer(flow: Flow, request: Request): Promise<Outcome> {
   if (!code || tooOften(request)) throw new AppError('google_failed')
 
   const member = flow.userId ? await currentMember() : null
-  if (flow.userId && !member) return { path: pageOf({ for: 'signin', next: pageOf(flow) }, 'not_signed_in') }
+  if (flow.userId && !member) throw new AppError('not_signed_in')
   if (member && member.userId !== flow.userId) throw new AppError('google_failed') // someone else has signed in meanwhile
 
   const { idToken, refreshToken, scopes } = await exchangeCode(code, flow.verifier)
@@ -59,7 +60,7 @@ async function answer(flow: Flow, request: Request): Promise<Outcome> {
     return { path: pageOf(flow, flow.for) }
   }
   if (flow.for === 'link') {
-    await linkGoogle(member!, person)
+    await linkGoogle(member!, person, request.headers)
     return { path: pageOf(flow, 'link') }
   }
   const userId = flow.for === 'invite' ? await acceptWithGoogle(flow.token!, person) : await recognise(person)

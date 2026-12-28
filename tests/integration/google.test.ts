@@ -1,14 +1,16 @@
 import { and, eq, sql } from 'drizzle-orm'
+import { Client } from 'pg'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { POST as authPost } from '@/app/api/auth/[...all]/route'
 import { GET as callback } from '@/app/api/google/callback/route'
 import { GET as start } from '@/app/api/google/start/route'
 import { employees } from '@/db/schema'
-import { accounts } from '@/db/schema/auth'
+import { accounts, sessions, users } from '@/db/schema/auth'
 import { publicQuery, rows } from '@/db/with-company'
 import { connectCalendar } from '@/features/calendar/service'
 import { disconnectGoogle, waysToSignIn } from '@/features/google/service'
 import { acceptInvitation, findInvitation, invitePerson, revokeInvitation } from '@/features/people/invitations'
+import { changePassword } from '@/features/me/service'
 import { deactivatePerson } from '@/features/people/service'
 import { BUSY_SCOPE, CALENDAR_SCOPE, exchangeCode, GoogleError, googleIsOn, refreshAccessToken, revoke } from '@/google/client'
 import { auth } from '@/lib/auth'
@@ -17,6 +19,7 @@ import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
 import { sendMail } from '@/lib/mail'
 import { memberOf } from '@/lib/session'
+import { changeLoginEmail } from '../../scripts/lib/change-login-email'
 import { installFakeGoogle, json, leaveGoogle, visitGoogle, type FakePerson, type Visit } from '../fake-google'
 import { makeCompany } from './world'
 
@@ -33,7 +36,8 @@ const connected = vi.mocked(connectCalendar)
 
 const google = installFakeGoogle()
 afterAll(google.restore)
-beforeEach(() => void connected.mockClear())
+const mail = vi.mocked(sendMail)
+beforeEach(() => void (connected.mockClear(), mail.mockClear()))
 afterEach(() => vi.restoreAllMocks())
 
 const app = 'http://localhost:3000'
@@ -79,6 +83,12 @@ function browser() {
   return me
 }
 
+async function asMigrator() {
+  const db = new Client({ connectionString: process.env.MIGRATOR_DATABASE_URL })
+  await db.connect()
+  return db
+}
+
 type Company = Awaited<ReturnType<typeof makeCompany>>
 /** A person of this company who signs in with `password` */
 async function signedUp(a: Company, over: Parameters<Company['person']>[0] = {}) {
@@ -99,6 +109,18 @@ const traces = async ({ sub, email }: FakePerson) =>
   (await publicQuery((tx) => rows<{ connected: number; logins: number; sessions: number }>(tx, sql`select (select count(*)::int from auth.accounts where account_id = ${sub}) as connected,
     (select count(*)::int from auth.users where lower(email) = ${email}) as logins, (select count(*)::int from auth.sessions s join auth.users u on u.id = s.user_id where lower(u.email) = ${email}) as sessions`)))[0]
 const codeOf = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => toAppError(e).code)
+const post = (path: string, body: object) => authPost(new Request(`${app}/api/auth/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: app }, body: JSON.stringify(body) }))
+/** To whom an email went that Google was connected */
+const told = () => mail.mock.calls.filter(([m]) => m.subject === 'Google connected to your login').map(([m]) => m.to)
+/** Asks for the link to set a new password and gives its token */
+async function resetToken(email: string) {
+  mail.mockClear()
+  expect((await post('request-password-reset', { email })).status).toBe(200)
+  await vi.waitFor(() => expect(mail).toHaveBeenCalledOnce())
+  expect(mail.mock.calls[0]![0].to).toBe(email.toLowerCase())
+  return /token=(\w+)/.exec(mail.mock.calls[0]![0].text)![1]!
+}
+const reset = async (email: string, newPassword: string) => expect((await post('reset-password', { token: await resetToken(email), newPassword })).status).toBe(200)
 const invite = async (a: Company, person: { id: string }) => (await invitePerson(a.owner, { id: person.id, by: 'link' })).link.split('/invite/')[1]!
 
 describe('signing in', () => {
@@ -355,7 +377,6 @@ describe('the way there and back', () => {
   test('the login library opens no other door', async () => {
     const who = someone()
     await signedUp(await makeCompany(), { email: who.email })
-    const post = (path: string, body: object) => authPost(new Request(`${app}/api/auth/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: app }, body: JSON.stringify(body) }))
     for (const path of ['sign-in/social', 'link-social', 'unlink-account', 'callback/google', 'sign-up/email', 'get-access-token', 'refresh-token', 'account-info', 'sign-in/social/', 'sign-in/email/../social', '%73ign-in/social'])
       expect([path, (await post(path, { provider: 'google', requestSignUp: true })).status]).toEqual([path, 404])
     expect(Object.keys(await import('@/app/api/auth/[...all]/route'))).toEqual(['POST'])
@@ -499,19 +520,204 @@ describe('accepting an invitation with Google', () => {
     expect(await accountsOf(member.userId)).toHaveLength(1)
     expect(await browser().signIn(p.email!, password)).toBe(401)
 
-    const mail = vi.mocked(sendMail)
-    mail.mockClear()
-    const post = (path: string, body: object) => authPost(new Request(`${app}/api/auth/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: app }, body: JSON.stringify(body) }))
-    expect((await post('request-password-reset', { email: p.email })).status).toBe(200)
-    await vi.waitFor(() => expect(mail).toHaveBeenCalledOnce())
-    expect(mail.mock.calls[0]![0].to).toBe(p.email)
-    const token = mail.mock.calls[0]![0].text!.toString().match(/token=(\w+)/)![1]
-    expect((await post('reset-password', { token, newPassword: password })).status).toBe(200)
+    await reset(p.email!, password)
     expect(await b.member()).toBeNull() // signed out everywhere, as after every reset
     expect(await browser().signIn(p.email!, password)).toBe(200)
     expect(await browser().go('for=signin', who)).toBe('/')
     expect(await waysToSignIn(member)).toEqual({ password: true, google: true })
     expect(await codeOf(disconnectGoogle(member))).toBe('ok')
+  })
+})
+
+describe('someone else connected their account, on a phone left unlocked', () => {
+  /** Someone who accepted an invitation with Google and has no password */
+  async function invited(a: Company) {
+    const [p, who, b] = [await a.person(), someone(), browser()]
+    expect(await b.go(`for=invite&token=${await invite(a, p)}`, who)).toBe('/')
+    return { b, who, email: p.email!, member: (await b.member())! }
+  }
+
+  test('the login\'s own address hears of every account that is connected, once, and what to do', async () => {
+    const p = await signedUp(await makeCompany())
+    const b = await signedInAs(p.email)
+    const [first, second] = [someone({ email: 'thief@elsewhere.example', email_verified: false }), someone()]
+    await b.go('for=link', first)
+    expect(told()).toEqual([p.email])
+    const { text } = mail.mock.calls[0]![0]
+    expect(text).toContain('“Forgot your password?”')
+    expect(text).toContain(`${app}/forgot-password`)
+    expect(text).not.toContain(first.email)
+    await b.go('for=link', first) // connected already
+    await browser().go('for=signin', first)
+    expect(told()).toHaveLength(1)
+    await b.go('for=link', second)
+    expect(told()).toEqual([p.email, p.email])
+
+    const who = someone()
+    const q = await signedUp(await makeCompany(), { email: who.email })
+    mail.mockClear()
+    await Promise.all([browser(), browser()].map((x) => x.go('for=signin', who))) // recognised by the address
+    await browser().go('for=signin', who)
+    expect(told()).toEqual([q.email])
+    expect(await (await signedInAs(p.email)).go('for=link', who)).toBe('/profile?google=google_taken')
+    expect(told()).toHaveLength(1)
+  })
+
+  test('no email after accepting an invitation; one that cannot be sent changes nothing', async () => {
+    const a = await makeCompany()
+    await invited(a)
+    expect(mail).not.toHaveBeenCalled()
+
+    const logged = vi.spyOn(log, 'error').mockImplementation(() => {})
+    const p = await signedUp(a)
+    mail.mockRejectedValueOnce(Object.assign(new Error(`no such mailbox ${p.email}`), { responseCode: 535 }))
+    expect(await (await signedInAs(p.email)).go('for=link', someone())).toBe('/profile?google=link')
+    await vi.waitFor(() => expect(logged.mock.calls).toEqual([[{ code: 'email_535' }, 'email about a connected Google account not sent']]))
+    expect(await accountsOf(p.userId)).toHaveLength(1)
+  })
+
+  test('a new password by a link disconnects it; Google finds only the owner of the address again', async () => {
+    const mine = someone()
+    const [p, other] = [await signedUp(await makeCompany(), { email: mine.email }), await signedUp(await makeCompany('B'))]
+    const thief = someone()
+    const b = await signedInAs(p.email)
+    await b.go('for=link', thief)
+    const theirs = someone()
+    await (await signedInAs(other.email)).go('for=link', theirs)
+
+    await reset(p.email, 'a new long password')
+    expect(await b.member()).toBeNull()
+    expect(await waysToSignIn(p.member)).toEqual({ password: true, google: false })
+    expect(await browser().go('for=signin', thief)).toBe('/sign-in?google=google_unknown')
+    expect(await browser().go('for=signin', mine)).toBe('/')
+    expect(await browser().signIn(p.email, 'a new long password')).toBe(200)
+    expect(await accountsOf(other.userId)).toHaveLength(1)
+  })
+
+  test('a link that is refused disconnects nothing', async () => {
+    const p = await signedUp(await makeCompany())
+    await (await signedInAs(p.email)).go('for=link', someone())
+    const token = await resetToken(p.email)
+    expect((await post('reset-password', { token, newPassword: 'short' })).status).toBe(400)
+    expect((await post('reset-password', { token: 'made-up', newPassword: password })).status).toBe(400)
+    await publicQuery((tx) => tx.execute(sql`update auth.verifications set expires_at = now() - interval '1 minute' where value = ${p.userId}`))
+    expect((await post('reset-password', { token, newPassword: password })).status).toBe(400)
+    expect(await accountsOf(p.userId)).toHaveLength(1)
+  })
+
+  test('if the password cannot be saved, Google stays and the link still works', async () => {
+    const p = await signedUp(await makeCompany())
+    await (await signedInAs(p.email)).go('for=link', someone())
+    const token = await resetToken(p.email)
+    const name = `refuse_${p.userId.replace(/\W/g, '')}`
+    const db = await asMigrator()
+    await db.query(`alter table auth.accounts add constraint "${name}" check (user_id <> '${p.userId}' or provider_id <> 'credential') not valid`)
+    try {
+      await post('reset-password', { token, newPassword: 'a new long password' }).then((r) => expect(r.status).toBe(500), () => {})
+    } finally {
+      await db.query(`alter table auth.accounts drop constraint "${name}"`)
+      await db.end()
+    }
+    expect(await waysToSignIn(p.member)).toEqual({ password: true, google: true })
+    expect((await post('reset-password', { token, newPassword: 'a new long password' })).status).toBe(200)
+    expect(await waysToSignIn(p.member)).toEqual({ password: true, google: false })
+  })
+
+  test('a first password leaves the account of the invitation, the next one does not', async () => {
+    const { email, member } = await invited(await makeCompany())
+    await reset(email, password)
+    expect(await waysToSignIn(member)).toEqual({ password: true, google: true })
+    await reset(email, 'a new long password')
+    expect(await waysToSignIn(member)).toEqual({ password: true, google: false })
+  })
+
+  test('but not an account that took its place: that email promised that a new password disconnects it', async () => {
+    const { b, email, member } = await invited(await makeCompany())
+    const thief = someone()
+    expect(await b.go('for=link', thief)).toBe('/profile?google=link')
+    expect(told()).toEqual([email])
+    await reset(email, password)
+    expect(await waysToSignIn(member)).toEqual({ password: true, google: false })
+    expect(await browser().go('for=signin', thief)).toBe('/sign-in?google=google_unknown')
+  })
+
+  test('whoever is at Google while the password is set connects nothing', async () => {
+    const p = await signedUp(await makeCompany())
+    const token = await resetToken(p.email)
+    const thief = await signedInAs(p.email)
+    const address = visitGoogle(await thief.start('for=link'), someone())
+    const forward = globalThis.fetch
+    // Google answers only after the new password is saved; the request had been let in before.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('/token')) {
+        expect((await post('reset-password', { token, newPassword: 'a new long password' })).status).toBe(200)
+        expect(await browser().signIn(p.email, 'a new long password')).toBe(200) // the owner is back already
+      }
+      return forward(...args)
+    })
+    expect(await thief.back(address)).toBe('/sign-in?next=%2Fprofile&google=not_signed_in')
+    expect(await accountsOf(p.userId)).toEqual([])
+  })
+
+  test('the same if it is being saved at that very moment', async () => {
+    const p = await signedUp(await makeCompany())
+    const thief = await signedInAs(p.email)
+    const address = visitGoogle(await thief.start('for=link'), someone())
+    let page: Promise<string>
+    await publicQuery(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, p.userId)).for('update') // as a new password does
+      await tx.delete(sessions).where(eq(sessions.userId, p.userId))
+      page = thief.back(address)
+      await new Promise((done) => setTimeout(done, 500))
+    })
+    expect(await page!).toBe('/sign-in?next=%2Fprofile&google=not_signed_in')
+    expect(await accountsOf(p.userId)).toEqual([])
+  })
+
+  test('a new password waits for an account that is being connected, and disconnects it too', async () => {
+    const p = await signedUp(await makeCompany())
+    const token = await resetToken(p.email)
+    let saved: Promise<Response>
+    await publicQuery(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, p.userId)).for('update') // as connecting does
+      saved = post('reset-password', { token, newPassword: 'a new long password' })
+      await new Promise((done) => setTimeout(done, 500))
+      await tx.insert(accounts).values({ id: `late-${p.userId}`, userId: p.userId, providerId: 'google', accountId: someone().sub })
+    })
+    expect((await saved!).status).toBe(200)
+    expect(await accountsOf(p.userId)).toEqual([])
+  })
+
+  test('changing the password in the profile leaves Google alone', async () => {
+    const p = await signedUp(await makeCompany())
+    const b = await signedInAs(p.email)
+    const who = someone()
+    await b.go('for=link', who)
+    await changePassword(p.member, { current: password, next: 'a new long password' }, new Headers({ cookie: b.cookie() }))
+    expect(await waysToSignIn(p.member)).toEqual({ password: true, google: true })
+    expect(await browser().go('for=signin', who)).toBe('/')
+  })
+
+  test('another address to sign in with (change-login-email) disconnects Google; without a password, the new address is the way in', async () => {
+    const a = await makeCompany()
+    const p = await signedUp(a)
+    await (await signedInAs(p.email)).go('for=link', someone())
+    const { who, member } = await invited(a)
+    const next = someone()
+    const db = await asMigrator()
+    try {
+      expect(await changeLoginEmail(db, p.userId, someone().email)).toEqual({ google: true, password: true })
+      expect(await changeLoginEmail(db, p.userId, someone().email)).toEqual({ google: false, password: true })
+      expect(await changeLoginEmail(db, member.userId, next.email)).toEqual({ google: true, password: false })
+    } finally {
+      await db.end()
+    }
+    expect(await waysToSignIn(p.member)).toEqual({ password: true, google: false })
+    expect(await browser().go('for=signin', who)).toBe('/sign-in?google=google_unknown')
+    expect(await browser().go('for=signin', next)).toBe('/')
+    expect(told().at(-1)).toBe(next.email)
+    await reset(next.email, password)
+    expect(await browser().signIn(next.email)).toBe(200)
   })
 })
 

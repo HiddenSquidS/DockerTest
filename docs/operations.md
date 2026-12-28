@@ -266,6 +266,7 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 | `sms_429`, `sms_500` to `sms_599`, the same with `push_`, and `email_` with a number from 400 to 499 | The provider is busy or has a fault | Wait: it is tried again |
 | `push_401`, `push_403` | The push keys do not fit | Put back the `VAPID` keys from your safe |
 | `..._unknown` | The provider did not answer. It was tried once more | Nothing, if it is rare |
+| Codes beginning with `google_` | About calendars, not messages | Section 17 |
 | `..._internal` | A fault in the app | Send the log to the programmer |
 | `skipped` with `no_device`, `no_address`, `sms_off` | The person has no notifications turned on, no email or no phone, or SMS is off | Nothing is broken |
 | `skipped` with `outdated`, `inactive` | It was no longer true, or the person was deactivated | Nothing: this is intended |
@@ -343,4 +344,15 @@ Signing in with Google alone needs none of this.
 | "Access blocked" or `access_denied` for some people only | The app is still in "Testing" (step 6), or "Internal" and they are not in your Google Workspace |
 | "Connect again" in someone's profile | They took the permission back at Google, or did not use it for half a year, or the app was in "Testing". They connect once more |
 | Every calendar has to be connected again | `BETTER_AUTH_SECRET` was changed: the stored permissions cannot be read any more. Another reason to keep `.env` safe |
-| Nothing arrives in the calendars | `docker compose logs --tail 50 worker`. The codes beginning with `google_` say what Google answered |
+| Nothing arrives in the calendars | `docker compose logs --tail 50 worker`, and look for a code beginning with `google_` in the table below |
+
+| Code in the log | Meaning | What to do |
+|---|---|---|
+| `google_invalid_grant` | This person's permission has ended, or can no longer be read | They choose "Connect again" in their profile. For everyone at once: see `BETTER_AUTH_SECRET` above |
+| `google_insufficientPermissions`, `google_forbidden` | Google does not let the app into this calendar | The same |
+| `google_invalid_client`, `google_deleted_client`, `google_disabled_client` | Google does not know this installation | Correct `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` |
+| `google_accessNotConfigured` | The Google Calendar API is not enabled | Step 2 |
+| `google_no_answer`, `google_rateLimitExceeded`, `google_http_` with a number from 500, `google_backendError` | Google is busy or cannot be reached | Wait: it is tried again, at least every hour |
+| `google_internal`, or "Google does not take an entry" | A fault in the app | Send the log to the programmer |
+
+Nobody misses a shift because of this: messages and "My shifts" do not depend on Google.

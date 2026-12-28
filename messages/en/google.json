@@ -7,7 +7,7 @@
   "login": {
     "title": "Sign in with Google",
     "off": "Connect your Google account to sign in without a password. You can keep using your password too.",
-    "on": "Connected. You can sign in with the Google account you have chosen.",
+    "on": "Connected. You can sign in with the Google account you have chosen. If you ever set a new password through “Forgot your password?”, connect it again afterwards.",
     "onlyWay": "Connected. This is your only way to sign in, so it cannot be disconnected until you have a password.",
     "connect": "Connect Google",
     "change": "Use another account",
@@ -25,5 +25,56 @@
     "calendar": "Your Google Calendar is connected.",
     "busy": "Planners now see when you are busy.",
     "company": "The company calendar is connected."
+  },
+  "calendar": {
+    "title": "Google Calendar",
+    "off": "Connect a Google account, and your shifts appear in a calendar of their own there and follow every change. It can be another account than the one you sign in with. The app cannot see or change your other calendars.",
+    "connect": "Connect calendar",
+    "on": "Your shifts go into the calendar “{name}” of {email}. You still answer them here in the app.",
+    "onCompany": "All confirmed events go into the calendar “{name}” of {email}, without the crew.",
+    "soon": "Connected. The calendar appears there within a few minutes.",
+    "sentAt": "Last update sent {at}.",
+    "trying": "Google does not take the latest changes at the moment. The app keeps trying.",
+    "refusedTitle": "The calendar is no longer updated",
+    "refused": "Google no longer lets the app write to it. Connect it again to bring it up to date.",
+    "again": "Connect again",
+    "serverOff": "This server is no longer set up for Google, so the calendar is no longer updated.",
+    "change": "Use another account",
+    "disconnect": "Disconnect calendar",
+    "disconnectTitle": "Disconnect the calendar?",
+    "disconnectText": "Your coming shifts disappear from Google Calendar, usually within a few minutes. Past ones stay, and so does the calendar: you can delete it in Google. Planners no longer see when you are busy.",
+    "disconnectCompany": "The coming events disappear from Google Calendar for everyone it is shared with, usually within a few minutes. Past ones stay, and so does the calendar: you can delete it in Google.",
+    "disconnected": "Calendar disconnected",
+    "busyTitle": "When you are busy",
+    "busyOff": "Planners can see when your own calendar is busy before they put you on a shift. They see times only: never what it is, where, or with whom. Google asks for your permission first.",
+    "busyOn": "Planners see when your own calendar is busy. They see times only: never what it is, where, or with whom.",
+    "busyTurnOn": "Show planners when I am busy",
+    "busyTurnOff": "Stop showing it",
+    "busyStopped": "Planners no longer see when you are busy",
+    "lost": "Your Google Calendar is no longer updated",
+    "lostText": "Google no longer lets the app write to it. This page is right, your calendar may not be.",
+    "lostLink": "Connect it again",
+    "company": "Company calendar",
+    "companyOff": "Connect a Google account, and all confirmed events appear in a calendar of their own there, with name, place and times. It shows no crew. Everyone you share it with in Google can see it.",
+    "share": "To share it, open Google Calendar on a computer, find “{name}” on the left, and choose “Settings and sharing” in its menu."
+  },
+  "entry": {
+    "calendar": {
+      "personal": "Shifts, {company}",
+      "company": "Events, {company}"
+    },
+    "about": {
+      "personal": "Your shifts, kept up to date by {app}. Changes made here are overwritten; answer in the app.",
+      "company": "All confirmed events, kept up to date by {app}. Changes made here are overwritten."
+    },
+    "shift": "Shift: {event}, {shift}",
+    "waiting": "Not answered yet. Shift: {event}, {shift}",
+    "duty": "Your job: {duty}",
+    "answer": "Please answer in the app.",
+    "open": "Open in {app}: {link}"
+  },
+  "busy": {
+    "note": "Busy {times} in their own calendar",
+    "unchecked": "{count, plural, one {The own calendar of {name} could not be checked.} other {The own calendars of # people could not be checked.}}"
   }
 }

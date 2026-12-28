@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input, Select } from '@/components/ui/form'
+import { OwnCalendarsUnchecked, ownCalendarNote, useOwnCalendars } from '@/features/calendar/own-calendars'
 import { TeamCheckboxes } from '@/features/teams/team-fields'
 import { formatRange } from '@/lib/time'
 import { assign } from './actions'
@@ -45,6 +46,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
   const [search, setSearch] = useState('')
   const [onlyTeam, setOnlyTeam] = useState('')
   const [people, setPeople] = useState(nobody)
+  const own = useOwnCalendars(event.id, [shift], candidates)
   const { picked } = people
   const count = Object.keys(picked).length
   const save = useCrewAction(assign, ({ told }) => {
@@ -96,6 +98,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
           )}
         </div>
       )}
+      <OwnCalendarsUnchecked answer={own} people={others} />
       {!groups.length && <p className="text-soft">{t(onlyTeam ? 'noMatchTeam' : 'noMatch')}</p>}
       {groups.map((group) => (
         <fieldset key={group.title} className="mb-4 min-w-0">
@@ -105,7 +108,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
               <PickRow
                 key={c.id}
                 label={c.name}
-                notes={clashOf(c).map((other, i) => <Clash key={i} other={other} event={event} />)}
+                notes={[...clashOf(c).map((other, i) => <Clash key={i} other={other} event={event} />), ownCalendarNote(own, c.id, shift, event.timeZone)].filter(Boolean)}
                 picked={c.id in picked}
                 onToggle={() => setPeople((now) => togglePerson(now, c.id))}
                 duty={picked[c.id] ?? ''}
@@ -146,6 +149,7 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
   const crew = useTranslations('crew')
   const [personId, setPersonId] = useState('')
   const [picked, setPicked] = useState<Picked>({})
+  const own = useOwnCalendars(event.id, shifts, candidates)
   const person = candidates.find((c) => c.id === personId)
   const count = Object.keys(picked).length
   const save = useCrewAction(assign, ({ told }) => {
@@ -179,6 +183,7 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
       {person && (
         <>
           <ReachWarning person={person} />
+          <OwnCalendarsUnchecked answer={own} people={[person]} />
           <fieldset className="my-4 min-w-0">
             <legend className="font-medium">{t('shifts')}</legend>
             <div className="divide-y divide-line border-y border-line">
@@ -190,7 +195,7 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
                   <PickRow
                     key={s.id}
                     label={s.name}
-                    notes={on ? [range, t('on')] : [range, ...clashes.map((b, i) => <Clash key={i} other={b.other} event={event} />)]}
+                    notes={on ? [range, t('on')] : [range, ...clashes.map((b, i) => <Clash key={i} other={b.other} event={event} />), ownCalendarNote(own, person.id, s, event.timeZone)].filter(Boolean)}
                     disabled={on}
                     picked={s.id in picked}
                     onToggle={() => setPicked((p) => toggle(p, s.id))}

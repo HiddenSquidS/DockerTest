@@ -33,7 +33,7 @@ export async function erasePerson(db: Client, employeeId: string): Promise<{ per
     if (!person) throw new Error('No such person')
     if (person.active) throw new Error('This person is still active. Deactivate them in the app first: that also takes care of their shifts.')
 
-    // What the worker holds at this moment is waited for, and gone afterwards.
+    // The worker holds no lock while it asks Google. If it is at work on one of these, it finds the row gone and stops.
     const calendars = await db.query<{ waiting: boolean }>(`select ended_at is null or ended_at > now() - interval '${GOODBYE}' as waiting from calendar_connections where employee_id = $1 for update`, [employeeId])
     if (calendars.rows.some((c) => c.waiting)) throw new Error('Their Google calendar is still being disconnected. Check that the worker runs, and try again in a few minutes. After a day this goes on without it.')
     await db.query('delete from calendar_connections where employee_id = $1', [employeeId]) // with its entries

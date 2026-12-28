@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import * as attention from '@/features/attention/handlers'
+import * as calendar from '@/features/calendar/handlers'
 import * as crew from '@/features/event-crew/handlers'
 import * as gear from '@/features/event-gear/handlers'
 import * as events from '@/features/events/handlers'
@@ -15,7 +16,7 @@ import { forOwnPages } from '@/lib/own-pages'
 import { BUILD_HEADER, KEY_HEADER } from '@/lib/send-action'
 
 type Handler = (input: unknown, key: string) => Promise<ActionResult<unknown>>
-const areas = new Map<string, object>(Object.entries({ attention, 'event-crew': crew, 'event-gear': gear, events, google, inventory, me, people, settings, teams }))
+const areas = new Map<string, object>(Object.entries({ attention, calendar, 'event-crew': crew, 'event-gear': gear, events, google, inventory, me, people, settings, teams }))
 
 /** Every action of the app arrives here, see send-action.ts. */
 export const POST = forOwnPages(async (request, { params }: { params: Promise<{ area: string; name: string }> }) => {

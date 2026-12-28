@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { PageHeader } from '@/components/ui/page'
+import { MyCalendar } from '@/features/calendar/calendar-panel'
+import { calendarState } from '@/features/calendar/queries'
 import { GoogleResult } from '@/features/google/google-result'
 import { FirstPassword, GoogleLogin } from '@/features/google/login-panel'
 import { waysToSignIn } from '@/features/google/service'
@@ -19,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ google?: unknown }> }) {
   const member = await memberPage()
-  const [profile, ways, t, tc] = [await myProfile(member), await waysToSignIn(member), await getTranslations('me'), await getTranslations('common')]
+  const [profile, ways, calendar, t, tc] = [await myProfile(member), await waysToSignIn(member), await calendarState(member, 'personal'), await getTranslations('me'), await getTranslations('common')]
   const vapidKey = env('VAPID_PUBLIC_KEY')
   return (
     <div className="max-w-2xl">
@@ -29,6 +31,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <DetailsForm profile={profile} isOwner={member.role === 'owner'} smsOn={smsIsOn()} />
         <PushSettings vapidKey={vapidKey} appName={tc('app')} />
         <InstallSteps address={appUrl()} />
+        {(googleIsOn() || calendar) && <MyCalendar state={calendar} company={member.companyName} />}
         {googleIsOn() && <GoogleLogin ways={ways} />}
         {ways.password ? <PasswordForm signInEmail={profile.signInEmail} vapidKey={vapidKey} /> : <FirstPassword email={profile.signInEmail} />}
         <SignOut />
