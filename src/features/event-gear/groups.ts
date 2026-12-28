@@ -30,7 +30,9 @@ export function groupClashes(clashes: Clash[]): ClashGroup[] {
   const groups = new Map<string, ClashGroup>()
   for (const c of clashes) {
     if (broken.has(c.lineId) && c.problem === 'also_tentative') continue
-    const key = [c.problem, c.state, c.itemName, ...(c.assetLabel ? [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()] : ['pieces'])].join('|')
+    // On this event twice: each of its lines names the other one, which is the same thing said twice.
+    const other = c.otherEventId === c.eventId ? [c.otherEventId] : [c.otherEventId, c.otherOutAt?.getTime(), c.otherBackAt?.getTime()]
+    const key = [c.problem, c.state, c.itemName, ...(c.assetLabel ? other : ['pieces'])].join('|')
     let group = groups.get(key)
     if (!group) groups.set(key, (group = { key, problem: c.problem, itemName: c.itemName, labels: [], state: c.state, planned: c.planned, left: c.left, stock: c.stock, others: [] }))
     if (c.assetLabel && !group.labels.includes(c.assetLabel)) group.labels.push(c.assetLabel)

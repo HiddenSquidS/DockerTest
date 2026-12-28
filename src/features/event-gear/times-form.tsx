@@ -59,8 +59,8 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
 
   /** Asks once if that would make gear free that is out. */
   const useEventTimes = () => {
-    if (left && event.gearOutAt > event.now && !warned) setWarned(true)
-    else onSubmit(null)
+    setWarned(true)
+    if (warned || !left || event.gearOutAt <= event.now) onSubmit(null)
   }
 
   return (

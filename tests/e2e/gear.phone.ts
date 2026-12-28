@@ -28,6 +28,7 @@ test('on a phone: add gear, change a quantity, remove it, without scrolling side
   }
   expect(await tooWide()).toEqual([])
   await dialog.getByRole('button', { name: 'Done' }).tap()
+  await expect(gear.getByText(mic.name)).toBeVisible() // its row comes in above the cable and would move the button
 
   await gear.getByRole('button', { name: `Change ${cable.name}` }).tap()
   await dialog.getByLabel('Quantity').fill('12')

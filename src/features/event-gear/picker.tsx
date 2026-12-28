@@ -137,7 +137,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
               <>
                 <ul ref={list} data-rows className="divide-y divide-line">
                   {matches.slice(0, shown).map((item) => (
-                    <PickerRow key={item.id} item={item} times={times} event={event} onEvent={onEvent[item.id] ?? 0} onAdded={(result) => added(item, result)} />
+                    <PickerRow key={item.id} item={item} times={times} event={event} onEvent={onEvent[item.id] ?? 0} onAdded={(result) => added(item, result)} onRefused={() => setLast(null)} />
                   ))}
                 </ul>
                 {matches.length > shown && <Button variant="secondary" className="my-4" onClick={() => setShown(shown + PAGE)}>{t('showMore')}</Button>}
@@ -179,7 +179,7 @@ function LastAdded({ item, result }: { item: StockItem; result: Added }) {
   )
 }
 
-function PickerRow({ item, times, event, onEvent, onAdded }: { item: StockItem; times: GearTimes; event: EventInfo; onEvent: number; onAdded: (result: Added) => void }) {
+function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: StockItem; times: GearTimes; event: EventInfo; onEvent: number; onAdded: (result: Added) => void; onRefused: () => void }) {
   const t = useTranslations('gear.picker')
   const [quantity, setQuantity] = useState('1')
   const [chosen, setChosen] = useState<string[]>([])
@@ -191,8 +191,8 @@ function PickerRow({ item, times, event, onEvent, onAdded }: { item: StockItem; 
     setChoosing(false)
     onAdded(result)
   }
-  const add = useAction(addGear, { onDone })
-  const addThese = useAction(addUnits, { onDone })
+  const add = useAction(addGear, { onDone, onFail: onRefused })
+  const addThese = useAction(addUnits, { onDone, onFail: onRefused })
   const about = [item.brand, item.model, item.category].filter(Boolean).join(', ')
   // A tentative event may plan more pieces than there are; units are then chosen one by one.
   const possible = item.free > 0 || (!event.confirmed && item.tracking === 'bulk')

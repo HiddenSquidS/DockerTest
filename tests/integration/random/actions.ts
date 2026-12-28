@@ -191,11 +191,11 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const at = (time: Date) => writeLocalTime(time, event.timeZone)
       const out = plus(event.gearOutAt, number(-4, 3))
       const times = pick([null, { out: at(line.gearOutAt), back: at(new Date()) }, { out: at(out), back: at(plus(out, number(1, 20))) }])
-      return gear.setTimes(by, { eventId: event.id, lines: [{ id: line.lineId, old: line.hasOwnTimes ? { out: line.gearOutAt, back: line.gearBackAt } : null }], times })
+      return gear.setTimes(by, { eventId: event.id, lines: [{ id: line.lineId, old: line.hasOwnTimes ? { out: line.gearOutAt, back: line.gearBackAt } : null }], times, asOf: new Date() })
     }],
     'remove gear': [1, (by, s) => {
       const line = pickRow(s, s.gear)
-      return line && gear.removeGear(by, { eventId: line.eventId, lineIds: [line.lineId] })
+      return line && gear.removeGear(by, { eventId: line.eventId, lineIds: [line.lineId], asOf: new Date() })
     }],
 
     'take a unit out of service, or bring it back': [2, (by, s) => {

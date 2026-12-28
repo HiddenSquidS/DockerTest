@@ -25,7 +25,8 @@
     "notInServicePlan": "Swap {who} for another unit before you confirm.",
     "state": "{who} {count, plural, one {is} other {are}} {state, select, archived {archived} retired {retired} other {out of service}}.",
     "it": "{count, plural, one {it} other {them}}",
-    "archived": "Take it off this event and add another item.",
+    "itIsArchived": "It is archived.",
+    "archived": "Take {count, plural, one {it} other {them}} off this event and add another item.",
     "tooFew": "{who, select, none {} other {{who}: }}{left, number} of {stock, number} {left, plural, one {is} other {are}} left{others, plural, =0 {} one {} other { at the busiest moment}}, you planned {planned, number}.",
     "alsoBooked": "<event></event> has {quantity, number}, {times}.",
     "wanted": "{who} {count, plural, one {is} other {are}} also planned for <event></event> (tentative), {times}.",
@@ -123,6 +124,7 @@
     "swapConfirm": "{unit, select, none {Choose a unit} other {Use {unit}}}",
     "swapped": "{old} swapped for {unit}",
     "removeTitle": "Remove {what}?",
+    "justLeft": "It was due to leave while this page was open, so nothing was removed yet.",
     "removeAllText": "This takes it off the event. It is free for others at once.",
     "removeOutText": "This gear left on {time}. Once removed it counts as free, even if it is not back yet. If it came back early, set its gear-back time to now instead."
   }

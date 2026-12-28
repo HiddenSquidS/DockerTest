@@ -125,7 +125,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-3 Tentative or confirmed [D].** A new event starts as **tentative** [A]. The manager confirms it when the job is certain (BR-5).
 - A tentative event can be planned completely: gear, shifts and people. It holds no gear and its crew are not told anything.
-- While planning, the event page lists every problem that would stop confirmation, and every other tentative event that wants the same gear.
+- While planning, the event page lists every problem that would stop confirmation, and every other tentative event that wants the same gear. Once it is confirmed its gear is reserved, so its page no longer lists tentative events: theirs say which event has the gear.
 - **Confirm** re-checks all gear, all or nothing, and shows crew overlaps. When it succeeds, everyone on a shift is asked.
 - An event can be saved or confirmed with no gear and no crew.
 
@@ -134,7 +134,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
   - Gear that is already out keeps its gear-out time. Only its gear back moves, so it stays blocked the whole time.
   - A shift that has started, and an own-times line that is over, do not move unless the manager ticks them.
 - **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Swap from now" and a "Whole event" shift. Own gear times that now lie outside the event's are pointed out.
-- If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free." The server's clock decides what has left. If that happens while the form is open, the form changes with its next answer, and a save that would free the gear unseen is refused.
+- If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free." The server's clock decides what has left. If that happens while a form or the gear list is open, it changes with its next answer, and a save that would free the gear unseen is refused: Edit, Move event, own times of a line, and removing a line from a confirmed event.
 - If two managers change the same details or times at once, the second save is refused with a message to reload. Nothing is silently overwritten. Adding gear or crew, or an employee answering, does not cause this refusal. One exception: **Move event** also asks to reload if a shift or own gear time was added since the form was opened, because it would be left behind.
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
