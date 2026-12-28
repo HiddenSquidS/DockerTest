@@ -1,4 +1,4 @@
-import { boolean, integer, pgSchema, text, timestamp } from 'drizzle-orm/pg-core'
+import { boolean, pgSchema, text, timestamp } from 'drizzle-orm/pg-core'
 
 // Typed view of the tables in drizzle/*.sql. Property names of the first four are the ones Better Auth expects.
 const auth = pgSchema('auth')
@@ -48,10 +48,4 @@ export const verifications = auth.table('verifications', {
   expiresAt: at('expires_at').notNull(),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
-})
-
-export const loginAttempts = auth.table('login_attempts', {
-  email: text('email').primaryKey(),
-  attempts: integer('attempts').notNull().default(1),
-  windowStartedAt: at('window_started_at').notNull().defaultNow(),
 })
