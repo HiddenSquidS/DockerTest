@@ -94,6 +94,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-INV-1 Manage items [U].** A manager creates, edits, finds, archives and restores items.
 - Required: name, group (**Musical** or **Miscellaneous**), and tracking method. Optional: category, brand, model, notes.
 - Categories (for example "Guitars", "Cables") are the company's own list.
+- A new item can bring its first units along: how many, and what their labels start with. "Create and add another" keeps group, category and tracking method for the next item.
 
 **FR-INV-2 Tracking method chosen per item [D].** Individual units, or bulk count.
 - The method can be changed only while the item has no units and has never been booked. After that, archive the item and create a new one.
@@ -132,7 +133,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - **Move event**: the manager picks a new start. End, gear times, own gear times and shifts all move by the same amount on the local clock: moved by a week, an 08:00 shift stays at 08:00, also when clocks change in between. The form lists every old and new time before saving, and each can still be changed. **What has already happened stays**, and is marked in the form:
   - Gear that is already out keeps its gear-out time. Only its gear back moves, so it stays blocked the whole time.
   - A shift that has started, and an own-times line that is over, do not move unless the manager ticks them.
-- **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Replace from now" and a "Whole event" shift. Own gear times that now lie outside the event's are pointed out.
+- **Edit times**: only what the manager changes. When the event start changes, gear out follows by the same amount, unless the gear is already out; when the end changes, gear back follows. Both can be changed. Shifts and own gear times stay, except those that were **equal to the event's old gear-out or gear-back time**: the form lists them, preselected to change with it, and the manager can untick each. Examples are a spare brought in with "Swap from now" and a "Whole event" shift. Own gear times that now lie outside the event's are pointed out.
 - If any change sets a gear-out time that has passed to a later one, the app warns: "This gear may already be out. Until <time> it will count as free."
 - If two managers change the same details or times at once, the second save is refused with a message to reload. Nothing is silently overwritten. Adding gear or crew, or an employee answering, does not cause this refusal. One exception: **Move event** also asks to reload if a shift or own gear time was added since the form was opened, because it would be left behind.
 
@@ -293,10 +294,10 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **BR-9 A unit goes out of service with bookings ahead.**
 - The change is always allowed, because it records a fact. The manager first sees the affected current and future events.
-- Those bookings stay, are marked "needs replacement" and appear in "Needs attention". The app does not swap units by itself.
+- Those bookings stay, are marked "out of service" and appear in "Needs attention". The app does not swap units by itself.
 - No new bookings on confirmed events are possible while it is out of service, whatever the date. Bringing back a line that is already over counts as new. Returning it to service removes the marks.
-- **Retiring** a unit or archiving an item is refused while a confirmed event books it now or later. Replace or remove those bookings first. A line that has ended, for example after "Replace from now", does not prevent it. Tentative events do not prevent it; they get a warning.
-- **Replacing gear on a running event.** "Replace from now" ends the broken unit's line now and adds the spare with own times from now until the old gear-back time. The spare must be free only from now on, and follows if the event is extended (FR-EVT-4). *Example: the mixer fails on Saturday of a Friday-to-Sunday festival. A spare that was on another job until Saturday morning can take over at once.*
+- **Retiring** a unit or archiving an item is refused while a confirmed event books it now or later. Swap or remove those bookings first. A line that has ended, for example after "Swap from now", does not prevent it. Tentative events do not prevent it; they get a warning.
+- **Swapping gear on a running event.** "Swap from now" ends the broken unit's line now and adds the spare with own times from now until the old gear-back time. The spare must be free only from now on, and follows if the event is extended (FR-EVT-4). *Example: the mixer fails on Saturday of a Friday-to-Sunday festival. A spare that was on another job until Saturday morning can take over at once.*
 
 **BR-10 Reducing a bulk count.** Refused if the new number is below the highest quantity booked by confirmed events at any moment from now on. The message gives that minimum and the events involved. *Example: 50 cables owned, 45 booked at the peak. 45 is accepted, 44 is refused until a booking is reduced.* Past bookings do not count. Increasing is always allowed.
 

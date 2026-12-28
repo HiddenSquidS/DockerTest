@@ -12,25 +12,30 @@ export type BookingLine = {
   unitId: string | null
   assetLabel: string | null
   quantity: number
-  needsReplacement: boolean
+  /** Of the unit or its item; every state but 'in_service' means that it cannot go */
+  state: 'in_service' | 'out_of_service' | 'retired' | 'archived'
 }
 
-export type Booking = Omit<BookingLine, 'unitId' | 'assetLabel' | 'needsReplacement'> & { key: string; labels: string[]; toReplace: string[] }
+export type Booking = Omit<BookingLine, 'unitId' | 'assetLabel' | 'state'> & { key: string; labels: string[]; unusable: { state: Exclude<BookingLine['state'], 'in_service'>; labels: string[] }[] }
 
 /** Units of one event that go out and come back together are one row on the screen. */
 export function groupBookings(lines: BookingLine[]): Booking[] {
   const groups = new Map<string, Booking>()
-  for (const { unitId: _, assetLabel, needsReplacement, ...line } of lines) {
+  for (const { unitId: _, assetLabel, state, ...line } of lines) {
     const key = [line.eventId, line.gearOutAt.getTime(), line.gearBackAt.getTime()].join(' ')
-    const group = groups.get(key) ?? { ...line, key, quantity: 0, labels: [], toReplace: [] }
+    const group = groups.get(key) ?? { ...line, key, quantity: 0, labels: [], unusable: [] }
     groups.set(key, group)
     group.quantity += line.quantity
     if (assetLabel) group.labels.push(assetLabel)
-    if (assetLabel && needsReplacement) group.toReplace.push(assetLabel)
+    if (assetLabel && state !== 'in_service') {
+      const same = group.unusable.find((u) => u.state === state)
+      if (same) same.labels.push(assetLabel)
+      else group.unusable.push({ state, labels: [assetLabel] })
+    }
   }
   for (const g of groups.values()) {
     g.labels.sort(compareLabels)
-    g.toReplace.sort(compareLabels)
+    for (const u of g.unusable) u.labels.sort(compareLabels)
   }
   return [...groups.values()]
 }

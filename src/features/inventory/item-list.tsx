@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import type { ListedItem } from './queries'
 
 const FOUND = 3
@@ -12,7 +12,7 @@ function Stock({ item }: { item: ListedItem }) {
   return <span className="text-soft">{t(item.retired ? 'allRetired' : 'none')}</span>
 }
 
-/** One row per item: what it is, its category, and its stock at a glance. */
+/** One row per item: what it is, its group and category, and its stock at a glance. */
 export function ItemList({ items }: { items: ListedItem[] }) {
   const t = useTranslations('inventory')
   return (
@@ -29,7 +29,7 @@ export function ItemList({ items }: { items: ListedItem[] }) {
               </p>
             )}
           </div>
-          <p className="min-w-0 break-words text-soft">{item.category ?? t('list.noCategory')}</p>
+          <p className="min-w-0 break-words text-soft">{[t(`group.${item.itemGroup}`), item.category].filter(Boolean).join(', ')}</p>
           <p className="num font-condensed text-lg leading-7 font-semibold sm:text-right"><Stock item={item} /></p>
         </li>
       ))}

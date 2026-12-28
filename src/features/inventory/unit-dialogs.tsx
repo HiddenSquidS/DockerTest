@@ -39,7 +39,7 @@ function EditUnit({ unit, onClose }: Props) {
         {save.message && !taken && <Notice tone="error">{save.message}</Notice>}
         <Actions className="mt-1">
           <Button type="submit" busy={save.busy}>{common('save')}</Button>
-          <Button variant="quiet" onClick={onClose}>{common('cancel')}</Button>
+          <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
         </Actions>
       </form>
     </Dialog>
@@ -73,7 +73,7 @@ function ChangeService({ unit, onClose, out, bookings }: Props & { out: boolean;
         {save.message && <Notice tone="error">{save.message}</Notice>}
         <Actions className="mt-1">
           <Button type="submit" busy={save.busy}>{t(out ? 'units.outConfirm' : 'units.returnConfirm')}</Button>
-          <Button variant="quiet" onClick={onClose}>{common('cancel')}</Button>
+          <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
         </Actions>
       </form>
     </Dialog>

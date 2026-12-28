@@ -80,10 +80,13 @@ export function currentBookings(tx: Tx, where: SQL | undefined): Promise<Booking
   return tx
     .select({
       eventId: events.id, eventName: events.name, locationName: events.locationName, status: events.status, timeZone: events.timeZone,
-      gearOutAt: g.gearOutAt, gearBackAt: g.gearBackAt, unitId: g.unitId, assetLabel: g.assetLabel, quantity: g.quantity, needsReplacement: g.needsReplacement,
+      gearOutAt: g.gearOutAt, gearBackAt: g.gearBackAt, unitId: g.unitId, assetLabel: g.assetLabel, quantity: g.quantity,
+      state: sql<BookingLine['state']>`case when ${equipmentItems.archivedAt} is not null then 'archived' else coalesce(${equipmentUnits.status}, 'in_service') end`,
     })
     .from(g)
     .innerJoin(events, eq(events.id, g.eventId))
+    .innerJoin(equipmentItems, eq(equipmentItems.id, g.itemId))
+    .leftJoin(equipmentUnits, eq(equipmentUnits.id, g.unitId))
     .where(and(gt(g.gearBackAt, sql`now()`), ne(events.status, 'cancelled'), where))
     .orderBy(g.gearOutAt, events.name, events.id)
 }

@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Fragment } from 'react'
+import Link from '@/components/link'
 import { Tag } from '@/components/ui/feedback'
 import { ZoneNote } from '@/components/zone-note'
 import { cn } from '@/lib/cn'
@@ -13,6 +13,7 @@ const SHOWN = 8
 export function BookingList({ lines, now, className }: { lines: BookingLine[]; now?: Date; className?: string }) {
   const t = useTranslations('inventory.bookings')
   const status = useTranslations('common.status')
+  const state = useTranslations('inventory.status')
   return (
     <ul className={cn('divide-y divide-line', className)}>
       {groupBookings(lines).map((b) => (
@@ -31,7 +32,7 @@ export function BookingList({ lines, now, className }: { lines: BookingLine[]; n
             ))}
             {b.labels.length > SHOWN && t('moreLabels', { count: b.labels.length - SHOWN })}
           </p>
-          {b.toReplace.length > 0 && <Tag look="wait" className="justify-self-start whitespace-normal">{b.toReplace.length < b.labels.length ? t('replaceSome', { labels: b.toReplace.join(', ') }) : t('replace')}</Tag>}
+          {b.unusable.map((u) => <Tag key={u.state} look="wait" className="justify-self-start whitespace-normal">{[state(u.state), u.labels.length < b.labels.length && u.labels.join(', ')].filter(Boolean).join(': ')}</Tag>)}
           <ZoneNote timeZone={b.timeZone} at={b.gearOutAt} />
         </li>
       ))}

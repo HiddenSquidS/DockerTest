@@ -42,6 +42,7 @@ async function categoryOf(tx: Tx, member: Member, input: { categoryId: string | 
   return category!.id
 }
 
+/** Individual units can come along, so that an item and its labels are one step (FR-INV-1). */
 export const createItem = (member: Member, input: z.output<typeof s.newItemSchema>) =>
   save(member, async (tx) => {
     const { itemGroup, name, brand, model, notes, tracking } = input
@@ -50,6 +51,7 @@ export const createItem = (member: Member, input: z.output<typeof s.newItemSchem
       .insert(equipmentItems)
       .values({ companyId: member.companyId, categoryId, itemGroup, name, brand, model, notes, tracking, bulkQuantity: input.tracking === 'bulk' ? input.quantity : null })
       .returning({ id: equipmentItems.id })
+    if (input.tracking === 'individual' && input.units?.length) await insertUnits(tx, member, item!.id, input.units)
     return item!
   })
 
@@ -120,13 +122,17 @@ async function requireFreeLabels(tx: Tx, labels: string[], exceptUnit?: string) 
   if (others.length) throw new AppError('label_taken', { taken: others })
 }
 
+async function insertUnits(tx: Tx, member: Member, itemId: string, units: { assetLabel: string; serialNumber: string | null }[]) {
+  const labels = units.map((u) => u.assetLabel)
+  if (repeatedLabels(labels).length) throw new AppError('invalid')
+  await requireFreeLabels(tx, labels)
+  await tx.insert(equipmentUnits).values(units.map((u) => ({ ...u, companyId: member.companyId, itemId })))
+}
+
 export const addUnits = (member: Member, { itemId, units }: z.output<typeof s.addUnitsSchema>) =>
   save(member, async (tx) => {
     await itemById(tx, itemId)
-    const labels = units.map((u) => u.assetLabel)
-    if (repeatedLabels(labels).length) throw new AppError('invalid')
-    await requireFreeLabels(tx, labels)
-    await tx.insert(equipmentUnits).values(units.map((u) => ({ ...u, companyId: member.companyId, itemId })))
+    await insertUnits(tx, member, itemId, units)
     return { added: units.length }
   })
 
@@ -136,7 +142,7 @@ export const updateUnit = (member: Member, { id, ...unit }: z.output<typeof s.ed
     changed(await tx.update(equipmentUnits).set(unit).where(eq(equipmentUnits.id, id)))
   })
 
-/** Always allowed, because it records a fact. Its bookings stay and are marked "needs replacement" (BR-9). */
+/** Always allowed, because it records a fact. Its bookings stay and are marked "out of service" (BR-9). */
 export const takeOutOfService = (member: Member, { id, ...unit }: z.output<typeof s.outOfServiceSchema>) =>
   saveStock(member, async (tx) => changed(await tx.update(equipmentUnits).set({ ...unit, status: 'out_of_service' }).where(eq(equipmentUnits.id, id))))
 

@@ -17,7 +17,7 @@ test('a new item: mistakes are marked, a category is made on the spot, units are
   await page.getByLabel('Brand').fill('Ampeg')
   await page.getByRole('button', { name: 'Create item' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  await expect(page.getByText(`Ampeg · ${category} · Musical`)).toBeVisible()
+  await expect(page.getByText(`Ampeg, ${category}, Musical`)).toBeVisible()
   await expect(page.getByText('No units yet')).toBeVisible()
 
   await page.getByRole('button', { name: 'Add units' }).click()
@@ -48,6 +48,43 @@ test('a new item: mistakes are marked, a category is made on the spot, units are
   await expect(page.getByText('4 units')).toBeVisible()
 })
 
+test('several items one after the other: units come along, and the next form keeps the kind', async ({ page }) => {
+  await signInAs(page, 'manager')
+  const [first, second, category, prefix] = [unique('Vocal mic'), unique('Drum mic'), unique('Microphones'), `${unique('V').replace(' ', '')}-`]
+  await page.goto('/inventory/new')
+  const name = page.getByLabel('Name', { exact: true })
+  await name.fill(first)
+  await page.getByText('Miscellaneous').click()
+  await page.getByRole('button', { name: 'New category' }).click()
+  await page.getByLabel('New category').fill(category)
+  await page.getByLabel('How many').fill('three')
+  await expect(page.getByText('must be whole numbers')).toBeVisible()
+  await page.getByRole('button', { name: 'Create and add another' }).click()
+  await expect(name).toHaveValue(first) // nothing was sent
+  await page.getByLabel('How many').fill('3')
+  await page.getByLabel('Label starts with').fill(prefix)
+  await expect(page.getByText(`Adds 3 units: ${prefix}01 to ${prefix}03`)).toBeVisible()
+  await page.getByRole('button', { name: 'Create and add another' }).click()
+  await expect(page.getByText(`${first} created`)).toBeVisible()
+
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('')
+  await expect(page.getByLabel('How many')).toHaveValue('')
+  await page.keyboard.type(second)
+  await page.getByLabel('How many').fill('1')
+  await page.getByLabel('Label starts with').fill(prefix)
+  await page.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.getByText(`${prefix}01 belongs to ${first}.`)).toBeVisible()
+  await page.getByLabel('First number').fill('04')
+  await page.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: second })).toBeVisible()
+  await expect(page.getByText(`${category}, Miscellaneous`)).toBeVisible()
+  await expect(page.getByText('1 unit, all in service')).toBeVisible()
+
+  await page.goto(`/inventory?q=${encodeURIComponent(first)}`)
+  await expect(page.getByRole('listitem').filter({ hasText: first })).toContainText(`Miscellaneous, ${category}3 units`)
+})
+
 test('out of service shows the events first; retiring and archiving are refused by name', async ({ page }) => {
   await signInAs(page, 'owner')
   const [name, event, prefix] = [unique('Wedge'), unique('Harbour Night'), `${unique('W').replace(' ', '')}-`]
@@ -72,7 +109,7 @@ test('out of service shows the events first; retiring and archiving are refused 
   await expect(dialog).toBeHidden()
   await expect(page.getByText('2 units, 1 out of service')).toBeVisible()
   await expect(page.getByText('Horn broken, at the repair shop')).toBeVisible()
-  await expect(page.locator('#bookings').getByText('Needs replacement')).toBeVisible()
+  await expect(page.locator('#bookings').getByText('Out of service')).toBeVisible()
 
   await unitAction(page, `${prefix}1`, 'Retire')
   await expect(dialog.getByRole('heading', { name: `${prefix}1 cannot be retired yet` })).toBeVisible()
@@ -81,7 +118,7 @@ test('out of service shows the events first; retiring and archiving are refused 
   await expect(page.getByRole('button', { name: `Actions for ${prefix}1` })).toBeFocused()
   await page.getByRole('button', { name: 'Archive' }).click()
   await expect(dialog.getByRole('heading', { name: `${name} cannot be archived yet` })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await dialog.getByRole('button', { name: 'Go back' }).click()
 
   await unitAction(page, `${prefix}1`, 'Return to service')
   await dialog.getByLabel('Notes').fill('')
