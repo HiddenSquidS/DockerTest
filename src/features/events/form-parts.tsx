@@ -31,15 +31,15 @@ export function checkDetails(details: Details): DetailErrors {
 /** After a refused save: to the first field that is marked, once it is marked. */
 export const focusFirstError = (form: HTMLFormElement) => requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
 
-type DetailProps = { details: Details; errors: DetailErrors; onChange: (change: Partial<Details>) => void }
+type DetailProps = { details: Details; errors: DetailErrors; onChange: (change: Partial<Details>) => void; autoFocus?: boolean }
 
-export function PlaceFields({ details, errors, onChange }: DetailProps) {
+export function PlaceFields({ details, errors, onChange, autoFocus }: DetailProps) {
   const t = useTranslations('events.fields')
   const common = useTranslations('common')
   const error = (key: keyof Details) => errors[key] && t(errors[key])
   return (
     <>
-      <Field label={t('name')} error={error('name')}>{(p) => <Input {...p} value={details.name} onChange={(e) => onChange({ name: e.target.value })} />}</Field>
+      <Field label={t('name')} error={error('name')}>{(p) => <Input {...p} autoFocus={autoFocus} value={details.name} onChange={(e) => onChange({ name: e.target.value })} />}</Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label={t('place')} hint={t('placeHint')} error={error('place')}>{(p) => <Input {...p} value={details.place} onChange={(e) => onChange({ place: e.target.value })} />}</Field>
         <Field label={t('address')} hint={t('addressHint')} optional={common('optional')} error={error('address')}>

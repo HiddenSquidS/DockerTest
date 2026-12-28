@@ -1,7 +1,7 @@
 import { CircleCheck, Phone } from 'lucide-react'
-import Link from 'next/link'
 import { getFormatter, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
+import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
 import { Tag } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'

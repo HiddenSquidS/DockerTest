@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import { cn } from '@/lib/cn'
 import { fullRange } from './format'
 import type { Clash, Overlap } from './problems'

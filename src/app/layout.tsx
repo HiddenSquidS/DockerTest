@@ -19,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
     formatDetection: { telephone: false },
   }
 }
-export const viewport: Viewport = { themeColor: '#1f1168', viewportFit: 'cover' }
+// resizes-content: Android's keyboard makes the page lower instead of covering the lower half of a dialog.
+export const viewport: Viewport = { themeColor: '#1f1168', viewportFit: 'cover', interactiveWidget: 'resizes-content' }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </SerwistProvider>
           <OpenFromPush />
-          <Toaster position="top-center" toastOptions={{ className: 'font-sans! text-base!' }} />
+          <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-base!' }} />
         </NextIntlClientProvider>
       </body>
     </html>

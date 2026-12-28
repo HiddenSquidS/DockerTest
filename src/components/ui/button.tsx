@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/cn'
+import Link from '../link'
 
 const variants = {
   primary: 'bg-congo text-white hover:bg-congo-deep',
@@ -21,8 +21,10 @@ const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string
     className,
   )
 
-export function Button({ variant, size, className, busy, disabled, type = 'button', ...props }: ComponentProps<'button'> & Look & { busy?: boolean }) {
-  return <button type={type} className={look({ variant, size }, className)} aria-busy={busy || undefined} disabled={disabled || busy} {...props} />
+/** While `busy` it ignores clicks but stays enabled: a disabled button loses the keyboard focus. */
+export function Button({ variant, size, className, busy, type = 'button', ...props }: ComponentProps<'button'> & Look & { busy?: boolean }) {
+  const waiting = busy && { disabled: false, 'aria-busy': true, 'aria-disabled': true, onClick: (e: React.MouseEvent) => e.preventDefault() }
+  return <button type={type} className={look({ variant, size }, className)} {...props} {...waiting} />
 }
 export function ButtonLink({ variant, size, className, ...props }: ComponentProps<typeof Link> & Look) {
   return <Link className={look({ variant, size }, className)} {...props} />

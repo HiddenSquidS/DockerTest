@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import Link from '@/components/link'
 import { Tag } from '@/components/ui/feedback'
 import { cn } from '@/lib/cn'
 import { formatDay, toLocal } from '@/lib/time'

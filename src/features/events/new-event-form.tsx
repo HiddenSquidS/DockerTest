@@ -60,7 +60,7 @@ export function NewEventForm({ company, zones }: { company: Company; zones: stri
   return (
     <form noValidate onSubmit={save} className="max-w-3xl">
       <Panel className="grid gap-5">
-        <PlaceFields details={details} errors={errors} onChange={(change) => setDetails({ ...details, ...change })} />
+        <PlaceFields autoFocus details={details} errors={errors} onChange={(change) => setDetails({ ...details, ...change })} />
         <div className="grid gap-5 sm:grid-cols-2">
           <DateTimeInput label={t('fields.start')} value={times.start} onChange={changeStart} timeZone={zone} error={problem('start')} />
           <DateTimeInput label={t('fields.end')} value={times.end} onChange={changeEnd} timeZone={zone} error={problem('end')} />

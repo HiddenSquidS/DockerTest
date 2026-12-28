@@ -10,6 +10,7 @@ docker compose -f compose.dev.yaml up -d      # PostgreSQL 18 and Mailpit, which
 cp .env.example .env                # fill in; the comments explain each setting
 npm run db:migrate && npm run db:seed
 npm run dev                         # http://localhost:3000, sign in as owner@demo.example / demo-password-1
+npm run worker                      # in a second terminal: sends the messages; without it they stay in the queue
 ```
 
 | Command | What it does |
@@ -27,6 +28,7 @@ The service worker (offline reading, push) runs only in the production build, no
 - `src/app`: pages and route handlers. Thin: check the member, load data, render. Route groups: `(auth)`, `(manage)` for owners and managers, `(me)` for everyone.
 - `src/features/<area>`: `schemas.ts` (zod, shared by browser and server), `service.ts` (rules and writes), `queries.ts` (reads), `actions.ts` (`'use server'`, one line per action), components.
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
+- `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
 
 ## Rules
@@ -49,4 +51,4 @@ The look comes from the stage; the notes are in `src/app/globals.css`.
 - **A plan is an outline, a promise is solid**: tentative events are hatched with a dashed edge (`tentative-fill`), confirmed ones filled, wherever they appear.
 - White sheets (`Panel`) on a grey floor, never nested, no shadows, no gradients. Lists are rows with thin lines, not cards.
 - Headings, times and numbers in rows use the condensed face. No all-caps labels, no labels above headings, no arrows in buttons.
-- Employee screens are designed at 360 px first, manager screens at desktop size but usable on a phone. Touch targets are at least 44 px. Everything works with the keyboard.
+- Employee screens are designed at 360 px first, manager screens at desktop size but usable on a phone. Touch targets are at least 44 px. Everything works with the keyboard: a button that is busy keeps the focus, and `KeepFocus` moves it to the heading of the section when a button disappears.

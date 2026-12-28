@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
+import Link from '@/components/link'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Empty, Tag } from '@/components/ui/feedback'
 import { Input } from '@/components/ui/form'

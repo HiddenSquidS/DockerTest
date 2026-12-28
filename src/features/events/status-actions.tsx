@@ -36,6 +36,7 @@ const Looking = ({ children }: { children: ReactNode }) => <p role="status" clas
 
 export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; blocked: boolean }) {
   const t = useTranslations('events')
+  const common = useTranslations('common')
   const errors = useTranslations('errors')
   const view = useLook<ConfirmPreview>(() => tryConfirmAction(refOf(event)))
   const [late, setLate] = useState<Overlap[] | null>(null) // appeared between looking and confirming
@@ -84,6 +85,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
         {view.look && !blocked && (
           <Actions>
             <Button busy={save.busy} onClick={submit}>{t(overlaps.length ? 'confirm.anyway' : 'confirm.button')}</Button>
+            <Button variant="quiet" onClick={() => view.change(false)}>{common('keep')}</Button>
           </Actions>
         )}
       </Dialog>
@@ -201,7 +203,10 @@ export function EditNotes({ event, notes }: { event: EventRef; notes: string | n
             {(p) => <Textarea {...p} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}
           </Field>
           {message && <Notice tone="error" className="mt-4">{message}</Notice>}
-          <Actions><Button type="submit" busy={busy}>{common('save')}</Button></Actions>
+          <Actions>
+            <Button type="submit" busy={busy}>{common('save')}</Button>
+            <Button variant="quiet" onClick={() => setOpen(false)}>{common('keep')}</Button>
+          </Actions>
         </form>
       </Dialog>
     </>
