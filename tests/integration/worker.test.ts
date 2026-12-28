@@ -18,7 +18,7 @@ const shared = { DATABASE_URL: process.env.DATABASE_URL, MIGRATOR_DATABASE_URL: 
 let admin: Client
 let provider: Awaited<ReturnType<typeof fakeHttps>>
 let mail: Awaited<ReturnType<typeof fakeSmtp>>
-let app: { world: typeof import('./world'); save: typeof import('@/db/save-event'); client: typeof import('@/db/client') }
+let app: { world: typeof import('./world'); save: typeof import('@/db/save-event'); client: typeof import('@/db/client'); health: typeof import('@/app/health/messages/route') }
 
 /** Message ids each provider has accepted, repeats included */
 const accepted: Record<Channel, string[]> = { email: [], push: [], sms: [] }
@@ -29,7 +29,7 @@ const running = new Set<ReturnType<typeof startWorker>>()
 beforeAll(async () => {
   const urls = await createTestDatabase(database)
   Object.assign(process.env, { DATABASE_URL: urls.app, MIGRATOR_DATABASE_URL: urls.migrator })
-  app = { world: await import('./world'), save: await import('@/db/save-event'), client: await import('@/db/client') }
+  app = { world: await import('./world'), save: await import('@/db/save-event'), client: await import('@/db/client'), health: await import('@/app/health/messages/route') }
   admin = new Client({ connectionString: urls.admin })
   await admin.connect()
 
@@ -163,6 +163,19 @@ test('a normal stop finishes the message being sent', async () => {
   expect(await worker.exit).toBe(0)
   expect(worker.output()).toContain('stopped cleanly')
   expect(await count("channel = 'sms' and status = 'sent'")).toBe(1)
+})
+
+test('/health/messages reports a stopped worker, and is well again once it runs', async () => {
+  const health = async () => {
+    const response = await app.health.GET()
+    return `${response.status} ${await response.text()}`
+  }
+  await companyWithMessages(1)
+  expect(await health()).toBe('200 ok')
+  await admin.query("update notification_deliveries set next_attempt_at = now() - interval '6 minutes'")
+  expect(await health()).toBe('503 messages are waiting')
+  startWorker()
+  await until(async () => (await health()) === '200 ok', 'the worker has caught up')
 })
 
 test('the logs of all these workers hold no name, address, phone number or event', () => {

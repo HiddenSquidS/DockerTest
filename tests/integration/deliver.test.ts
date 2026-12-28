@@ -3,7 +3,6 @@ import { eq, sql } from 'drizzle-orm'
 import { Client } from 'pg'
 import * as webpush from 'web-push'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { GET as messagesHealth } from '@/app/health/messages/route'
 import { POST as smsReport } from '@/app/api/sms/report/route'
 import { sendEmail } from '@/channels/email'
 import { poster } from '@/channels/http'
@@ -442,14 +441,4 @@ test('last_error holds short codes only', async () => {
   const codes = (await asAdmin('select distinct last_error from notification_deliveries where last_error is not null')).map((r) => r.last_error)
   expect(codes.length).toBeGreaterThan(5)
   for (const code of codes) expect(code).toMatch(/^[a-z0-9_]{1,50}$/)
-})
-
-test('/health/messages notices that nothing is sent, and is silent again afterwards', async () => {
-  const w = await world()
-  await w.confirmed([await w.person()])
-  await w.run((tx) => tx.update(notificationDeliveries).set({ nextAttemptAt: new Date(Date.now() - 6 * 60_000) }))
-  const late = await messagesHealth()
-  expect([late.status, await late.text()]).toEqual([503, 'messages are waiting'])
-  await w.deliverAll()
-  expect((await messagesHealth()).status).toBe(200)
 })
