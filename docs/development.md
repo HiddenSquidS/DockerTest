@@ -15,7 +15,7 @@ npm run dev                         # http://localhost:3000, sign in as owner@de
 | Command | What it does |
 |---|---|
 | `npm run typecheck`, `npm run lint` | Must be clean before every commit |
-| `npm test` | Unit tests and tests on a real PostgreSQL (`TEST_DATABASE_URL`: a superuser connection) |
+| `npm test` | Unit tests and tests on a real PostgreSQL (`TEST_DATABASE_URL`: a superuser connection). `random.test.ts` says how to run its random actions for longer |
 | `npm run build && npm run e2e` | Browser tests against the production build. `CHROMIUM_PATH` uses an installed browser, `E2E_PORT` another port |
 | `docs/database/run-tests.sh` | The rules inside the database |
 | `npx tsx scripts/make-icons.ts` | Draws the app icons again after a change to the logo |
