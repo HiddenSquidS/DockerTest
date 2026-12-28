@@ -28,6 +28,7 @@ export function OfflinePage() {
     const retry = () => void fetch('/health', { cache: 'no-store' }).then((r) => r.ok && window.location.reload(), () => {})
     const timer = setInterval(retry, RETRY_MS)
     const stop = onReturn(retry)
+    if (navigator.onLine) retry() // the signal can return before this page listens
     return () => {
       clearInterval(timer)
       stop()
