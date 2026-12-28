@@ -13,6 +13,7 @@ import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
 import { ClashList } from '@/features/event-gear/clash-text'
 import { groupClashes } from '@/features/event-gear/groups'
+import { compareLabels } from '@/features/inventory/labels'
 import type { ActionResult } from '@/lib/action'
 import { formatDateTime } from '@/lib/time'
 import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
@@ -107,6 +108,7 @@ export function CancelEvent({ event }: { event: EventRef }) {
   const refusal = useIntoView(cancelled.failure)
   const cancel = (gearIsHere: boolean) => cancelled.submit({ ...refOf(event), gearIsHere })
   const look = view.look
+  const waits = event.calledOff && look?.out.length !== 0
   const told = look && <TellNames told={look.told} summary={(count) => (event.status === 'tentative' ? t('cancel.tentative') : t('cancel.told', { count }))} />
   const callOff = look && <CallOff event={event} gearBack={look.gearBack} onDone={() => view.change(false)} />
   return (
@@ -114,7 +116,7 @@ export function CancelEvent({ event }: { event: EventRef }) {
       <Button variant="danger" onClick={() => { cancelled.clear(); view.change(true) }}>{t('page.cancel')}</Button>
       <Dialog
         open={view.open} onOpenChange={view.change} className={look?.out.length ? 'sm:w-[min(52rem,calc(100vw-2rem))]' : undefined}
-        title={event.calledOff ? t('cancel.backTitle') : t('cancel.title', { name: event.name })} description={event.calledOff && event.name}
+        title={waits ? t('cancel.backTitle') : t('cancel.title', { name: event.name })} description={waits && event.name}
       >
         {!view.seen && <Looking>{t('told.looking')}</Looking>}
         {view.error && <Notice tone="error">{errors(view.error)}</Notice>}
@@ -153,14 +155,15 @@ export function CancelEvent({ event }: { event: EventRef }) {
 }
 
 const SHOWN = 6
+const LABELS = 4
 
-/** What is out, one line per item. All of it is on the page behind the dialog. */
+/** What is out, one line per item. All of it, with every label, is on the page behind the dialog. */
 function OutList({ out }: { out: CancelPreview['out'] }) {
   const t = useTranslations('events.cancel')
   const items = [...new Set(out.map((o) => o.name))].map((name) => {
     const lines = out.filter((o) => o.name === name)
-    const labels = lines.flatMap((o) => o.label ?? [])
-    return labels.length ? `${name}: ${labels.join(', ')}` : `${name} × ${lines.reduce((sum, o) => sum + o.quantity, 0)}`
+    const labels = lines.flatMap((o) => o.label ?? []).sort(compareLabels)
+    return labels.length && labels.length <= LABELS ? `${name}: ${labels.join(', ')}` : `${name} × ${lines.reduce((sum, o) => sum + o.quantity, 0)}`
   })
   return (
     <ul className="gap-x-6 font-condensed sm:columns-2">

@@ -34,6 +34,8 @@ const tags = {
   tentative: 'tentative-fill',
   confirmed: 'bg-congo text-white',
   cancelled: 'bg-line text-soft line-through',
+  gearStillOut: 'bg-wait text-ink',
+  calledOff: 'bg-line text-ink',
   wait: 'bg-wait text-ink',
   go: 'bg-go text-white',
   stop: 'bg-stop text-white',

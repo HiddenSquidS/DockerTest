@@ -105,6 +105,7 @@
     "cancelledClosed": "It is over, so it can no longer be restored.",
     "cancelledCalledOff": "It was called off, so it cannot be restored.",
     "calledOffTitle": "This event was called off",
+    "calledOffEmpty": "None of its gear is out any more. It closes by itself on {closes}, or cancel it now.",
     "calledOffText": "It only holds the gear that is still out, and closes by itself on {closes}. It cannot be moved, restored or get new shifts. If the gear is back earlier, cancel the event to free it.",
     "finishedTitle": "This event is finished",
     "finishedText": "Times, gear and crew can no longer be changed. Notes can.",

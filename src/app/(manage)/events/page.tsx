@@ -129,12 +129,12 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
           today={today}
           label={t('month.calendar', { month: name })}
           events={events.map((e) => {
-            const look = e.gear_still_out ? 'gearStillOut' : e.status
+            const look = e.mark ?? e.status
             return { id: e.id, name: e.name, place: e.place, look, statusText: status(look), start: toLocal(e.starts_at, e.time_zone), end: toLocal(e.ends_at, e.time_zone) }
           })}
         />
       </div>
-      <p className="mt-3 flex flex-wrap gap-2"><Tag look="confirmed">{t('month.confirmed')}</Tag><Tag look="tentative">{t('month.tentative')}</Tag>{events.some((e) => e.gear_still_out) && <Tag look="wait">{status('gearStillOut')}</Tag>}{filter.cancelled && <Tag look="cancelled">{t('month.cancelled')}</Tag>}</p>
+      <p className="mt-3 flex flex-wrap gap-2"><Tag look="confirmed">{t('month.confirmed')}</Tag><Tag look="tentative">{t('month.tentative')}</Tag>{(['gearStillOut', 'calledOff'] as const).map((mark) => events.some((e) => e.mark === mark) && <Tag key={mark} look={mark}>{status(mark)}</Tag>)}{filter.cancelled && <Tag look="cancelled">{t('month.cancelled')}</Tag>}</p>
       {inMonth.length === 0 ? (
         <div className="mt-4 text-soft">
           <p>{filter.search ? t('month.noMatch', { search: filter.search, month: name }) : t('month.empty', { month: name })}</p>

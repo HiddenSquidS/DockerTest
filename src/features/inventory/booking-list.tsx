@@ -21,7 +21,7 @@ export function BookingList({ lines, now, className }: { lines: BookingLine[]; n
           <time dateTime={b.gearOutAt.toISOString()} className="font-condensed text-lg leading-snug font-semibold text-balance">{formatRange(b.gearOutAt, b.gearBackAt, b.timeZone)}</time>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Link href={`/events/${b.eventId}`} className="font-medium break-words text-congo underline-offset-2 hover:underline">{b.eventName}</Link>
-            {b.calledOff ? <Tag look="wait">{status('gearStillOut')}</Tag> : <Tag look={b.status}>{status(b.status)}</Tag>}
+            {b.calledOff ? <Tag look="gearStillOut">{status('gearStillOut')}</Tag> : <Tag look={b.status}>{status(b.status)}</Tag>}
             {now && b.gearOutAt <= now && !b.calledOff && <Tag>{t('now')}</Tag>}
           </div>
           <p className="text-soft">

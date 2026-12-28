@@ -16,8 +16,8 @@ export type ListedEvent = {
   time_zone: string
   starts_at: Date
   ends_at: Date
-  /** Called off, and only waits for its gear (BR-7): it does not take place */
-  gear_still_out: boolean
+  /** Shown in place of the status while it is called off but not closed (BR-7): it does not take place */
+  mark: CalledOffMark | null
   closed: boolean
   accepted: number
   waiting: number
@@ -25,13 +25,15 @@ export type ListedEvent = {
   /** Gear that stops confirming, or needs replacing on a confirmed event */
   gear_problem: boolean
 }
-/** Of an event `e` that was called off, until its gear is back */
-export const gearStillOut = sql`(e.status = 'confirmed' and e.called_off_at is not null and e.id in (select app.open_events()))`
+export type CalledOffMark = 'gearStillOut' | 'calledOff'
+/** The mark of an event `e`. All of its gear can be back before the time that was entered for it. */
+export const calledOffMark = sql`case when e.status = 'confirmed' and e.called_off_at is not null and e.id in (select app.open_events()) then
+  case when exists (select from event_equipment g where g.event_id = e.id and g.gear_back_at > now()) then 'gearStillOut' else 'calledOff' end end`
 export const PAGE_SIZE = 50
 type Filter = { search?: string; cancelled?: boolean }
 
 const listed = sql`e.id, e.name, e.location_name as place, e.status, e.time_zone, e.starts_at, e.ends_at,
-  ${gearStillOut} as gear_still_out`
+  ${calledOffMark} as mark`
 const matches = ({ search, cancelled }: Filter) => sql`
   (${cancelled ?? false} or e.status <> 'cancelled')
   and (${search ?? ''} = '' or strpos(lower(e.name || ' ' || e.location_name), lower(${search ?? ''})) > 0)`
@@ -61,7 +63,7 @@ export async function listEvents(member: Member, { page = 1, ...filter }: Filter
   })
 }
 
-export type CalendarEvent = Pick<ListedEvent, 'id' | 'name' | 'place' | 'status' | 'time_zone' | 'starts_at' | 'ends_at' | 'gear_still_out'>
+export type CalendarEvent = Pick<ListedEvent, 'id' | 'name' | 'place' | 'status' | 'time_zone' | 'starts_at' | 'ends_at' | 'mark'>
 /** Events that touch a span of time, for the month view. */
 export async function eventsBetween(member: Member, from: Date, to: Date, filter: Filter): Promise<CalendarEvent[]> {
   requireManager(member)
@@ -87,6 +89,7 @@ type EventRow = {
   closes_at: Date
   /** Called off with gear still out: it only waits for that gear (BR-7) */
   called_off: boolean
+  mark: CalledOffMark | null
   company_zone: string
   /** Different people, items and single pieces on it */
   people: number
@@ -108,7 +111,7 @@ export async function eventPage(member: Member, eventId: string): Promise<EventP
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
     const [event] = await rows<EventRow>(tx, sql`
-      select e.id, e.name, e.location_name as place, e.location_address as address, e.notes, e.status, e.version, e.time_zone, e.starts_at, e.ends_at, e.gear_out_at, e.gear_back_at, e.called_off_at is not null as called_off,
+      select e.id, e.name, e.location_name as place, e.location_address as address, e.notes, e.status, e.version, e.time_zone, e.starts_at, e.ends_at, e.gear_out_at, e.gear_back_at, e.called_off_at is not null as called_off, ${calledOffMark} as mark,
              app.event_closes_at(e.id) as closes_at, c.time_zone as company_zone,
              (select count(distinct employee_id)::integer from shift_assignments where event_id = e.id) as people, g.items, g.pieces
         from events e join companies c on c.id = e.company_id

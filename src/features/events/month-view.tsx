@@ -7,9 +7,9 @@ import '@fullcalendar/react/themes/classic/theme.css'
 import './month-view.css'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/cn'
-import type { EventStatus } from './queries'
+import type { CalledOffMark, EventStatus } from './queries'
 
-type Look = EventStatus | 'gearStillOut'
+type Look = EventStatus | CalledOffMark
 /** Times are clock times of each event, "2027-01-05T18:00". */
 export type MonthEvent = { id: string; name: string; place: string; look: Look; statusText: string; start: string; end: string }
 
@@ -19,6 +19,7 @@ const looks: Record<Look, { color: string; contrastColor: string; className?: st
   confirmed: { color: 'var(--color-congo)', contrastColor: 'white' },
   cancelled: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
   gearStillOut: { color: 'var(--color-wait)', contrastColor: 'var(--color-ink)' },
+  calledOff: { color: 'var(--color-line)', contrastColor: 'var(--color-soft)' },
 }
 
 /** One month as a grid. Moving between months is ordinary navigation, done by the page around it. */

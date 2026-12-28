@@ -30,7 +30,8 @@
     "confirmed": "Confirmed",
     "cancelled": "Cancelled",
     "closed": "Finished",
-    "gearStillOut": "Gear still out"
+    "gearStillOut": "Gear still out",
+    "calledOff": "Called off"
   },
   "response": {
     "notAsked": "Not asked yet",

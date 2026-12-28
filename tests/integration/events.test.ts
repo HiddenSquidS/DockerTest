@@ -346,20 +346,26 @@ describe('call off, gear still out', () => {
       const [month] = await eventsBetween(c.owner, hoursFromNow(-24), hoursFromNow(24), {})
       const home = (await getNextEvents(c.owner)).find((x) => x.id === e.id)
       const [booking] = (await getItem(c.owner, pa.id))!.bookings
-      return [upcoming?.gear_still_out, month!.gear_still_out, home?.gearStillOut, booking?.calledOff]
+      return [upcoming?.mark, month!.mark, home?.mark, booking?.calledOff]
     }
-    expect(await seen()).toEqual([false, false, false, false])
+    expect(await seen()).toEqual([null, null, null, false])
     await callOffEvent(c.owner, { ...(await ref(c, e.id)), gearBack: local(hoursFromNow(4)) })
-    expect(await seen()).toEqual([true, true, true, true])
+    expect(await seen()).toEqual(['gearStillOut', 'gearStillOut', 'gearStillOut', true])
+    expect((await eventPage(c.owner, e.id)).mark).toBe('gearStillOut')
 
     // Gear that breaks needs no other unit: it goes nowhere any more.
     await c.run((tx) => tx.update(equipmentUnits).set({ status: 'out_of_service' }).where(eq(equipmentUnits.id, pa.units[0]!.id)))
     expect((await listEvents(c.owner, { view: 'upcoming' })).events[0]).toMatchObject({ id: e.id, gear_problem: false })
     expect((await getAttention(c.owner)).flatMap((x) => x.causes)).toEqual([])
 
-    await past(c, e.id, { startsAt: hoursFromNow(-1), endsAt: hoursFromNow(-0.5), gearBackAt: hoursFromNow(-0.5) })
+    // All of its gear came back sooner: it stays open until the time that was entered, but nothing is out any more.
     await c.run((tx) => tx.delete(eventBulkItems).where(eq(eventBulkItems.eventId, e.id)))
-    expect(await seen()).toEqual([undefined, false, undefined, undefined])
+    await c.run((tx) => tx.update(eventUnits).set({ ownGearOutAt: hoursFromNow(-2), ownGearBackAt: hoursFromNow(-1) }).where(eq(eventUnits.eventId, e.id)))
+    expect(await seen()).toEqual(['calledOff', 'calledOff', 'calledOff', undefined])
+    expect((await eventPage(c.owner, e.id)).mark).toBe('calledOff')
+
+    await past(c, e.id, { startsAt: hoursFromNow(-1), endsAt: hoursFromNow(-0.5), gearBackAt: hoursFromNow(-0.5) })
+    expect(await seen()).toEqual([undefined, null, undefined, undefined])
   })
 
   test('its gear can still come back earlier or later', async () => {
