@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/cn'
-import { fullRange } from './format'
+import { formatRange } from '@/lib/time'
 import type { Clash, Overlap } from './problems'
 
 const eventLink = (id: string) => {
@@ -19,7 +19,7 @@ export function ClashList({ clashes, eventId, timeZone, className }: { clashes: 
     groups.set(key, [...(groups.get(key) ?? []), c])
   }
   const reason = (c: Clash) => {
-    const other = c.other_event_id && c.other_out_at && c.other_back_at ? { event: eventLink(c.other_event_id), name: c.other_event_name!, times: fullRange(c.other_out_at, c.other_back_at, timeZone) } : null
+    const other = c.other_event_id && c.other_out_at && c.other_back_at ? { event: eventLink(c.other_event_id), name: c.other_event_name!, times: formatRange(c.other_out_at, c.other_back_at, timeZone) } : null
     if (c.problem === 'not_in_service') return t('not_in_service')
     if (!other) return null
     if (c.asset_label === null) return t.rich('holds', other)
@@ -57,11 +57,11 @@ export function OverlapList({ overlaps, eventId, timeZone, className }: { overla
         const notes = [o.other_tentative && !here && t('tentative'), o.agreed && t('agreed')].filter(Boolean)
         return (
           <li key={o.key} className="py-2.5 break-words">
-            <p>{t.rich('row', { person: o.person, shift: o.shift, times: fullRange(o.from, o.to, timeZone), b: (chunks) => <strong>{chunks}</strong> })}</p>
+            <p>{t.rich('row', { person: o.person, shift: o.shift, times: formatRange(o.from, o.to, timeZone), b: (chunks) => <strong>{chunks}</strong> })}</p>
             <p>
               {here
-                ? t('otherHere', { shift: o.other_shift, times: fullRange(o.other_from, o.other_to, timeZone) })
-                : t.rich('other', { shift: o.other_shift, name: o.other_event, times: fullRange(o.other_from, o.other_to, timeZone), event: eventLink(o.other_event_id) })}
+                ? t('otherHere', { shift: o.other_shift, times: formatRange(o.other_from, o.other_to, timeZone) })
+                : t.rich('other', { shift: o.other_shift, name: o.other_event, times: formatRange(o.other_from, o.other_to, timeZone), event: eventLink(o.other_event_id) })}
               {notes.length > 0 && <span className="text-soft"> ({notes.join('; ')})</span>}
             </p>
           </li>

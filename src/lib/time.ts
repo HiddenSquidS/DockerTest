@@ -60,9 +60,11 @@ function format(at: Date, timeZone: string, options: Intl.DateTimeFormatOptions,
 const LOCALE = 'en-GB'
 const thisYear = (at: Date, timeZone: string) => toLocal(at, timeZone).slice(0, 4) === toLocal(new Date(), timeZone).slice(0, 4)
 
+const day = (at: Date, timeZone: string, year: boolean, locale: string) =>
+  format(at, timeZone, { weekday: 'short', day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }, locale).replaceAll(',', '')
+
 /** "Fri 12 Mar", with the year if it is not the current one */
-export const formatDay = (at: Date, timeZone: string, locale = LOCALE) =>
-  format(at, timeZone, { weekday: 'short', day: 'numeric', month: 'short', ...(thisYear(at, timeZone) ? {} : { year: 'numeric' }) }, locale).replaceAll(',', '')
+export const formatDay = (at: Date, timeZone: string, locale = LOCALE) => day(at, timeZone, !thisYear(at, timeZone), locale)
 
 /** "18:00" */
 export const formatTime = (at: Date, timeZone: string, locale = LOCALE) => format(at, timeZone, { hour: '2-digit', minute: '2-digit' }, locale)
@@ -70,8 +72,11 @@ export const formatTime = (at: Date, timeZone: string, locale = LOCALE) => forma
 /** "Fri 12 Mar 18:00" */
 export const formatDateTime = (at: Date, timeZone: string, locale = LOCALE) => `${formatDay(at, timeZone, locale)} ${formatTime(at, timeZone, locale)}`
 
-/** "Fri 12 Mar 18:00–23:00", or both dates if the end is on another day */
+/** "Fri 12 Mar 18:00–23:00", or "Fri 12 Mar 18:00 – Sat 13 Mar 02:00". A year other than the current one stands once, with the last date. */
 export function formatRange(from: Date, to: Date, timeZone: string, locale = LOCALE): string {
+  const year = !thisYear(from, timeZone) || !thisYear(to, timeZone)
+  const [start, end] = [from, to].map((at) => formatTime(at, timeZone, locale))
   const sameDay = toLocal(from, timeZone).slice(0, 10) === toLocal(to, timeZone).slice(0, 10)
-  return `${formatDateTime(from, timeZone, locale)}–${sameDay ? formatTime(to, timeZone, locale) : ` ${formatDateTime(to, timeZone, locale)}`}`.replace('– ', ' – ')
+  if (sameDay) return `${day(from, timeZone, year, locale)} ${start}–${end}`
+  return `${day(from, timeZone, false, locale)} ${start} – ${day(to, timeZone, year, locale)} ${end}`
 }

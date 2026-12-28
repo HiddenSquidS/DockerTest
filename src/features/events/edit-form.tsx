@@ -9,9 +9,10 @@ import { Notice } from '@/components/ui/feedback'
 import { Checkbox } from '@/components/ui/form'
 import { Panel, SectionHeader } from '@/components/ui/page'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
+import { formatRange } from '@/lib/time'
 import { editEventAction, tryEditAction } from './actions'
 import { checkDetails, focusFirstError, NotesField, PlaceFields, useProblemText, type Details } from './form-parts'
-import { fullRange, typedRange } from './format'
+import { typedRange } from './format'
 import { gearIsOut, outsideGearTimes, proposeEdit, readTimes, toInput, type EventPlan } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
@@ -76,7 +77,7 @@ export function EditForm({ plan, saved, now }: { plan: EventPlan; saved: Details
             <h3 aria-hidden>{t('edit.followTitle')}</h3>
             <p className="text-soft">{t('edit.followText')}</p>
             {plan.items.filter((i) => follow.includes(i.key)).map((item) => {
-              const [was, will] = [fullRange(new Date(item.from), new Date(item.to), zone), typedRange(times.items[item.key]!)]
+              const [was, will] = [formatRange(new Date(item.from), new Date(item.to), zone), typedRange(times.items[item.key]!)]
               const wrong = problem(item.ids[0]!, 'to') ?? problem(item.ids[0]!, 'from')
               return (
                 <Checkbox

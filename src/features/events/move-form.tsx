@@ -7,10 +7,10 @@ import { Actions } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/form'
 import { Panel, SectionHeader } from '@/components/ui/page'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
-import { formatDateTime } from '@/lib/time'
+import { formatDateTime, formatRange } from '@/lib/time'
 import { moveEventAction, tryMoveAction } from './actions'
 import { focusFirstError, useProblemText, ZoneField } from './form-parts'
-import { fullRange, typedRange } from './format'
+import { typedRange } from './format'
 import { gearIsOut, happened, moveAlong, proposeMove, readTimes, sameTime, toInput, type EventPlan, type FormTimes, type PlanItem, type Span } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
@@ -74,7 +74,7 @@ export function MoveForm({ plan, zones, now }: { plan: EventPlan; zones: string[
   }
   const setOne = (key: string) => (at: LocalTime) => setHand((was) => ({ ...was, [key]: at }))
   const old = (from: string, to: string): Span => ({ from: writeLocalTime(new Date(from), plan.timeZone), to: writeLocalTime(new Date(to), plan.timeZone) })
-  const oldText = (from: string, to: string) => fullRange(new Date(from), new Date(to), plan.timeZone)
+  const oldText = (from: string, to: string) => formatRange(new Date(from), new Date(to), plan.timeZone)
 
   const itemRow = (item: PlanItem) => {
     const state = happened(item, now)

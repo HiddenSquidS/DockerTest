@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { addLocal, formatRange, localShift, occurrenceOf, toInstant, toLocal } from './time'
 
 const zone = 'Europe/Skopje' // 2027: forward 28 March 02:00, back 31 October 03:00
@@ -27,8 +27,13 @@ describe('local time and moments', () => {
   })
 })
 
-test('ranges name the second date only when it differs', () => {
+test('ranges name the second date only when it differs, and the year once, unless it is the current one', () => {
   const at = (s: string) => toInstant(s, zone)
+  vi.useFakeTimers({ now: at('2030-06-01T12:00') })
+  expect(formatRange(at('2030-03-12T18:00'), at('2030-03-13T02:00'), zone)).toBe('Tue 12 Mar 18:00 – Wed 13 Mar 02:00')
+  expect(formatRange(at('2030-12-31T20:00'), at('2031-01-01T02:00'), zone)).toBe('Tue 31 Dec 20:00 – Wed 1 Jan 2031 02:00')
+  expect(formatRange(at('2029-12-31T20:00'), at('2030-01-01T02:00'), zone)).toBe('Mon 31 Dec 20:00 – Tue 1 Jan 2030 02:00')
   expect(formatRange(at('2031-03-12T18:00'), at('2031-03-12T23:00'), zone)).toBe('Wed 12 Mar 2031 18:00–23:00')
-  expect(formatRange(at('2031-03-12T18:00'), at('2031-03-13T02:00'), zone)).toBe('Wed 12 Mar 2031 18:00 – Thu 13 Mar 2031 02:00')
+  expect(formatRange(at('2031-03-12T18:00'), at('2031-03-13T02:00'), zone)).toBe('Wed 12 Mar 18:00 – Thu 13 Mar 2031 02:00')
+  vi.useRealTimers()
 })

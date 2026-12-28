@@ -3,8 +3,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Tag } from '@/components/ui/feedback'
 import { cn } from '@/lib/cn'
-import { formatDay, toLocal } from '@/lib/time'
-import { shortRange } from './format'
+import { formatDay, formatRange, toLocal } from '@/lib/time'
 import type { CalendarEvent, ListedEvent } from './queries'
 
 type Row = CalendarEvent & Partial<Omit<ListedEvent, keyof CalendarEvent>>
@@ -36,7 +35,7 @@ function EventRow({ event: e }: { event: Row }) {
   const [weekday, day, month] = formatDay(e.starts_at, e.time_zone).split(' ')
   const now = new Date()
   const running = e.status === 'confirmed' && !e.closed && e.starts_at <= now && e.ends_at > now
-  const range = shortRange(e.starts_at, e.ends_at, e.time_zone)
+  const range = formatRange(e.starts_at, e.ends_at, e.time_zone)
   const oneDay = toLocal(e.starts_at, e.time_zone).slice(0, 10) === toLocal(e.ends_at, e.time_zone).slice(0, 10)
   return (
     <li className="relative flex items-center gap-4 p-3 first:rounded-t-panel last:rounded-b-panel focus-within:bg-floor/70 hover:bg-floor/70 sm:px-4">

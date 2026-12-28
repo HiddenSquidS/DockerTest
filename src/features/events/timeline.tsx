@@ -1,8 +1,7 @@
 import { useTranslations } from 'next-intl'
 import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { formatDay, formatTime } from '@/lib/time'
-import { shortRange } from './format'
+import { formatDay, formatRange, formatTime } from '@/lib/time'
 import type { Answer } from './queries'
 import { groupByTimes, layoutAxis, type Axis, type Span } from './timeline-layout'
 
@@ -42,7 +41,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
     <li key={key} className="border-t border-line py-2.5 lg:grid lg:grid-cols-[17rem_1fr] lg:py-0">
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 lg:mb-0 lg:block lg:py-2 lg:pr-4">
         <p className="min-w-0 leading-snug font-semibold break-words">{name}</p>
-        <p className="font-condensed text-base leading-snug text-soft tabular-nums">{shortRange(span.from, span.to, timeZone)}</p>
+        <p className="font-condensed text-base leading-snug text-soft tabular-nums">{formatRange(span.from, span.to, timeZone)}</p>
         {note && <p className="w-full text-base leading-snug text-soft">{note}</p>}
       </div>
       <Track axis={axis} show={show} nowAt={nowAt}>

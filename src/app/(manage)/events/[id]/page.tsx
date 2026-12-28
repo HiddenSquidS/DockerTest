@@ -9,7 +9,7 @@ import { PageHeader, Panel, SectionHeader } from '@/components/ui/page'
 import { AttentionList } from '@/features/attention/list'
 import { CrewSection } from '@/features/event-crew/section'
 import { GearSection } from '@/features/event-gear/section'
-import { fullRange } from '@/features/events/format'
+import { formatRange } from '@/lib/time'
 import { orNotFound } from '@/features/events/load'
 import { Planning } from '@/features/events/planning'
 import { eventPage } from '@/features/events/queries'
@@ -38,8 +38,8 @@ export default async function EventPage({ params }: Props) {
   const gear = { from: event.gear_out_at, to: event.gear_back_at }
   const show = { from: event.starts_at, to: event.ends_at }
   const details: [string, React.ReactNode][] = [
-    [t('page.showTimes'), fullRange(show.from, show.to, zone)],
-    [t('page.gearTimes'), fullRange(gear.from, gear.to, zone)],
+    [t('page.showTimes'), formatRange(show.from, show.to, zone)],
+    [t('page.gearTimes'), formatRange(gear.from, gear.to, zone)],
     [t('page.place'), [event.place, event.address].filter(Boolean).join(', ')],
     [t('page.timeZone'), zone.replaceAll('_', ' ')],
   ]
@@ -59,7 +59,7 @@ export default async function EventPage({ params }: Props) {
       >
         <div className="mt-2 grid justify-items-start gap-1">
           <Tag look={event.status}>{status(event.closed && event.status === 'confirmed' ? 'closed' : event.status)}</Tag>
-          <p className="mt-1 font-condensed text-xl font-semibold text-ink">{fullRange(show.from, show.to, zone)}</p>
+          <p className="mt-1 font-condensed text-xl font-semibold text-ink">{formatRange(show.from, show.to, zone)}</p>
           <ZoneNote timeZone={zone} at={event.starts_at} />
           <a href={mapUrl} target="_blank" rel="noreferrer" aria-label={t('page.map', { place: event.place })} className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-congo underline underline-offset-2">
             <MapPin aria-hidden className="size-5 shrink-0" />

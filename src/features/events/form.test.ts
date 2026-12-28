@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFilter, shiftMonth } from './filter'
-import { fullRange, shortRange, typedRange } from './format'
+import { typedRange } from './format'
 import { readNewTimes, type NewTimes } from './times'
 
 const now = new Date('2027-01-10T12:00Z')
@@ -27,12 +27,6 @@ describe('times of a new event', () => {
 })
 
 describe('times as text', () => {
-  const [from, to] = [new Date('2031-01-09T15:30Z'), new Date('2031-01-13T19:30Z')]
-  it('name the year once, or not at all', () => {
-    expect(fullRange(from, to, 'Europe/Skopje')).toBe('Thu 9 Jan 16:30 – Mon 13 Jan 2031 20:30')
-    expect(shortRange(from, to, 'Europe/Skopje')).toBe('Thu 9 Jan 16:30 – Mon 13 Jan 20:30')
-    expect(fullRange(new Date('2030-12-31T19:00Z'), new Date('2031-01-01T01:00Z'), 'Europe/Skopje')).toBe('Tue 31 Dec 2030 20:00 – Wed 1 Jan 2031 02:00')
-  })
   it('are empty while half typed', () => {
     expect(typedRange({ from: { local: '2031-01-09T16:30' }, to: { local: 'T20:30' } })).toBe('')
     expect(typedRange({ from: { local: '2031-01-09T16:30' }, to: { local: '2031-01-09T20:30' } })).toBe('Thu 9 Jan 2031 16:30–20:30')
