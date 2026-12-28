@@ -17,6 +17,11 @@ test('a manager plans the crew: first shift, people, a clash, then answers and n
   await expect(dialog.getByLabel('Name')).toHaveValue('Whole event')
   await expect(dialog.getByLabel('Time').first()).toHaveValue('10:00') // gear out to gear back
   await expect(dialog.getByLabel('Time').last()).toHaveValue('02:00')
+  await dialog.getByLabel('Name').fill(' ')
+  await dialog.getByRole('button', { name: 'Add shift' }).click()
+  await expect(dialog.getByText('Give the shift a name.')).toBeVisible()
+  await expect(dialog.getByLabel('Name')).toBeFocused()
+  await dialog.getByLabel('Name').fill('Whole event')
   await dialog.getByRole('button', { name: 'Add shift' }).click()
   await expect(crew.getByRole('heading', { name: 'Whole event' })).toBeVisible()
 
@@ -36,10 +41,10 @@ test('a manager plans the crew: first shift, people, a clash, then answers and n
 
   await data.confirm(event)
   await page.reload()
-  await expect(crew.getByText('2 not answered')).toBeVisible()
+  await expect(crew.getByText('2 without an answer')).toBeVisible()
   await crew.getByRole('button', { name: `Change ${ana.name} on Whole event` }).click()
   await dialog.getByRole('button', { name: 'Record a yes' }).click()
-  await expect(crew.getByText('1 accepted, 1 not answered')).toBeVisible()
+  await expect(crew.getByText('1 accepted, 1 without an answer')).toBeVisible()
   await expect(crew.getByText(/recorded by Elena Stojanovska/)).toBeVisible()
 
   await crew.getByRole('button', { name: 'Edit shift Whole event' }).click()
@@ -49,7 +54,7 @@ test('a manager plans the crew: first shift, people, a clash, then answers and n
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await dialog.getByRole('button', { name: 'Allow and save' }).click() // the clash with the new times is asked about again
   await expect(crew.getByText('Time changed')).toHaveCount(2)
-  await expect(crew.getByText('2 not answered')).toBeVisible()
+  await expect(crew.getByText('2 without an answer')).toBeVisible()
   await expect(crew.getByText(/Outside the gear times/)).toBeVisible()
 
   await crew.getByRole('button', { name: `Change ${boris.name} on Whole event` }).click()

@@ -27,10 +27,10 @@ test('on a phone: one person on several shifts, a no, and asking again', async (
 
   await crew.getByRole('button', { name: `Change ${vera.name} on Show` }).click()
   await dialog.getByRole('button', { name: 'Record a no' }).click()
-  await expect(crew.getByText('1 not answered, 1 declined')).toBeVisible()
+  await expect(crew.getByText('1 without an answer, 1 declined')).toBeVisible()
   await crew.getByRole('button', { name: `Change ${vera.name} on Show` }).click()
   await dialog.getByRole('button', { name: 'Ask again' }).click()
-  await expect(crew.getByText('2 not answered')).toBeVisible()
+  await expect(crew.getByText('2 without an answer')).toBeVisible()
   await expect(crew.getByText(/Asked again/)).toBeVisible()
   await expectNoSidewaysScroll(page)
   await data.close()

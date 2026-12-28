@@ -20,7 +20,7 @@
     "neverConfirmed": "Never confirmed",
     "gearProblem": "Gear problem",
     "accepted": "{count} accepted",
-    "waiting": "{count} waiting",
+    "waiting": "{count} without an answer",
     "notAsked": "{count} not asked yet",
     "declined": "{count} declined",
     "noCrew": "No crew yet",
@@ -114,7 +114,7 @@
     "blocked": "Not ready to confirm",
     "blockedText": "{count, plural, one {One piece of gear is} other {# pieces of gear are}} not available at these times. Swap or remove it, or move the event.",
     "overlaps": "On two shifts at once",
-    "wanted": "Other tentative events want the same gear",
+    "wanted": "Also planned for other tentative events",
     "wantedText": "The first event to be confirmed gets it."
   },
   "clash": {
@@ -122,7 +122,7 @@
     "bookedTwice": "On this event twice at the same time",
     "not_in_service": "Out of service or archived",
     "too_few": "{needed} needed at the busiest moment, {stock} owned",
-    "also": "Also wanted by <event>{name}</event>, {times}",
+    "also": "Also planned for <event>{name}</event>, {times}",
     "alsoFew": "{needed} needed if every plan goes ahead, {stock} owned",
     "holds": "<event>{name}</event> has some, {times}"
   },
@@ -237,7 +237,7 @@
     "nobody": "Nobody yet",
     "notAsked": "{count, plural, one {# person, not asked yet} other {# people, not asked yet}}",
     "accepted": "{count} accepted",
-    "pending": "{count} no answer yet",
+    "pending": "{count} without an answer",
     "declined": "{count} declined"
   }
 }

@@ -1,8 +1,8 @@
 'use client'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -77,7 +77,7 @@ function PeopleForm({ event, shift, candidates, onClose }: { event: CrewEvent; s
       }}
     >
       <Refusal save={save} />
-      {others.length > 7 && <Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="mb-4" />}
+      {others.length > 7 && <div className="sticky top-0 z-10 -mx-5 bg-paper px-5 pt-1 sm:-mx-6 sm:px-6"><Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="mb-4" /></div>}
       {!groups.length && <p className="text-soft">{t('noMatch')}</p>}
       {groups.map((group) => (
         <fieldset key={group.title} className="mb-4">
@@ -140,7 +140,6 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
           <Select
             {...p}
             value={personId}
-            required
             onChange={(e) => {
               setPersonId(e.target.value)
               setPicked({})
@@ -242,11 +241,11 @@ function Footer({ event, busy, disabled, onClose, children }: { event: CrewEvent
   const t = useTranslations('crew.assign')
   const common = useTranslations('common')
   return (
-    <div className="sticky -bottom-5 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6">
-      <p className="mb-3 text-base text-soft">{t(event.status === 'confirmed' ? 'confirmed' : 'tentative')}</p>
+    <div className="sticky -bottom-5 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
+      <p className="mb-3 text-base text-soft short:hidden">{t(event.status === 'confirmed' ? 'confirmed' : 'tentative')}</p>
       <Actions className="mt-0">
         <Button type="submit" busy={busy} disabled={disabled}>{children}</Button>
-        <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
+        <Button variant="quiet" className="short:hidden" onClick={onClose}>{common('keep')}</Button>
       </Actions>
     </div>
   )
