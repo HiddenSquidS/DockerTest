@@ -80,21 +80,25 @@ export async function findOverlaps(tx: Tx, where: SQL): Promise<Overlap[]> {
                and (c.shift_id, c.period, c.other_shift_id, c.other_period) in ((s.id, s.period, o.id, o.period), (o.id, o.period, s.id, s.period))
           left join employees m on m.id = c.confirmed_by
          where a.response <> 'declined' and ${where}
-         order by o.starts_at, o.id`,
+         order by p.full_name, p.id, s.starts_at, o.starts_at, o.id`,
     [...overlapDates, 'allowed_at'],
   )
   return found.map(toOverlap)
 }
 
-/**
- * Call after saving: finds the overlaps these people now have on these shifts. Those the manager has seen and allowed
- * are stored; if there is any other, everything is undone and the manager is asked.
- */
-export async function settleOverlaps(tx: Tx, member: Member, places: Place[], allowed: string[]) {
-  const found = await currentOverlaps(tx, places)
-  const open = [...new Map(found.filter((o) => !o.allowed).map((o) => [o.key, o])).values()] // both shifts may be in `places`
-  if (open.some((o) => !allowed.includes(o.key))) throw new AppError('overlap_needs_confirmation', { overlaps: open })
-  for (const o of open) await storeAllowed(tx, member, o)
+/** Nobody has allowed these yet. A pair is listed once, also if both its shifts were asked for. */
+const open = (found: Overlap[]) => [...new Map(found.filter((o) => !o.allowed).map((o) => [o.key, o])).values()]
+
+/** Overlaps of everyone on an event that a manager still has to allow */
+export const openOverlaps = async (tx: Tx, eventId: string) => open(await findOverlaps(tx, sql`a.event_id = ${eventId} and ${AHEAD}`))
+
+/** Call after saving: the overlaps these people now have on these shifts must all have been seen. */
+export const settleOverlaps = async (tx: Tx, member: Member, places: Place[], allowed: string[]) => allowOverlaps(tx, member, open(await currentOverlaps(tx, places)), allowed)
+
+/** Stores the overlaps the manager has seen and allowed. If there is any other, everything is undone and the manager is asked. */
+export async function allowOverlaps(tx: Tx, member: Member, overlaps: Overlap[], allowed: string[]) {
+  if (overlaps.some((o) => !allowed.includes(o.key))) throw new AppError('overlap_needs_confirmation', { overlaps })
+  for (const o of overlaps) await storeAllowed(tx, member, o)
 }
 
 /** Allows one overlap that is already there. If a time has changed since the manager saw it, the key is no longer found. */
@@ -105,10 +109,12 @@ export async function allowPair(tx: Tx, member: Member, place: Place, key: strin
 }
 
 /** Only shifts that are not over matter. */
+const AHEAD = sql`s.ends_at > now() and o.ends_at > now()`
+
 async function currentOverlaps(tx: Tx, places: Place[]) {
   if (!places.length) return []
   const these = sql.join(places.map((p) => sql`(${p.shiftId}::uuid, ${p.employeeId}::uuid)`), sql`, `)
-  return findOverlaps(tx, sql`(a.shift_id, a.employee_id) in (${these}) and s.ends_at > now() and o.ends_at > now()`)
+  return findOverlaps(tx, sql`(a.shift_id, a.employee_id) in (${these}) and ${AHEAD}`)
 }
 
 /** Query 5.8 */

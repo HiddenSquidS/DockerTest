@@ -8,11 +8,12 @@ import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Textarea } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
+import { OverlapList } from '@/features/event-crew/overlap-list'
+import type { Overlap } from '@/features/event-crew/overlaps'
 import type { ActionResult } from '@/lib/action'
 import { formatDateTime } from '@/lib/time'
 import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
-import type { Overlap } from './problems'
-import { ClashList, OverlapList } from './clash-list'
+import { ClashList } from './clash-list'
 import type { CancelPreview, ConfirmPreview } from './service'
 import { TellNames } from './tell-names'
 
@@ -47,7 +48,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
   })
   const overlaps = late ?? view.look?.overlaps ?? []
   const blocked = (view.look?.clashes.length ?? 0) > 0
-  const submit = () => save.submit({ ...refOf(event), overlapsSeen: overlaps.map((o) => o.key) })
+  const submit = () => save.submit({ ...refOf(event), allowed: overlaps.map((o) => o.key) })
   // A refusal with new overlaps shows them; the next press goes ahead with exactly those.
   const refused = save.failure?.error === 'overlap_needs_confirmation' ? (save.failure.details?.overlaps as Overlap[]) : null
   if (refused && refused !== late) setLate(refused)
@@ -73,8 +74,8 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
             </div>
             {overlaps.length > 0 && (
               <div>
-                <Notice tone="warn" title={t('confirm.overlapsTitle', { count: new Set(overlaps.map((o) => o.employee_id)).size })} />
-                <OverlapList overlaps={overlaps} eventId={event.id} timeZone={event.timeZone} />
+                <Notice tone="warn" title={t('confirm.overlapsTitle', { count: new Set(overlaps.map((o) => o.employeeId)).size })} />
+                <OverlapList overlaps={overlaps} />
               </div>
             )}
             <p className="text-soft">{t('confirm.noWayBack')}</p>

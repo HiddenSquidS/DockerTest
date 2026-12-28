@@ -126,13 +126,6 @@
     "alsoFew": "{needed} needed if every plan goes ahead, {stock} owned",
     "holds": "<event>{name}</event> has some, {times}"
   },
-  "overlap": {
-    "row": "<b>{person}</b> is on “{shift}”, {times}",
-    "other": "and on “{shift}” at <event>{name}</event>, {times}",
-    "otherHere": "and on “{shift}” of this event, {times}",
-    "tentative": "that event is tentative",
-    "agreed": "you or another manager agreed to this"
-  },
   "told": {
     "byAll": "By email, push and SMS: {names}.",
     "byTwo": "By email and push: {names}.",

@@ -24,8 +24,8 @@ export const createEventSchema = z.object({
 })
 
 const eventRef = { eventId: z.string(), version: z.number().int() }
-/** Overlaps the manager has seen and goes ahead with */
-const overlapsSeen = z.array(z.string()).max(1000)
+/** Keys of the overlaps the manager has seen and allowed */
+const allowed = z.array(z.string()).max(1000)
 
 const times = {
   timeZone: z.string(),
@@ -45,9 +45,9 @@ const times = {
     )
     .max(2000),
 }
-export const editEventSchema = z.object({ ...eventRef, ...details, ...times, overlapsSeen })
-export const moveEventSchema = z.object({ ...eventRef, ...times, overlapsSeen })
-export const confirmEventSchema = z.object({ ...eventRef, overlapsSeen })
+export const editEventSchema = z.object({ ...eventRef, ...details, ...times, allowed })
+export const moveEventSchema = z.object({ ...eventRef, ...times, allowed })
+export const confirmEventSchema = z.object({ ...eventRef, allowed })
 /** `gearIsHere`: the manager says that gear which should have left by now is not out */
 export const cancelEventSchema = z.object({ ...eventRef, gearIsHere: z.boolean().default(false) })
 export const callOffSchema = z.object({ ...eventRef, gearBack: localTimeSchema })

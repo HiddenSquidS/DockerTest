@@ -80,7 +80,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
         ...(chance(0.2) && { gearBack: later(plan.gearBack, number(-3, 4)) }), ...(chance(0.2) && { gearOut: later(plan.gearOut, number(-3, 1)) }),
       }, new Date(), stay)
       const input = { ...ref(event), name: event.name, place: chance(0.3) ? `Hall ${number(1, 5)}` : event.locationName, address: null, notes: null, ...toInput(plan, times, plan.timeZone, times.follow.filter((key) => !stay.has(key))) }
-      return allowingOverlaps((overlapsSeen) => saveEdit(by, { ...input, overlapsSeen }))
+      return allowingOverlaps((allowed) => saveEdit(by, { ...input, allowed }))
     }],
     'move an event': [3, async (by, s) => {
       const event = pickEvent(s)
@@ -89,18 +89,18 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const start = { local: writeLocalTime(plus(new Date(plan.start), pick([1, 3, 24, 48, 7 * 24, -1, -3, 0, 90 * 24])), plan.timeZone).local }
       const times = proposeMove(plan, start, timeZone, new Date(), new Set(plan.items.filter(() => chance(0.3)).map((i) => i.key)))
       const input = { ...ref(event), ...toInput(plan, times, timeZone, plan.items.map((i) => i.key)) }
-      return allowingOverlaps(async (overlapsSeen) => {
-        const preview = previews && (await tryMove(by, { ...input, overlapsSeen: [] }))
-        return { ...(await saveMove(by, { ...input, overlapsSeen })), previewed: preview ? preview.told.length : undefined }
+      return allowingOverlaps(async (allowed) => {
+        const preview = previews && (await tryMove(by, { ...input, allowed: [] }))
+        return { ...(await saveMove(by, { ...input, allowed })), previewed: preview ? preview.told.length : undefined }
       })
     }],
     'confirm an event': [7, (by, s) => {
       const plans = s.events.filter((e) => e.status === 'tentative' && isOpen(s, e.id))
       if (!plans.length) return
       const event = ref(pick(plans))
-      return allowingOverlaps(async (overlapsSeen) => {
+      return allowingOverlaps(async (allowed) => {
         const preview = previews && (await tryConfirm(by, event))
-        return { ...(await confirmEvent(by, { ...event, overlapsSeen })), previewed: preview ? preview.told.length : undefined }
+        return { ...(await confirmEvent(by, { ...event, allowed })), previewed: preview ? preview.told.length : undefined }
       })
     }],
     'cancel an event, or call it off if its gear is out': [1, async (by, s) => {

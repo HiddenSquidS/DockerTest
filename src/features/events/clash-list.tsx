@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/cn'
 import { formatRange } from '@/lib/time'
-import type { Clash, Overlap } from './problems'
+import type { Clash } from './problems'
 
 const eventLink = (id: string) => {
   const EventLink = (chunks: React.ReactNode) => <Link href={`/events/${id}`} className="font-semibold underline underline-offset-2">{chunks}</Link>
@@ -41,29 +41,6 @@ export function ClashList({ clashes, eventId, timeZone, className }: { clashes: 
               {bulk && <p>{t(first.problem === 'too_few' ? 'too_few' : 'alsoFew', { needed: first.needed!, stock: first.stock! })}</p>}
               {(bulk ? group : [first]).map((c, i) => <p key={i} className={cn(bulk && 'text-soft')}>{reason(c)}</p>)}
             </div>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-export function OverlapList({ overlaps, eventId, timeZone, className }: { overlaps: Overlap[]; eventId: string; timeZone: string; className?: string }) {
-  const t = useTranslations('events.overlap')
-  return (
-    <ul className={cn('divide-y divide-line', className)}>
-      {overlaps.map((o) => {
-        const here = o.other_event_id === eventId
-        const notes = [o.other_tentative && !here && t('tentative'), o.agreed && t('agreed')].filter(Boolean)
-        return (
-          <li key={o.key} className="py-2.5 break-words">
-            <p>{t.rich('row', { person: o.person, shift: o.shift, times: formatRange(o.from, o.to, timeZone), b: (chunks) => <strong>{chunks}</strong> })}</p>
-            <p>
-              {here
-                ? t('otherHere', { shift: o.other_shift, times: formatRange(o.other_from, o.other_to, timeZone) })
-                : t.rich('other', { shift: o.other_shift, name: o.other_event, times: formatRange(o.other_from, o.other_to, timeZone), event: eventLink(o.other_event_id) })}
-              {notes.length > 0 && <span className="text-soft"> ({notes.join('; ')})</span>}
-            </p>
           </li>
         )
       })}

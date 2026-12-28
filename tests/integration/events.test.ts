@@ -38,18 +38,18 @@ const answer = (c: Company, shiftId: string, employeeId: string, response: 'acce
 const responses = (c: Company, eventId: string) => c.run((tx) => tx.select().from(shiftAssignments).where(eq(shiftAssignments.eventId, eventId)))
 const messagesTo = (c: Company, eventId: string, employeeId: string) =>
   c.run((tx) => tx.select().from(notifications).where(and(eq(notifications.eventId, eventId), eq(notifications.employeeId, employeeId))).orderBy(notifications.createdAt))
-const confirm = async (c: Company, eventId: string, overlapsSeen: string[] = []) => confirmEvent(c.owner, { ...(await ref(c, eventId)), overlapsSeen })
+const confirm = async (c: Company, eventId: string, allowed: string[] = []) => confirmEvent(c.owner, { ...(await ref(c, eventId)), allowed })
 /** As a day passing: puts an event or shift where the app itself refuses to put it. */
 const past = (c: Company, eventId: string, over: Partial<typeof events.$inferInsert>) => c.run((tx) => tx.update(events).set(over).where(eq(events.id, eventId)))
 
-const moveInput = (plan: EventPlan, start: LocalTime, o: { timeZone?: string; ticked?: string[]; overlapsSeen?: string[] } = {}): MoveEvent => ({
-  eventId: plan.eventId, version: plan.version, overlapsSeen: o.overlapsSeen ?? [],
+const moveInput = (plan: EventPlan, start: LocalTime, o: { timeZone?: string; ticked?: string[]; allowed?: string[] } = {}): MoveEvent => ({
+  eventId: plan.eventId, version: plan.version, allowed: o.allowed ?? [],
   ...toInput(plan, proposeMove(plan, start, o.timeZone ?? plan.timeZone, new Date(), new Set(o.ticked)), o.timeZone ?? plan.timeZone, plan.items.map((i) => i.key)),
 })
 const days = (plan: EventPlan, n: number): LocalTime => ({ local: addLocal(toLocal(new Date(plan.start), plan.timeZone), localShift('2000-01-01T00:00', '2000-01-01T00:00').add({ days: n })) })
 const editInput = (plan: EventPlan, typed: Partial<Parameters<typeof proposeEdit>[1]> = {}, over: Partial<EditEvent> = {}, left: string[] = []): EditEvent => {
   const t = proposeEdit(plan, { start: writeLocalTime(new Date(plan.start), plan.timeZone), end: writeLocalTime(new Date(plan.end), plan.timeZone), ...typed }, new Date(), new Set(left))
-  return { eventId: plan.eventId, version: plan.version, name: 'Summer Stage', place: 'City Park', address: null, notes: null, overlapsSeen: [], ...toInput(plan, t, plan.timeZone, t.follow), ...over }
+  return { eventId: plan.eventId, version: plan.version, name: 'Summer Stage', place: 'City Park', address: null, notes: null, allowed: [], ...toInput(plan, t, plan.timeZone, t.follow), ...over }
 }
 const newEvent = (over: Partial<Parameters<typeof createEventSchema.parse>[0] & object> = {}) =>
   createEventSchema.parse({ name: ' Jazz night ', place: 'Club', address: '', notes: '', timeZone: zone, start: { local: '2031-06-11T20:00' }, end: { local: '2031-06-11T23:00' }, gearOut: null, gearBack: null, ...over })
@@ -61,7 +61,7 @@ describe('who may do what', () => {
     const plan = await planOf(a, e.id)
     const r = { eventId: e.id, version: e.version }
     const calls = [
-      () => createEvent(member, newEvent()), () => confirmEvent(member, { ...r, overlapsSeen: [] }), () => tryConfirm(member, r), () => cancelEvent(member, { ...r, gearIsHere: false }), () => tryCancel(member, r),
+      () => createEvent(member, newEvent()), () => confirmEvent(member, { ...r, allowed: [] }), () => tryConfirm(member, r), () => cancelEvent(member, { ...r, gearIsHere: false }), () => tryCancel(member, r),
       () => callOffEvent(member, { ...r, gearBack: local(hoursFromNow(1)) }), () => restoreEvent(member, r), () => saveNotes(member, { ...r, notes: 'x' }),
       () => saveEdit(member, editInput(plan)), () => tryEditTimes(member, editInput(plan)), () => saveMove(member, moveInput(plan, days(plan, 1))), () => tryMove(member, moveInput(plan, days(plan, 1))),
       () => listEvents(member, { view: 'upcoming' }), () => eventPage(member, e.id), () => eventForm(member, e.id), () => eventsBetween(member, new Date(), new Date(), {}), () => newEventDefaults(member),
@@ -78,7 +78,7 @@ describe('who may do what', () => {
     const plan = await planOf(a, e.id)
     const r = { eventId: e.id, version: e.version }
     const calls = [
-      () => confirmEvent(other, { ...r, overlapsSeen: [] }), () => tryConfirm(other, r), () => cancelEvent(other, { ...r, gearIsHere: false }), () => tryCancel(other, r), () => callOffEvent(other, { ...r, gearBack: local(hoursFromNow(1)) }),
+      () => confirmEvent(other, { ...r, allowed: [] }), () => tryConfirm(other, r), () => cancelEvent(other, { ...r, gearIsHere: false }), () => tryCancel(other, r), () => callOffEvent(other, { ...r, gearBack: local(hoursFromNow(1)) }),
       () => restoreEvent(other, r), () => saveNotes(other, { ...r, notes: 'x' }), () => saveEdit(other, editInput(plan)), () => saveMove(other, moveInput(plan, days(plan, 1))), () => eventPage(other, e.id), () => eventForm(other, e.id),
     ]
     for (const call of calls) await expect(call()).rejects.toMatchObject({ code: 'not_found' })
@@ -174,7 +174,7 @@ describe('confirming', () => {
     await assign(a, e.id, s.id, p.id)
     await assign(a, other.id, o.id, p.id)
     const [overlap] = (await tryConfirm(a.owner, await ref(a, e.id))).overlaps
-    expect(overlap).toMatchObject({ person: 'Petar Person', other_event: 'Elsewhere', other_tentative: true, agreed: false })
+    expect(overlap).toMatchObject({ employeeName: 'Petar Person', other: { eventName: 'Elsewhere', eventStatus: 'tentative' }, allowed: null })
     await expect(confirm(a, e.id)).rejects.toMatchObject({ code: 'overlap_needs_confirmation', details: { overlaps: [{ key: overlap!.key }] } })
     expect((await read(a, e.id)).status).toBe('tentative')
     await confirm(a, e.id, [overlap!.key])
@@ -640,10 +640,10 @@ describe('moving', () => {
     const plan = await planOf(a, e.id)
     const start = local(other.startsAt)
     const { overlaps } = await tryMove(a.owner, moveInput(plan, start))
-    expect(overlaps.map((x) => [x.person, x.other_event])).toEqual([['Petar Person', 'Next day']])
+    expect(overlaps.map((x) => [x.employeeName, x.other.eventName])).toEqual([['Petar Person', 'Next day']])
     await expect(saveMove(a.owner, moveInput(plan, start))).rejects.toMatchObject({ code: 'overlap_needs_confirmation' })
-    await saveMove(a.owner, moveInput(plan, start, { overlapsSeen: overlaps.map((x) => x.key) }))
-    expect((await eventPage(a.owner, e.id)).overlaps).toMatchObject([{ agreed: true }])
+    await saveMove(a.owner, moveInput(plan, start, { allowed: overlaps.map((x) => x.key) }))
+    expect((await eventPage(a.owner, e.id)).overlaps).toEqual([]) // allowed, so it is no longer listed
   })
 })
 

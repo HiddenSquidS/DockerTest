@@ -1,13 +1,14 @@
 import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm'
 import { companies, eventBulkItems, events, eventShifts, eventUnits } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
+import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { AppError } from '@/lib/errors'
 import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { requireManager, type Member } from '@/lib/permissions'
 import { translator } from '@/messages/translator'
-import { agreeToOverlaps, crewOverlaps, gearClashes } from './checks'
+import { gearClashes } from './checks'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
-import { stopsConfirming, stopsMoving, type Clash, type Overlap } from './problems'
+import { stopsConfirming, stopsMoving, type Clash } from './problems'
 import type { CreateEvent } from './schemas'
 import { readNewTimes } from './times'
 
@@ -39,17 +40,16 @@ async function confirm(tx: Tx, event: EventNow, ref: Ref): Promise<{ overlaps: O
   if (event.status !== 'tentative') throw new AppError('status_step')
   const clashes = (await gearClashes(tx, event.id)).filter(stopsConfirming)
   if (clashes.length) throw new AppError('gear_conflicts', { clashes })
-  const overlaps = (await crewOverlaps(tx, event.id)).filter((o) => !o.agreed)
+  const overlaps = await openOverlaps(tx, event.id)
   await setStatus(tx, event, 'confirmed')
   return { overlaps }
 }
 
 /** Confirm (BR-5): all or nothing. Overlapping shifts go ahead only if the manager has seen exactly these. */
-export async function confirmEvent(member: Member, input: Ref & { overlapsSeen: string[] }) {
+export async function confirmEvent(member: Member, input: Ref & { allowed: string[] }) {
   return editEvent(member, input.eventId, async (tx, event) => {
     const { overlaps } = await confirm(tx, event, input)
-    if (overlaps.some((o) => !input.overlapsSeen.includes(o.key))) throw new AppError('overlap_needs_confirmation', { overlaps })
-    await agreeToOverlaps(tx, overlaps, member.employeeId)
+    await allowOverlaps(tx, member, overlaps, input.allowed)
   })
 }
 

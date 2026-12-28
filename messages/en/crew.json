@@ -74,7 +74,6 @@
   "overlap": {
     "title": "Two shifts at the same time",
     "text": "Travel time is not included. You can allow it if you know it works.",
-    "both": "{name} would be on both:",
     "allow": "Allow and save",
     "mark": "Same time as {other}",
     "shift": "{shift}, {range}",

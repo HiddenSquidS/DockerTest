@@ -1,10 +1,11 @@
 import { eq, sql } from 'drizzle-orm'
 import { companies } from '@/db/schema'
 import { rows, withCompany } from '@/db/with-company'
+import { openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { AppError } from '@/lib/errors'
 import { requireManager, type Member } from '@/lib/permissions'
-import { crewOverlaps, gearClashes } from './checks'
-import type { Clash, Overlap } from './problems'
+import { gearClashes } from './checks'
+import type { Clash } from './problems'
 import { readPlan } from './plan'
 
 export type EventStatus = 'tentative' | 'confirmed' | 'cancelled'
@@ -89,6 +90,7 @@ export type EventPage = EventRow & {
   ownTimes: { name: string; quantity: number; from: Date; to: Date }[]
   /** While tentative and open: everything about its gear and crew that is worth knowing before confirming */
   clashes: Clash[]
+  /** Those that nobody has allowed */
   overlaps: Overlap[]
 }
 
@@ -112,7 +114,7 @@ export async function eventPage(member: Member, eventId: string): Promise<EventP
       ownTimes: await rows<EventPage['ownTimes'][number]>(tx, sql`
         select item_name as name, quantity, gear_out_at as "from", gear_back_at as "to" from event_equipment where event_id = ${eventId} and has_own_times order by item_name`, ['from', 'to']),
       clashes: planning ? await gearClashes(tx, eventId) : [],
-      overlaps: planning ? await crewOverlaps(tx, eventId) : [],
+      overlaps: planning ? await openOverlaps(tx, eventId) : [],
     }
   })
 }

@@ -7,19 +7,21 @@ import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'
 import { useAction } from '@/components/use-action'
+import { OverlapList } from '@/features/event-crew/overlap-list'
+import type { Overlap } from '@/features/event-crew/overlaps'
 import type { ActionResult } from '@/lib/action'
 import { formatDateTime } from '@/lib/time'
-import { stopsConfirming, type Clash, type Overlap } from './problems'
-import { ClashList, OverlapList } from './clash-list'
+import { stopsConfirming, type Clash } from './problems'
+import { ClashList } from './clash-list'
 import type { TimesPreview } from './save-times'
 import { TellNames } from './tell-names'
 import { leftAlready, type Changes, type EventPlan } from './times'
 
-type Run<I, T> = (input: I & { overlapsSeen: string[] }) => Promise<ActionResult<T>>
+type Run<I, T> = (input: I & { allowed: string[] }) => Promise<ActionResult<T>>
 
 /**
  * Asks the server what saving `input` would do whenever it changes, and saves it. `input` is null while there is
- * nothing to save or something to correct. Overlaps on the screen are sent along as seen.
+ * nothing to save or something to correct. Overlaps on the screen are sent along as allowed.
  */
 export function useSaveTimes<I extends object>({ eventId, input, look, save, done }: {
   eventId: string
@@ -42,7 +44,7 @@ export function useSaveTimes<I extends object>({ eventId, input, look, save, don
     if (!key) return
     let stale = false
     const timer = setTimeout(async () => {
-      const result = await look({ ...(JSON.parse(key) as I), overlapsSeen: [] }).catch(() => ({ ok: false as const, error: 'unexpected' as const }))
+      const result = await look({ ...(JSON.parse(key) as I), allowed: [] }).catch(() => ({ ok: false as const, error: 'unexpected' as const }))
       if (!stale) setSeen({ key, result })
     }, 500)
     return () => {
@@ -68,7 +70,7 @@ export function useSaveTimes<I extends object>({ eventId, input, look, save, don
     submit: () => {
       if (!input) return
       setSent(key)
-      saving.submit({ ...input, overlapsSeen: overlaps.map((o) => o.key) })
+      saving.submit({ ...input, allowed: overlaps.map((o) => o.key) })
     },
   }
 }
@@ -110,8 +112,8 @@ export function TimesEffect({ plan, timeZone, changes, now, state }: { plan: Eve
         )}
         {overlaps.length > 0 && (
           <div>
-            <Notice tone="warn" title={t('effect.overlapsTitle', { count: new Set(overlaps.map((o) => o.employee_id)).size })} />
-            <OverlapList overlaps={overlaps} eventId={plan.eventId} timeZone={timeZone} />
+            <Notice tone="warn" title={t('effect.overlapsTitle', { count: new Set(overlaps.map((o) => o.employeeId)).size })} />
+            <OverlapList overlaps={overlaps} />
           </div>
         )}
         {tentative && stops.length > 0 && (

@@ -2,8 +2,9 @@ import { CircleCheck, CircleDashed, CircleX, GitFork, Users } from 'lucide-react
 import { useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
 import { Panel } from '@/components/ui/page'
+import { OverlapList } from '@/features/event-crew/overlap-list'
 import { stopsConfirming } from './problems'
-import { ClashList, OverlapList } from './clash-list'
+import { ClashList } from './clash-list'
 import type { EventPage } from './queries'
 import { ConfirmEvent, type EventRef } from './status-actions'
 
@@ -39,7 +40,7 @@ export function Planning({ event, eventRef }: { event: EventPage; eventRef: Even
         <ConfirmEvent event={eventRef} blocked={state === 'blocked'} />
       </div>
       {stops.length > 0 && <ClashList clashes={stops} eventId={event.id} timeZone={event.time_zone} className="mt-4 border-t border-line" />}
-      {event.overlaps.length > 0 && list(<Users aria-hidden />, t('overlaps'), <OverlapList overlaps={event.overlaps} eventId={event.id} timeZone={event.time_zone} />)}
+      {event.overlaps.length > 0 && list(<Users aria-hidden />, t('overlaps'), <OverlapList overlaps={event.overlaps} />)}
       {wanted.length > 0 && list(<GitFork aria-hidden />, t('wanted'), <ClashList clashes={wanted} eventId={event.id} timeZone={event.time_zone} />, t('wantedText'))}
     </Panel>
   )

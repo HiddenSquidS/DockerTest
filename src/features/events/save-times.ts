@@ -1,16 +1,17 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } from '@/db/schema'
 import { rows, type Tx } from '@/db/with-company'
+import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import { agreeToOverlaps, crewOverlaps, gearClashes } from './checks'
+import { gearClashes } from './checks'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
 import { readPlan } from './plan'
-import { stopsMoving, type Clash, type Overlap } from './problems'
+import { stopsMoving, type Clash } from './problems'
 import type { EditEvent, MoveEvent } from './schemas'
 import { readTimes, type Changes, type EventPlan, type TimesInput } from './times'
 
-type Input = TimesInput & { version: number; overlapsSeen: string[] }
+type Input = TimesInput & { version: number; allowed: string[] }
 type Effect = { clashes: Clash[]; overlaps: Overlap[]; askAgain: number }
 
 /**
@@ -48,11 +49,8 @@ async function saveTimes(tx: Tx, event: EventNow, input: Input, details: Partial
   if (event.status === 'confirmed' && clashes.some(stopsMoving)) throw new AppError('gear_conflicts', { clashes: clashes.filter(stopsMoving) })
 
   const moved = new Set(changes.items.filter((i) => i.kind === 'shift').flatMap((i) => i.ids))
-  const overlaps = (await crewOverlaps(tx, event.id)).filter((o) => !o.agreed && (moved.has(o.shift_id) || moved.has(o.other_shift_id)))
-  if (!how.trying) {
-    if (overlaps.some((o) => !input.overlapsSeen.includes(o.key))) throw new AppError('overlap_needs_confirmation', { overlaps })
-    await agreeToOverlaps(tx, overlaps, how.member.employeeId)
-  }
+  const overlaps = (await openOverlaps(tx, event.id)).filter((o) => moved.has(o.shift.id) || moved.has(o.other.id))
+  if (!how.trying) await allowOverlaps(tx, how.member, overlaps, input.allowed)
 
   const pending = new Set((await tx.select().from(shiftAssignments).where(and(eq(shiftAssignments.eventId, event.id), eq(shiftAssignments.response, 'pending')))).map((a) => `${a.shiftId} ${a.employeeId}`))
   const askAgain = new Set(accepted.filter((a) => pending.has(`${a.shiftId} ${a.employeeId}`)).map((a) => a.employeeId)).size
