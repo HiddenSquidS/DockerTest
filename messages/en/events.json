@@ -237,7 +237,7 @@
     "more": "{names} and {count, number} more",
     "now": "Now {time}",
     "nobody": "Nobody yet",
-    "notAsked": "{count, plural, one {# person, not asked yet} other {# people, not asked yet}}",
+    "notAsked": "{count} not asked yet",
     "accepted": "{count} accepted",
     "pending": "{count} without an answer",
     "declined": "{count} declined"

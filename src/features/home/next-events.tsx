@@ -20,7 +20,7 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
 
   const nearDay = (e: NextEvent) => {
     if (e.mark) return null
-    if (e.startsAt <= now && e.endsAt > now) return t('home.now')
+    if (e.status === 'confirmed' && e.startsAt <= now && e.endsAt > now) return t('home.now')
     const day = toLocal(e.startsAt, e.timeZone).slice(0, 10)
     if (day === toLocal(now, e.timeZone).slice(0, 10)) return t('home.today')
     if (day === toLocal(new Date(now.getTime() + 86_400_000), e.timeZone).slice(0, 10)) return t('home.tomorrow')

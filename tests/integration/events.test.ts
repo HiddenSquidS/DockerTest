@@ -365,7 +365,8 @@ describe('call off, gear still out', () => {
     expect((await eventPage(c.owner, e.id)).mark).toBe('calledOff')
 
     await past(c, e.id, { startsAt: hoursFromNow(-1), endsAt: hoursFromNow(-0.5), gearBackAt: hoursFromNow(-0.5) })
-    expect(await seen()).toEqual([undefined, null, undefined, undefined])
+    expect(await seen()).toEqual([undefined, 'calledOff', undefined, undefined])
+    expect((await listEvents(c.owner, { view: 'past' })).events[0]).toMatchObject({ id: e.id, mark: 'calledOff' })
   })
 
   test('its gear can still come back earlier or later', async () => {

@@ -89,6 +89,18 @@ test('a tentative event: a clash is shown at the line, and swapping the unit sol
   await expect(gear.getByText(mixer.label(2))).toBeVisible()
 })
 
+test('where an event has every unit of an item, the swap says once that no other is free', async ({ page }) => {
+  const mixer = await data.units('Only mixer', 'OM', 1)
+  await data.book(await data.event('Sure concert', 'confirmed', 720, 730), mixer.units[0]!)
+  const plan = await data.event('Unsure party', 'tentative', 722, 726)
+  await data.book(plan, mixer.units[0]!)
+  const gear = await openEvent(page, plan)
+  await gear.getByRole('button', { name: `Swap ${mixer.label(1)}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No other unit is free at that time.')).toBeVisible()
+  await expect(dialog.getByText('There are no units to choose from.')).toHaveCount(0)
+})
+
 test('a refused item below the visible part of the list comes into view, and nothing says that it was added', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 850 })
   const items = []

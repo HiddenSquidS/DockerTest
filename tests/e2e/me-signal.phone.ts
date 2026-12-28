@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './faulty-proxy'
-import { makeWorld } from './me-world'
+import { makeWorld, meanwhile } from './me-world'
 import { serverWithoutDatabase } from './other-server'
 import { signInAs } from './sign-in'
 
@@ -145,6 +145,33 @@ test('someone who goes to another page while the answer is being saved finds it 
   await page.goto('/me')
   await readable(page, world.one.name)
   await expect(upcoming(page).filter({ hasText: 'Set-up' })).toContainText('Accepted')
+})
+
+test('an answer that was refused leaves the new times, or the cancelled event, to be read offline too', async ({ page, context }) => {
+  const world = makeWorld()
+  await signInAs(page, world.lea)
+  await copySaved(page)
+  const shift = page.getByRole('main').getByRole('listitem').filter({ hasText: world.one.name })
+  const refused = async (message: string | RegExp) => {
+    const copied = page.waitForResponse('**/api/me/events')
+    await accept(page).click()
+    await expect(page.getByText(message)).toBeVisible()
+    await (await copied).finished()
+    await page.waitForTimeout(300) // storing happens after the answer
+    await context.setOffline(true)
+    await page.goto('/me')
+    await readable(page, world.one.name)
+  }
+  meanwhile('moveShift', world, world.one.shifts.Show!)
+  await refused('The times of this shift have changed')
+  await expect(shift).toContainText('19:00–23:00')
+
+  await context.setOffline(false)
+  await cameBack(page, () => expect(accept(page)).toBeEnabled({ timeout: 2000 }))
+  meanwhile('cancel', world, world.one.id)
+  await refused('This event was cancelled in the meantime')
+  await expect(shift).toContainText('Cancelled')
+  await expect(accept(page)).toHaveCount(0)
 })
 
 test('a page that is not ours never replaces the saved shifts', async ({ page, line, context }) => {

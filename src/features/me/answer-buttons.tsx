@@ -43,7 +43,7 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
   const toFocus = useRef(false)
   const action = useAction(async (input: AnswerInput) => {
     const result = await answerShift(input)
-    if (result.ok) void saveCopy() // also if they have gone to another page meanwhile
+    void saveCopy() // also if they have gone to another page meanwhile, or are told that the shift changed
     return result
   }, {
     onDone: (given) => {
