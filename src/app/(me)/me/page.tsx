@@ -1,9 +1,26 @@
+import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
-import { PageHeader } from '@/components/ui/page'
+import { Notice } from '@/components/ui/feedback'
+import { Live } from '@/features/me/live'
+import { MyShifts } from '@/features/me/my-shifts'
+import { PushInvitation } from '@/features/me/push-panel'
+import { myEvents } from '@/features/me/queries'
+import { env } from '@/lib/env'
 import { memberPage } from '@/lib/session'
 
-export default async function MyShiftsPage() {
-  await memberPage()
-  const t = await getTranslations('common')
-  return <PageHeader title={t('nav.me')} />
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations('me'))('title') }
+}
+
+export default async function MyShiftsPage({ searchParams }: { searchParams: Promise<{ gone?: string }> }) {
+  const member = await memberPage()
+  const [{ events, savedAt }, { gone }, t] = [await myEvents(member), await searchParams, await getTranslations('me')]
+  return (
+    <div className="max-w-2xl">
+      <Live savedAt={savedAt} />
+      {gone && <Notice className="mb-4">{t('gone')}</Notice>}
+      <MyShifts events={events} now={Date.parse(savedAt)} />
+      <PushInvitation vapidKey={env('VAPID_PUBLIC_KEY')} />
+    </div>
+  )
 }

@@ -1,5 +1,7 @@
 import { CalendarDays, CircleUser, ClipboardCheck, House, Package, Settings, Users } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
+import { DeviceSync } from '@/features/me/device-sync'
+import { env } from '@/lib/env'
 import { isManager, type Member } from '@/lib/permissions'
 import { Mark } from './logo'
 import { NavLinks, type NavItem } from './nav-links'
@@ -26,6 +28,7 @@ export async function Shell({ member, children }: { member: Member; children: Re
   ]
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+      <DeviceSync person={member.employeeId} vapidKey={env('VAPID_PUBLIC_KEY')} />
       <a href="#content" className="sr-only z-50 bg-paper p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">{t('skipToContent')}</a>
       <div className="on-dark bg-congo-deep text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:p-4">
         <div className="flex min-h-14 items-center justify-between gap-3 px-4 pt-[env(safe-area-inset-top)] lg:mb-6 lg:px-2">
