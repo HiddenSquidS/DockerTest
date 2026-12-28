@@ -8,6 +8,7 @@ import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Textarea } from '@/components/ui/form'
 import { failureOf, useAction } from '@/components/use-action'
+import { useIntoView } from '@/components/use-into-view'
 import { OverlapList } from '@/features/event-crew/overlap-list'
 import type { Overlap } from '@/features/event-crew/overlaps'
 import { ClashList } from '@/features/event-gear/clash-text'
@@ -103,16 +104,21 @@ export function CancelEvent({ event }: { event: EventRef }) {
       toast.success(t('cancel.done', { count: told }))
     },
   })
+  const refusal = useIntoView(cancelled.failure)
   const cancel = (gearIsHere: boolean) => cancelled.submit({ ...refOf(event), gearIsHere })
   const look = view.look
   const told = look && <TellNames told={look.told} summary={(count) => (event.status === 'tentative' ? t('cancel.tentative') : t('cancel.told', { count }))} />
+  const callOff = look && <CallOff event={event} gearBack={look.gearBack} onDone={() => view.change(false)} />
   return (
     <>
       <Button variant="danger" onClick={() => { cancelled.clear(); view.change(true) }}>{t('page.cancel')}</Button>
-      <Dialog open={view.open} onOpenChange={view.change} title={t('cancel.title', { name: event.name })}>
+      <Dialog
+        open={view.open} onOpenChange={view.change} className={look?.out.length ? 'sm:w-[min(52rem,calc(100vw-2rem))]' : undefined}
+        title={event.calledOff ? t('cancel.backTitle') : t('cancel.title', { name: event.name })} description={event.calledOff && event.name}
+      >
         {!view.seen && <Looking>{t('told.looking')}</Looking>}
         {view.error && <Notice tone="error">{errors(view.error)}</Notice>}
-        {cancelled.message && <Notice tone="error" className="mb-4">{cancelled.message}</Notice>}
+        {cancelled.message && <div ref={refusal} className="mb-4 scroll-my-4"><Notice tone="error">{cancelled.message}</Notice></div>}
         {look && !look.out.length && (
           <>
             <div className="grid gap-3">
@@ -127,16 +133,17 @@ export function CancelEvent({ event }: { event: EventRef }) {
         )}
         {look && look.out.length > 0 && (
           <div className="grid gap-4">
-            <Notice tone="warn" title={t('cancel.outTitle')}>{t('cancel.outText')}</Notice>
-            <ul className="font-condensed">
-              {look.out.map((o, i) => <li key={i}>{o.name} {o.label ?? `× ${o.quantity}`}</li>)}
-            </ul>
-            {told}
-            <CallOff event={event} gearBack={look.gearBack} onDone={() => view.change(false)} />
-            <div className="border-t border-line pt-4">
-              <h3>{t('cancel.here')}</h3>
-              <p className="mb-3 text-soft">{t('cancel.hereText')}</p>
-              <Button variant="danger" busy={cancelled.busy} onClick={() => cancel(true)}>{t('cancel.submit')}</Button>
+            {!event.calledOff && <Notice tone="warn" title={t('cancel.outTitle')}>{t('cancel.outText')}</Notice>}
+            <OutList out={look.out} />
+            {!event.calledOff && told}
+            <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+              {!event.calledOff && callOff}
+              <div className="grid content-start gap-3 border-t border-line pt-4 sm:justify-items-start">
+                <h3>{t(event.calledOff ? 'cancel.back' : 'cancel.here')}</h3>
+                <p className="text-soft">{t(event.calledOff ? 'cancel.backText' : 'cancel.hereText')}</p>
+                <Button variant="danger" busy={cancelled.busy} onClick={() => cancel(true)}>{t('cancel.submit')}</Button>
+              </div>
+              {event.calledOff && callOff}
             </div>
           </div>
         )}
@@ -145,24 +152,48 @@ export function CancelEvent({ event }: { event: EventRef }) {
   )
 }
 
+const SHOWN = 6
+
+/** What is out, one line per item. All of it is on the page behind the dialog. */
+function OutList({ out }: { out: CancelPreview['out'] }) {
+  const t = useTranslations('events.cancel')
+  const items = [...new Set(out.map((o) => o.name))].map((name) => {
+    const lines = out.filter((o) => o.name === name)
+    const labels = lines.flatMap((o) => o.label ?? [])
+    return labels.length ? `${name}: ${labels.join(', ')}` : `${name} × ${lines.reduce((sum, o) => sum + o.quantity, 0)}`
+  })
+  return (
+    <ul className="gap-x-6 font-condensed sm:columns-2">
+      {items.slice(0, SHOWN).map((item) => <li key={item} className="break-inside-avoid break-words">{item}</li>)}
+      {items.length > SHOWN && <li>{t('moreOut', { count: items.length - SHOWN })}</li>}
+    </ul>
+  )
+}
+
+/** Calls the event off; once that is done, changes when its gear is back. */
 function CallOff({ event, gearBack, onDone }: { event: EventRef; gearBack: CancelPreview['gearBack']; onDone: () => void }) {
   const t = useTranslations('events')
   const [back, setBack] = useState(gearBack)
   const { submit, busy, failure, message } = useAction(callOffAction, {
     onDone: ({ told }) => {
       onDone()
-      toast.success(t('cancel.callOffDone', { count: told }))
+      toast.success(event.calledOff ? t('cancel.laterDone') : t('cancel.callOffDone', { count: told }))
     },
   })
   const clashes = failure?.error === 'gear_conflicts' ? (failure.details?.clashes as ConfirmPreview['clashes']) : null
+  const refusal = useIntoView(failure)
   return (
-    <form className="grid gap-3 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), gearBack: back }) }}>
-      <h3>{t('cancel.callOff')}</h3>
-      <p className="text-soft">{t('cancel.callOffText')}</p>
+    <form className="grid content-start gap-3 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), gearBack: back }) }}>
+      <h3>{t(event.calledOff ? 'cancel.later' : 'cancel.callOff')}</h3>
+      <p className="text-soft">{t(event.calledOff ? 'cancel.laterText' : 'cancel.callOffText')}</p>
       <DateTimeInput label={t('cancel.backAt')} value={back} onChange={setBack} timeZone={event.timeZone} />
-      {message && <Notice tone="error">{message}</Notice>}
-      {clashes && <ClashList clashes={groupClashes(clashes)} event={{ ...event, confirmed: true }} />}
-      <Button type="submit" variant="danger" busy={busy} className="sm:justify-self-start">{t('cancel.callOffSubmit')}</Button>
+      {message && (
+        <div ref={refusal} className="scroll-my-4">
+          <Notice tone="error">{message}</Notice>
+          {clashes && <ClashList clashes={groupClashes(clashes)} event={{ ...event, confirmed: true }} />}
+        </div>
+      )}
+      <Button type="submit" variant={event.calledOff ? 'secondary' : 'danger'} busy={busy} className="sm:justify-self-start">{t(event.calledOff ? 'cancel.laterSubmit' : 'cancel.callOffSubmit')}</Button>
     </form>
   )
 }

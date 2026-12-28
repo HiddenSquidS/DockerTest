@@ -29,7 +29,8 @@
     "tentative": "Tentative",
     "confirmed": "Confirmed",
     "cancelled": "Cancelled",
-    "closed": "Finished"
+    "closed": "Finished",
+    "gearStillOut": "Gear still out"
   },
   "response": {
     "notAsked": "Not asked yet",

@@ -19,6 +19,7 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
     return <Empty title={t('home.nothingPlanned')} action={<ButtonLink href="/events/new">{t('home.plan')}</ButtonLink>}>{t('home.nothingPlannedText')}</Empty>
 
   const nearDay = (e: NextEvent) => {
+    if (e.gearStillOut) return null
     if (e.startsAt <= now && e.endsAt > now) return t('home.now')
     const day = toLocal(e.startsAt, e.timeZone).slice(0, 10)
     if (day === toLocal(now, e.timeZone).slice(0, 10)) return t('home.today')
@@ -42,12 +43,12 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
               <div className="min-w-0">
                 <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Link href={`/events/${e.id}`} className="min-w-0 break-words text-congo hover:underline">{e.name}</Link>
-                  <Tag look={e.status} className="font-sans">{common(e.status)}</Tag>
+                  <Tag look={e.gearStillOut ? 'wait' : e.status} className="font-sans">{common(e.gearStillOut ? 'gearStillOut' : e.status)}</Tag>
                 </h3>
                 <p className="mt-1 flex items-start gap-1.5 text-soft"><MapPin aria-hidden className="mt-1 size-4 shrink-0" /><span className="min-w-0 break-words">{e.place}</span></p>
               </div>
               <div className="sm:col-start-2 lg:col-start-3">
-                {e.shifts ? <CrewStrip counts={e.crew} t={t} /> : <p className="text-soft">{t('home.noShifts')}</p>}
+                {!e.gearStillOut && (e.shifts ? <CrewStrip counts={e.crew} t={t} /> : <p className="text-soft">{t('home.noShifts')}</p>)}
               </div>
             </li>
           )

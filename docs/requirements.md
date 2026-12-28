@@ -139,7 +139,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
 
-**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
+**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. An event that was called off shows "Gear still out" instead of "On now", "Confirmed" or how its crew stands, here and wherever else it is listed (BR-7). Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
 
 **FR-EVT-7 "Needs attention" list [A].** On the home page for all open events, soonest first, and on the page of each event, with any of these causes:
 
@@ -148,7 +148,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Confirmed event: unanswered shift | It is accepted, or the person is removed |
 | Declined shift | It is accepted, or the person is removed (normally after a replacement is assigned) |
 | Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
-| Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
+| Confirmed event that was not called off: booked unit that is out of service | The unit is replaced, removed or back in service |
 | Tentative event: gear that is no longer available (only on the home page; the event page has a panel "Not ready to confirm") | The gear is swapped, removed or free again |
 | A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, a newer message about the same shift does, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over or the event has closed |
 
@@ -291,7 +291,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - **If gear has already left**, releasing it would let another event book gear that is not back. The app says so and offers **"Call off, gear still out"** instead [A]:
   - All shifts not yet over are deleted, so their crew are told it is cancelled, by SMS too. The shifts then disappear from "My shifts".
   - Gear that has not left is taken off. For the rest the manager enters when it will be back.
-  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name. It then closes by itself and cannot be restored, also if it is cancelled to free the gear earlier. It cannot be moved to a later start or get new shifts.
+  - The event stays confirmed and holds that gear until then. It ends at that time, and if it had not started yet, its start is set to now. "Called off" is added to its name, and it is marked "Gear still out". Until then the manager can free the gear by cancelling, or change when it will be back. It then closes by itself and cannot be restored, also if it is cancelled to free the gear earlier. It cannot be moved to a later start or get new shifts.
 - *Example: a concert is called off an hour before it starts, with the PA on site. The crew get an SMS at once. The PA stays blocked until 23:00, when the truck is back.*
 
 **BR-8 Restoring.** Allowed until the event would have closed. It returns as **tentative**: gear can be changed freely, and confirming checks everything as usual. Accepted answers to shifts not yet over return to pending, declined ones stay declined, and nobody is asked, or can say yes, until it is confirmed again. Shifts already worked keep their answers. An event postponed past its old closing time cannot be restored; create a new one.
@@ -436,6 +436,6 @@ Used throughout this document unless the owner says otherwise.
 14. Employees who log in have an email address. The company has a phone number that crew can call, a domain name, an email-sending account and a paid SMS account.
 15. English only at launch. Macedonian can be added later as one translation file. SMS texts use the Latin alphabet, because one Cyrillic letter cuts an SMS from 160 to 70 characters; a Cyrillic event name is still sent as typed.
 16. The size figures in section 5 are estimates, not figures given by the owner.
-17. If an event is called off while its gear is out, it stays on the calendar as "Called off" and holds that gear until it is back.
+17. If an event is called off while its gear is out, it stays on the calendar as "Called off", marked "Gear still out", and holds that gear until it is back.
 18. An urgent message that has reached a person on no channel after 10 minutes is shown to managers, so that someone can call.
 19. No single line or stock count is above 100,000 pieces.

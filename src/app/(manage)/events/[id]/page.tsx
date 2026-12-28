@@ -53,7 +53,9 @@ export default async function EventPage({ params }: Props) {
         )}
       >
         <div className="mt-2 grid justify-items-start gap-1">
-          <Tag look={event.status}>{status(event.closed && event.status === 'confirmed' ? 'closed' : event.status)}</Tag>
+          {open && event.called_off
+            ? <Tag look="wait">{status('gearStillOut')}</Tag>
+            : <Tag look={event.status}>{status(event.closed && event.status === 'confirmed' ? 'closed' : event.status)}</Tag>}
           <p className="mt-1 font-condensed text-xl font-semibold text-ink">
             {formatRange(show.from, show.to, zone)} {zone !== event.company_zone && <span className="font-normal text-soft">{zone.replaceAll('_', ' ')}</span>}
           </p>

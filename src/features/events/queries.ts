@@ -16,6 +16,8 @@ export type ListedEvent = {
   time_zone: string
   starts_at: Date
   ends_at: Date
+  /** Called off, and only waits for its gear (BR-7): it does not take place */
+  gear_still_out: boolean
   closed: boolean
   accepted: number
   waiting: number
@@ -23,10 +25,13 @@ export type ListedEvent = {
   /** Gear that stops confirming, or needs replacing on a confirmed event */
   gear_problem: boolean
 }
+/** Of an event `e` that was called off, until its gear is back */
+export const gearStillOut = sql`(e.status = 'confirmed' and e.called_off_at is not null and e.id in (select app.open_events()))`
 export const PAGE_SIZE = 50
 type Filter = { search?: string; cancelled?: boolean }
 
-const listed = sql`e.id, e.name, e.location_name as place, e.status, e.time_zone, e.starts_at, e.ends_at`
+const listed = sql`e.id, e.name, e.location_name as place, e.status, e.time_zone, e.starts_at, e.ends_at,
+  ${gearStillOut} as gear_still_out`
 const matches = ({ search, cancelled }: Filter) => sql`
   (${cancelled ?? false} or e.status <> 'cancelled')
   and (${search ?? ''} = '' or strpos(lower(e.name || ' ' || e.location_name), lower(${search ?? ''})) > 0)`
@@ -44,7 +49,7 @@ export async function listEvents(member: Member, { page = 1, ...filter }: Filter
       select ${listed}, ${past}::boolean as closed, c.accepted, c.waiting, c.declined,
              ${!past} and case e.status
                when 'tentative' then exists (select from app.gear_clashes(e.id) where problem <> 'also_tentative')
-               when 'confirmed' then exists (select from event_equipment where event_id = e.id and needs_replacement)
+               when 'confirmed' then exists (select from event_equipment where event_id = e.id and needs_replacement) and e.called_off_at is null
                else false end as gear_problem
         from shown e
        cross join lateral (select count(*) filter (where a.response = 'accepted')::integer as accepted, count(*) filter (where a.response = 'pending')::integer as waiting,
@@ -56,7 +61,7 @@ export async function listEvents(member: Member, { page = 1, ...filter }: Filter
   })
 }
 
-export type CalendarEvent = Pick<ListedEvent, 'id' | 'name' | 'place' | 'status' | 'time_zone' | 'starts_at' | 'ends_at'>
+export type CalendarEvent = Pick<ListedEvent, 'id' | 'name' | 'place' | 'status' | 'time_zone' | 'starts_at' | 'ends_at' | 'gear_still_out'>
 /** Events that touch a span of time, for the month view. */
 export async function eventsBetween(member: Member, from: Date, to: Date, filter: Filter): Promise<CalendarEvent[]> {
   requireManager(member)

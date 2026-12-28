@@ -146,10 +146,10 @@ async function answers(tx: Tx, eventId: string | null, unreached: Found<'message
 const overlaps = async (tx: Tx, eventId?: string): Promise<Found<'overlap'>> =>
   (await confirmedOverlaps(tx, eventId)).map((overlap) => ({ event: overlap.shift.eventId, cause: { kind: 'overlap', overlap } }))
 
-/** Gear of confirmed events that went out of service (BR-9) */
+/** Gear of confirmed events that went out of service (BR-9). One that was called off needs no other unit. */
 async function replacements(tx: Tx, eventId: string | null): Promise<Found<'replace'>> {
   const found = await rows<{ event_id: string; item_id: string; item_name: string; asset_label: string | null }>(tx, sql`
-    select g.event_id, g.item_id, g.item_name, g.asset_label from event_equipment g join events e on e.id = g.event_id and e.status = 'confirmed'
+    select g.event_id, g.item_id, g.item_name, g.asset_label from event_equipment g join events e on e.id = g.event_id and e.status = 'confirmed' and e.called_off_at is null
      where g.needs_replacement and g.event_id in (select app.open_events()) and (${eventId}::uuid is null or g.event_id = ${eventId})
      order by g.item_name, g.asset_label`)
   return [...groupBy(found, (r) => r.event_id + r.item_id).values()].map((group) => ({
