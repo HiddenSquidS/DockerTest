@@ -124,6 +124,7 @@ export const shiftAssignments = pgTable('shift_assignments', {
   askedBecause: text('asked_because', { enum: ['assigned', 'times_changed', 'restored', 'asked_again'] }).notNull().default('assigned'),
   respondedAt: at('responded_at'),
   respondedBy: uuid('responded_by'),
+  answeredAt: at('answered_at'),
   assignedBy: uuid('assigned_by'),
   createdAt: createdAt(),
 })
@@ -197,6 +198,7 @@ export type NotificationChange = {
   old_ends_at?: string
   /** The event's time zone before the save, only if it changed. Old times are to be shown in it. */
   old_time_zone?: string
+  undid_yes?: true
 }
 
 export const notifications = pgTable('notifications', {
@@ -221,6 +223,9 @@ export const notificationDeliveries = pgTable('notification_deliveries', {
   nextAttemptAt: at('next_attempt_at').notNull().defaultNow(),
   sentAt: at('sent_at'),
   lastError: text('last_error'),
+  toldUntil: at('told_until'),
+  toldShifts: uuid('told_shifts').array(),
+  toldPlace: boolean('told_place'),
 })
 
 export const auditLog = pgTable('audit_log', {

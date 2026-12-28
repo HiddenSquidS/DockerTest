@@ -124,9 +124,10 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
               <li key={i}>
                 {change === 'times_changed'
                   ? t.rich('change.times_changed', { b, shift: shift.name, ...moved(shift, old) })
-                  : t.rich(`change.${change}`, { b, shift: shift.name, range: range(shift), place: event.place })}
+                  : t.rich(`change.${change}`, { b, shift: shift.name, range: change === 'cancelled' || change === 'removed' ? moved(shift, old).old || range(shift) : range(shift) })}
               </li>
             ))}
+            {cause.oldPlace && <li>{t.rich('change.location_changed', { b, place: event.place, old: cause.oldPlace })}</li>}
           </ul>
           {cause.phone ? (
             <a href={`tel:${cause.phone.number}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-congo hover:underline">

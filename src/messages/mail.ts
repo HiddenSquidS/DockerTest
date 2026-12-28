@@ -57,7 +57,6 @@ function describe(message: Message): Content {
 
   const contact = { company: company.name, phone: formatPhone(company.phone) }
   const place = placeText(event.place)
-  const oldPlace = message.oldPlace && changes.some((c) => c.kind === 'location_changed' || c.kind === 'times_changed') ? placeText(message.oldPlace) : place
   return {
     subject: t(`email.subject.${wording(first)}`, { event: oneLine(event.name), ...who }),
     heading: oneLine(event.name),
@@ -65,7 +64,7 @@ function describe(message: Message): Content {
     sections,
     facts: [
       [t('email.eventTimes'), when(event)],
-      ...(oldPlace === place ? [[t('email.place'), place] as [string, string]] : [[t('email.newPlace'), place], [t('email.oldPlace'), oldPlace]] as [string, string][]),
+      ...(message.oldPlace ? [[t('email.newPlace'), place], [t('email.oldPlace'), placeText(message.oldPlace)]] : [[t('email.place'), place]]) as [string, string][],
     ],
     advice: declined ? t('email.declinedNext') : changes.some((c) => c.kind === 'times_changed' && c.needsAnswer) ? t('email.answerAgain') : undefined,
     action: person.hasLogin

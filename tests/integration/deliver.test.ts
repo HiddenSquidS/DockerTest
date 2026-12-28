@@ -13,6 +13,7 @@ import { smsSender } from '@/channels/sms'
 import { saveEvent } from '@/db/save-event'
 import { employees, events, eventShifts, notificationDeliveries, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { rows, type Tx } from '@/db/with-company'
+import { getAttention } from '@/features/attention/queries'
 import { deliverOne, type Senders } from '@/worker/deliver'
 import { readMessage } from '@/worker/read-message'
 import { fakeHttps, fakeSmtp, toFake, type Received } from './fake-providers'
@@ -103,6 +104,114 @@ async function world() {
   }
   return api
 }
+
+describe('a message makes up for what the person missed', () => {
+  const newPlace = (w: Awaited<ReturnType<typeof world>>, eventId: string, locationName: string) => w.save(eventId, (tx) => tx.update(events).set({ locationName }).where(eq(events.id, eventId)))
+  const untold = async (w: Awaited<ReturnType<typeof world>>, person: { id: string }) =>
+    (await getAttention(w.owner)).flatMap((e) => e.causes).flatMap((c) => (c.kind === 'message' && c.employeeId === person.id ? [{ changes: c.changes.map((x) => x.change), oldPlace: c.oldPlace }] : []))
+  const hours = (at: Date, h: number) => new Date(+at + h * 3_600_000)
+
+  test('a new place that reached nobody is in the next SMS about the times', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await newPlace(w, event.id, 'Fort')
+    await w.deliverAll()
+    expect(await untold(w, person)).toEqual([{ changes: [], oldPlace: 'City Park' }]) // a new place alone is not worth an SMS
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    await w.deliverAll()
+    expect(smsTexts().at(-1)).toContain('New place: Fort.')
+    expect(await untold(w, person)).toEqual([])
+  })
+
+  test('if the new place does not fit into the SMS, a manager still has to tell them', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await newPlace(w, event.id, 'Fort')
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    const login = (await makeCompany()).owner.userId // with a login, the text ends with the long address
+    const appUrl = process.env.APP_URL
+    vi.stubEnv('APP_URL', `https://${'a'.repeat(75)}.example.com`)
+    await w.run((tx) => tx.update(employees).set({ userId: login }).where(eq(employees.id, person.id)))
+    await w.deliverAll()
+    vi.stubEnv('APP_URL', appUrl)
+    expect(smsTexts().at(-1)).not.toContain('Fort')
+    expect(await untold(w, person)).toEqual([{ changes: ['times_changed'], oldPlace: 'City Park' }])
+  })
+
+  test('new times that reached nobody are not hidden by a later push about the place', async () => {
+    const w = await world()
+    const person = await w.person({ email: null, phone: null })
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    const other = await w.shift(event, { name: 'Late', startsAt: hours(shift.endsAt, 1), endsAt: hours(shift.endsAt, 3) })
+    await w.save(event.id, (tx) => tx.insert(shiftAssignments).values({ companyId: w.companyId, eventId: event.id, shiftId: other.id, employeeId: person.id }))
+    await w.device(person.id)
+    await w.deliverAll()
+    provider.react = () => ({ status: 400 })
+    await w.save(event.id, (tx) => tx.update(eventShifts).set({ startsAt: sql`starts_at + interval '1 hour'`, endsAt: sql`ends_at + interval '1 hour'` }).where(eq(eventShifts.eventId, event.id)))
+    await w.deliverAll()
+    provider.react = () => ({ status: 201 })
+    await newPlace(w, event.id, 'Fort')
+    await w.deliverAll()
+    // The push says the place and the times of the first shift. The second one is only "+ 1 more".
+    expect((await w.states(person.id)).at(-1)).toMatchObject({ kind: 'location_changed', push: 'sent:1' })
+    const [last] = await w.run((tx) => tx.select().from(notificationDeliveries).where(eq(notificationDeliveries.status, 'sent')).orderBy(sql`sent_at desc`).limit(1))
+    expect(last).toMatchObject({ toldPlace: true, toldShifts: [shift.id] })
+  })
+
+  test('a retry names the place of now, also one that was not worth a message', async () => {
+    const w = await world()
+    const person = await w.person({ phone: null })
+    const { event } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    mail.react = () => '451 later'
+    await w.status(event.id, 'cancelled')
+    await w.deliverAll()
+    await w.status(event.id, 'tentative')
+    await newPlace(w, event.id, 'Fort')
+    mail.react = () => undefined
+    await w.makeDue()
+    await w.deliverAll()
+    expect(mails().at(-1)).toContain('Place: Fort')
+    mail.react = (step) => (step === 'RCPT' ? '550 no such user' : undefined)
+    await w.status(event.id, 'confirmed')
+    await w.deliverAll()
+    expect(await untold(w, person)).toEqual([{ changes: ['asked_again'], oldPlace: null }])
+  })
+
+  test('a cancellation does not count as telling the new place', async () => {
+    const w = await world()
+    const person = await w.person({ email: null })
+    const { event } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await newPlace(w, event.id, 'Fort')
+    await w.status(event.id, 'cancelled')
+    await w.deliverAll()
+    expect(smsTexts().at(-1)).toMatch(/^Cancelled: (?!.*Fort)/)
+    await w.status(event.id, 'tentative')
+    await w.status(event.id, 'confirmed')
+    await w.deliverAll()
+    expect(smsTexts().at(-1)).toMatch(/^Summer Stage takes place after all\. .* New place: Fort\./)
+    expect(await untold(w, person)).toEqual([])
+  })
+
+  test('moved and moved back before they heard: no message', async () => {
+    const w = await world()
+    const person = await w.person()
+    const { event, shift } = await w.confirmed([person], { inHours: 24 })
+    await w.deliverAll()
+    await w.moveShift(event.id, shift.id, hours(shift.startsAt, 1), hours(shift.endsAt, 1))
+    await w.moveShift(event.id, shift.id, shift.startsAt, shift.endsAt)
+    await w.deliverAll()
+    expect((await w.states(person.id)).slice(1)).toEqual([
+      { kind: 'times_changed', email: 'skipped:outdated:0', push: 'skipped:outdated:0', sms: 'skipped:outdated:0' },
+      { kind: 'times_changed', email: 'skipped:outdated:0', push: 'skipped:outdated:0', sms: 'skipped:outdated:0' },
+    ])
+  })
+})
 
 describe('what happened, and what becomes of the row', () => {
   test('accepted: email and push always, SMS only when it is urgent', async () => {

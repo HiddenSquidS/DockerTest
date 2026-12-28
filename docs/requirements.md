@@ -150,9 +150,15 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 | Confirmed event: crew overlap nobody has confirmed (BR-11) | A manager confirms it, or the overlap ends |
 | Confirmed event: booked unit that is out of service | The unit is replaced, removed or back in service |
 | Tentative event: gear that is no longer available (only on the home page; the event page has a panel "Not ready to confirm") | The gear is swapped, removed or free again |
-| A message to a crew member that reached them on no channel, including about a cancelled event (FR-NOT-2) | A channel gets through, a newer message about the same shift does, their answer is recorded, a manager marks "I told them", or the message no longer matters, at the latest when the shift is over or the event has closed |
+| A crew member who does not know something they have to be told, because no message about it reached them, including about a cancelled event (FR-NOT-2) | They know it: a message says it, they answer or their answer is recorded, or a manager marks "I told them". Or it no longer matters: all was changed back, the shift is over, or the event has closed |
 
-- A person has one entry per event for all messages that did not arrive, with what is true now: the latest times, and the times they know. A shift they never heard of stands as a question whether they can work it, not as a change, and is not listed as unanswered too. If they are taken off a shift they never knew of, there is nothing to tell.
+- **What someone still has to be told is the difference between what they know and what is true.** For every shift and for the place they know what the last text that reached them said, what a manager told them, or how it was when they last answered (or a manager recorded their answer), whichever is latest. A push or SMS counts only for what it names, not for "+ 2 more". Everything after that is compared with now:
+  - They expect to come, and the times are others: the times they know and those of now, however many changes lie between.
+  - They expect to come, and no longer have to: cancelled or taken off, with the times they know, also if the shift was meanwhile moved into the past.
+  - They never knew of the shift, or it was over and is now moved ahead: the question whether they can work it. If they are not on it any more either, nothing.
+  - Moved and moved back: nothing, but if their yes was undone by it, the question again.
+  - The event is at another place than the one they know, and they have a shift ahead: the new and the old place.
+- A person has one entry per event with all of this. It is not listed as unanswered too. It waits up to 10 minutes while a newer message about the same shift is being sent.
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 
 ### 3.4 Crew
@@ -219,7 +225,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - Messages go only to active people. No change to a tentative event sends anything. Only people who were asked before hear about a change or cancellation.
 - **Nothing is sent about a shift that is already over**, before and after the change. A shift moved from the future to a time that has passed is told, or its crew would still come. If a three-day festival is cancelled on day two, Friday's set-up crew hears nothing.
 - **One save sends at most one message per person.** It lists everything that changed for them. If several rows of the table apply, the first one decides the title and whether SMS is used, so an urgent change is never hidden behind a small one.
-- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others. If the place changed together with the times, they name the new place too, so that nobody drives to the old one.
+- The email lists everything. Push and SMS are short: the first shift with its new time, and "+ 2 more" if there are others.
+- **A message also makes up for what the person missed before** (the rule in FR-EVT-7). It names the old times they know, not those of a change that never reached them. If they do not know the new place yet, every message names it, whatever it is about, so that nobody drives to the old one.
 - An event that was cancelled, restored and confirmed again is asked with "the event takes place after all". After a move to another time zone, old times are shown as they were told, and old and new times name their clock.
 - Changes to the event's own times without a shift change, to the gear list or to notes, and acceptances, send nothing. They are visible in the app.
 - A person without a login gets the details and is asked to call the company's contact phone, not a link to a page they cannot open.
@@ -228,7 +235,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - A failed message never blocks or undoes the change. It is retried for 24 hours. Beside that person on the event page, managers see per channel "not delivered yet, the app keeps trying" from the first failure, and "not delivered" once it is given up. A missing email address, phone number or device is shown as "not possible".
 - Before confirming, moving, editing or cancelling, the manager sees who gets a message, whether an SMS goes out, and separately whom the app cannot reach, with their phone number, to call them. "2 people are told" counts only those who get a message.
 - **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again.
-- A message to a crew member that got through on **no** channel appears in "Needs attention", so that someone can call. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
+- What no message has told a crew member appears in "Needs attention" (FR-EVT-7), so that someone can call. This includes a new place that did not fit into an SMS. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
 
 **FR-NOT-3 Phone numbers [A].** Stored with country code, for example +38970123456, because SMS needs it. A local number such as 070 123 456 is completed with the company's country code (+389). Anything else is refused with an example.
 

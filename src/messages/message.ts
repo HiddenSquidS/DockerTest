@@ -8,10 +8,11 @@ export type Place = { name: string; address: string | null }
 
 /** One shift a message is about */
 export type Change = {
+  shiftId: string
   kind: NotificationKind
   name: string
   duty: string | null
-  /** Before the change; missing if they were never told */
+  /** What they know; missing if they were never told */
   was?: Times
   /** As it is at this moment; missing if the shift was deleted */
   now?: Times
@@ -22,7 +23,10 @@ export type Change = {
 
 export type Device = { id: string; endpoint: string; p256dh: string; auth: string }
 
-/** Everything known about a message at the moment it is sent. Old values come from the message, the rest is read now. */
+/**
+ * Everything known about a message at the moment it is sent. Its changes are those the person still has to be told about
+ * the shifts of the message (app.untold), not only what one save changed. Names, places and new times are read now.
+ */
 export type Message = {
   id: string
   companyId: string
@@ -31,8 +35,12 @@ export type Message = {
   changes: Change[]
   person: { name: string; email: string | null; phone: string | null; hasLogin: boolean; isActive: boolean; devices: Device[] }
   event: { id: string; name: string; place: Place; timeZone: string } & Times
-  /** Only if the place changed too */
+  /** The place they know, only if they have to come to another one */
   oldPlace?: Place
+  /** They know another place, but have no shift to come to at the moment, so only an email tells the new one */
+  placeUnsaid?: boolean
+  /** How things are after all messages to this person written up to then. Text, because a Date would lose the microseconds. */
+  upTo: string
   /** The person can still open the event in the app */
   seesEvent: boolean
   /** For 'declined', which goes to a manager: who said no */
@@ -47,14 +55,29 @@ export function headline(message: Message) {
   return { kind, first, needsAnswer: message.changes.some((c) => c.needsAnswer) }
 }
 
-/** What push and SMS add to the first shift: how many others there are, and a new place that new times would hide. */
+/** What push and SMS add to the first shift: how many others there are, and the place if it is new to the person. */
 export function besides(message: Message): { more: number; place?: string } {
-  const { oldPlace, event: { place }, changes } = message
-  if (headline(message).kind !== 'times_changed' || !oldPlace || placeText(oldPlace) === placeText(place)) return { more: changes.length - 1 }
-  return { more: changes.filter((c) => c.kind !== 'location_changed').length - 1, place: oldPlace.name === place.name ? placeText(place) : place.name }
+  const { oldPlace, changes } = message
+  if (!oldPlace) return { more: changes.length - 1 }
+  return { more: changes.filter((c) => c.kind !== 'location_changed').length - 1, place: newPlace(message) }
 }
 
+/** With the address if only that is new */
+export const newPlace = ({ oldPlace, event: { place } }: Message) => (oldPlace?.name === place.name ? placeText(place) : place.name)
 export const placeText = ({ name, address }: Place) => [name, address].filter(Boolean).join(', ')
+
+/** What someone knows from a text: these shifts, and the place of the event */
+export type Named = { shifts: string[]; place: boolean }
+/**
+ * What a push or SMS really tells: the first shift, all of a cancelled event, and those with nothing new but the place.
+ * "+ 2 more" says neither which nor when. An email lists everything.
+ */
+export function namedIn(message: Message): Named {
+  const { first } = headline(message)
+  const cancelled = wording(first) === 'event_cancelled'
+  const shifts = message.changes.filter((c) => c === first || c.kind === 'location_changed' || (cancelled && wording(c) === 'event_cancelled')).map((c) => c.shiftId)
+  return { shifts, place: !message.placeUnsaid }
+}
 
 /** Which text fits a change. A cancelled shift that still exists went with its whole event. */
 export function wording(change: Change) {

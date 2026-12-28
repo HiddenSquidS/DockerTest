@@ -67,19 +67,19 @@
     "answerAgain": "{text}. Please answer again."
   },
   "sms": {
-    "event_restored": "{event} takes place after all. Can you work {when}{more}? {next}",
-    "event_cancelled": "Cancelled: {event}. You do not have to come {when}{more}. {next}",
-    "cancelled": "Shift cancelled at {event}: {when}{more}. {next}",
-    "times_changed": "Shift time changed for {event}: now {when}{more}. {next}",
-    "assigned": "Can you work at {event}, {when}{more}? {next}",
-    "asked_again": "We ask again: can you work at {event}, {when}{more}? {next}",
+    "event_restored": "{event} takes place after all. Can you work {when}{more}?{place} {next}",
+    "event_cancelled": "Cancelled: {event}. You do not have to come {when}{more}.{place} {next}",
+    "cancelled": "Shift cancelled at {event}: {when}{more}.{place} {next}",
+    "times_changed": "Shift time changed for {event}: now {when}{more}.{place} {next}",
+    "assigned": "Can you work at {event}, {when}{more}?{place} {next}",
+    "asked_again": "We ask again: can you work at {event}, {when}{more}?{place} {next}",
     "short": {
-      "event_restored": "The event takes place after all. Can you work {when}{more}? {next}",
-      "event_cancelled": "Event cancelled. You do not have to come {when}{more}. {next}",
-      "cancelled": "Shift cancelled: {when}{more}. {next}",
-      "times_changed": "Shift time changed: now {when}{more}. {next}",
-      "assigned": "Can you work {when}{more}? {next}",
-      "asked_again": "We ask again: can you work {when}{more}? {next}"
+      "event_restored": "The event takes place after all. Can you work {when}{more}?{place} {next}",
+      "event_cancelled": "Event cancelled. You do not have to come {when}{more}.{place} {next}",
+      "cancelled": "Shift cancelled: {when}{more}.{place} {next}",
+      "times_changed": "Shift time changed: now {when}{more}.{place} {next}",
+      "assigned": "Can you work {when}{more}?{place} {next}",
+      "asked_again": "We ask again: can you work {when}{more}?{place} {next}"
     },
     "shortest": "Your shifts have changed. {next}",
     "next": {
@@ -93,5 +93,5 @@
     }
   },
   "more": ", + {count} more",
-  "morePlace": ". New place: {place}"
+  "newPlace": "New place: {place}"
 }

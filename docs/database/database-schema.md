@@ -3,9 +3,9 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 353 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 374 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-This version was tested on PostgreSQL 16.16 and on 18.7, the version planned for production: all 353 checks pass on both.
+This version was tested on PostgreSQL 18.7, the version planned for production: all 374 checks pass. An earlier version also passed on 16.16.
 
 **In short:** 16 business tables, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
@@ -131,7 +131,8 @@ erDiagram
     text channel PK "email, push, sms"
     text status "pending, sent, failed, skipped"
     int attempts
-    timestamptz next_attempt_at }
+    timestamptz next_attempt_at
+    uuid[] told_shifts "what the text said" }
 ```
 
 Every table except `companies` also has `company_id`. The diagram leaves out some columns.
@@ -172,9 +173,10 @@ Every table except `companies` also has `company_id`. The diagram leaves out som
 | `declined` | To the manager: an employee said no. Written by query 5.9 | Never |
 
 - **Several changes in one save:** `kind` is the first that applies, in the order of this table. So an SMS is never lost because something less important changed too.
-- **`data`** holds only what can no longer be read later: per shift its id, what changed, and its name and times before the save, with `old_time_zone` if the event's time zone changed too (show the old times in that zone), plus the old place. Current times and names are read when sending.
-- **Nothing is sent** about a tentative event or a shift that is over (both before and after the change), or to inactive people. Only people who had been asked and had not declined hear about a change or cancellation.
-- **Outdated messages.** A retry can come hours later. `app.live_changes` returns the part of a message that is still true, or NULL. The worker calls it just before each send, and "Needs attention" uses it too. Example: the time changes while the SMS provider is down, then the event is cancelled. When the provider is back, only the cancellation goes out. If the event was restored and confirmed again meanwhile, "cancelled" is dropped instead.
+- **`data`** holds only what can no longer be read later: per shift its id, what changed, its name and times before the save, with `old_time_zone` if the event's time zone changed too (show the old times in that zone), and whether their yes was undone, plus the old place. Current times and names are read when sending.
+- **Nothing is sent** about a tentative event or a shift that is over (both before and after the change), or to inactive people. One exception: someone who has not heard yet that a shift was moved into the past, and is taken off it now, is told. Only people who had been asked and had not declined hear about a change or cancellation.
+- **Outdated messages.** A retry can come hours later. `app.live_changes` returns the part of a message that is still true, or NULL. The worker calls it just before each send. Example: the time changes while the SMS provider is down, then the event is cancelled. When the provider is back, only the cancellation goes out. If the event was restored and confirmed again meanwhile, "cancelled" is dropped instead.
+- **What someone still has to be told.** `app.untold($employee, $event)` compares what they know with what is true, by the rule in FR-EVT-7 of the requirements: one row per shift with a change they have not heard of, and one for the place. It is the only place with this rule. The worker, "Needs attention" (query 5.13) and `app.tell_crew` all ask it. It relies on what each delivery stores when it is `sent`: `told_shifts` and `told_place` (what the text named) and `told_until` (the last message to this person or change of the event that the text took into account, because a retry says what is true by then). `shift_assignments.answered_at` keeps the last answer when a change undoes it. The place they know is read from the audit log, because a new place is not always told: not while the event is tentative, not after a no.
 
 A trigger decides `is_urgent` and adds the delivery rows: `email` and `push` always, `sms` only if urgent. `shift_starts_at` holds the start of the earliest shift concerned; it is required for `assigned` and `asked_again`. A delivery is `pending`, then `sent` (accepted by the provider), `failed` (given up after 24 hours) or `skipped` (outdated, or nowhere to send it).
 
@@ -378,16 +380,27 @@ WHERE id = $line AND lower(booked_window) < now();         -- 0 rows: it had not
 SELECT id, name, status, starts_at, app.event_closes_at(id) AS closes_at FROM events
 WHERE status <> 'cancelled' AND id IN (SELECT app.open_events()) ORDER BY starts_at;
 
--- 5.13 Messages that reached the crew member on no channel ("Needs attention"). Urgent ones are listed after
--- 10 minutes, while retries go on; others once every channel has given up or has nowhere to send it. The app then
--- leaves out changes that a newer message or an answer has overtaken, and makes one entry per person and event
-WITH unsent AS MATERIALIZED (             -- first the few that nobody received, then ask which are still true
-  SELECT n.id, n.employee_id, n.event_id, n.kind FROM notifications n JOIN employees p ON p.id = n.employee_id AND p.deactivated_at IS NULL
+-- 5.13 What people still have to be told because no message about it reached them ("Needs attention"). One entry per
+-- person and event, with all their rows, if one is overdue: every channel has given up or has nowhere to send it, or the
+-- message is urgent and older than 10 minutes, and no message of the last 10 minutes is about to say the same. Someone
+-- asked by "+ 2 more" in an SMS (partly) stands under "No answer yet" instead
+WITH overdue AS MATERIALIZED (            -- first the few messages that did not get through, then ask what the people do not know
+  SELECT n.id, n.employee_id, n.event_id, EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent') AS partly
+  FROM notifications n
   WHERE n.handled_at IS NULL AND n.kind <> 'declined' AND n.event_id IN (SELECT app.open_events())
-    AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent')
+    AND NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'sent'
+                       AND cardinality(d.told_shifts) >= jsonb_array_length(n.data -> 'changes'))
     AND (n.is_urgent AND n.created_at < now() - interval '10 minutes'
          OR NOT EXISTS (SELECT FROM notification_deliveries d WHERE d.notification_id = n.id AND d.status = 'pending')))
-SELECT *, app.live_changes(id) AS changes FROM unsent WHERE app.live_changes(id) IS NOT NULL;
+SELECT t.employee_id, t.event_id, u.*,
+       EXISTS (SELECT FROM overdue o WHERE o.id = ANY (u.message_ids) AND NOT (o.partly AND a.response IS NOT DISTINCT FROM 'pending'))
+       AND NOT EXISTS (SELECT FROM notifications n JOIN notification_deliveries d ON d.notification_id = n.id AND d.status = 'pending'
+                       WHERE n.employee_id = t.employee_id AND n.event_id = t.event_id AND n.kind <> 'declined' AND n.created_at > now() - interval '10 minutes'
+                         AND (u.shift_id IS NULL OR n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', u.shift_id))))) AS overdue
+FROM (SELECT DISTINCT employee_id, event_id FROM overdue) t JOIN employees p ON p.id = t.employee_id AND p.deactivated_at IS NULL
+CROSS JOIN LATERAL app.untold(t.employee_id, t.event_id) u
+LEFT JOIN shift_assignments a ON a.shift_id = u.shift_id AND a.employee_id = t.employee_id
+WHERE u.change IS NOT NULL;
 
 -- 5.14 The worker takes one due delivery of its channel; two workers never get the same one
 SELECT d.notification_id, d.attempts, n.kind, n.is_urgent, n.employee_id, n.event_id, n.data, app.live_changes(n.id) AS changes,
@@ -430,13 +443,13 @@ Measured on PostgreSQL 18.7 with 3 companies of 5,000 events (600 of them open, 
 | `app.open_events()` / list of all open events (5.12) | 2 ms / 3 ms |
 | Add one bulk line / one unit | 1 ms each |
 | Move or confirm an event with 30 gear lines | 3 to 4 ms |
-| `app.start_change` / `app.tell_crew`, event with 60 assignments, all shifts moved | 1 ms / 11 ms |
-| "Needs attention" messages (5.13) | 51 ms |
+| `app.start_change` / `app.tell_crew`, event with 120 assignments, all shifts moved | 2 ms / 17 ms |
+| "Needs attention" messages (5.13); when a quarter of the crew got nothing for two months | 30 ms; 100 ms |
 | The worker looks for a due delivery | 1 ms |
 
 Before `app.bulk_peak` ran as the owner, the warnings for all tentative events took 900 ms, and before `app.open_events()`, finding the open events took 160 ms and grew with every past event.
 
-A plain self-join for the overlaps took 1.2 seconds, which is why query 5.7 marks candidates first. In the same way, query 5.13 first finds the few messages nobody received: asking `app.live_changes` for every message took 0.6 seconds.
+A plain self-join for the overlaps took 1.2 seconds, which is why query 5.7 marks candidates first. In the same way, query 5.13 first finds the few people whom a message did not reach, and asks `app.untold` only for them. The overlaps of one event (5.6) start from the shifts at the same time, not from the people: reading every shift its crew ever had took 140 ms for an event with 120 assignments after five years, instead of 5 ms.
 
 ## 7. Many companies in one database
 

@@ -70,7 +70,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const end = plus(start, number(1, 40))
       return createEvent(by, { name: 'Concert', place: 'Hall', address: null, notes: null, timeZone, start: at(start), end: at(end), gearOut: at(plus(start, -number(0, 4))), gearBack: at(plus(end, number(0, 4))) })
     }],
-    'edit an event': [3, async (by, s) => {
+    'edit an event': [5, async (by, s) => {
       const event = pickEvent(s)
       const plan = await company.run((tx) => readPlan(tx, event.id))
       const asOf = new Date()
@@ -83,7 +83,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const input = { ...ref(event), asOf, name: event.name, place: chance(0.3) ? `Hall ${number(1, 5)}` : event.locationName, address: null, notes: null, ...toInput(plan, times, plan.timeZone, times.follow.filter((key) => !stay.has(key))) }
       return allowingOverlaps((allowed) => saveEdit(by, { ...input, allowed }))
     }],
-    'move an event': [3, async (by, s) => {
+    'move an event': [4, async (by, s) => {
       const event = pickEvent(s)
       const plan = await company.run((tx) => readPlan(tx, event.id))
       const timeZone = chance(0.2) ? pick(['Europe/London', 'Europe/Skopje', 'America/New_York']) : plan.timeZone
@@ -96,7 +96,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
         return { ...(await saveMove(by, { ...input, allowed })), previewed: preview ? preview.told.filter((p) => p.reached).length : undefined }
       })
     }],
-    'confirm an event': [7, (by, s) => {
+    'confirm an event': [10, (by, s) => {
       const plans = s.events.filter((e) => e.status === 'tentative' && isOpen(s, e.id))
       if (!plans.length) return
       const event = ref(pick(plans))
@@ -117,7 +117,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       return cancelled.length ? restoreEvent(by, ref(pick(cancelled))) : undefined
     }],
 
-    'add a shift': [3, (by, s) => {
+    'add a shift': [5, (by, s) => {
       const event = pickEvent(s)
       const start = plus(event.startsAt, number(-6, 13))
       return crew.addShift(by, { eventId: event.id, name: 'Shift', start: writeLocalTime(start, event.timeZone), end: writeLocalTime(plus(start, number(1, 9)), event.timeZone) })
@@ -136,7 +136,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const shift = pickRow(s, s.shifts)
       return shift && crew.deleteShift(by, { eventId: shift.eventId, shiftId: shift.id })
     }],
-    'assign people': [6, (by, s) => {
+    'assign people': [12, (by, s) => {
       const event = pickEvent(s)
       const shifts = s.shifts.filter((x) => x.eventId === event.id)
       if (!shifts.length) return
@@ -156,24 +156,25 @@ export function actions(company: Company, { people, stock, previews }: { people:
       const place = pickRow(s, s.crew)
       return place && allowingOverlaps((allowed) => crew.recordAnswer(by, { ...place, response: chance(0.6) ? 'accepted' : 'declined', was: byId(s.shifts, place.shiftId), allowed }))
     }],
-    'answer in the app': [6, (_by, s) => {
+    'answer in the app': [9, (_by, s) => {
       const place = pickRow(s, s.crew)
       if (!place || byId(s.people, place.employeeId).deactivatedAt) return // signed out
       const shift = byId(s.shifts, place.shiftId)
       return answerShift({ ...company.owner, employeeId: place.employeeId, role: 'employee' }, { shiftId: shift.id, answer: chance(0.65) ? 'accepted' : 'declined', startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString() })
     }],
-    'deactivate someone, or let them come back': [2, async (by) => {
-      const { id } = pick(people)
+    'deactivate someone, or let them come back': [1.4, async (by, s) => {
+      const away = s.people.find((p) => p.deactivatedAt)
+      const { id } = away ?? pick(people) // one at a time, or there is no crew left
       const person = await getPerson(company.owner, id)
       return person.inactive ? reactivatePerson(by, { id }) : deactivatePerson(by, { id, shiftIds: person.shifts.map((x) => x.id) })
     }],
 
-    'add gear': [6, (by, s) => {
+    'add gear': [4, (by, s) => {
       const event = pickEvent(s)
       const item = pick(stock)
       const out = plus(event.gearOutAt, number(-4, 3))
       const times = { out: writeLocalTime(out, event.timeZone), back: writeLocalTime(plus(out, number(1, 20)), event.timeZone) }
-      return gear.addGear(by, { eventId: event.id, itemId: item.id, quantity: item.units ? 1 : number(1, 6), times: chance(0.4) ? times : null })
+      return gear.addGear(by, { eventId: event.id, itemId: item.id, quantity: item.units ? 1 : number(1, 3), times: chance(0.4) ? times : null })
     }],
     'add a certain unit': [3, (by, s) => gear.addUnits(by, { eventId: pickEvent(s).id, unitIds: [pick(pick(unitItems).units!).id], times: null })],
     'replace a unit': [2, (by, s) => {

@@ -1,5 +1,5 @@
 import { appUrl } from '@/lib/env'
-import { besides, headline, oneLine, shortTimes, wording, type Message } from './message'
+import { besides, headline, namedIn, oneLine, shortTimes, wording, type Message, type Named } from './message'
 import { fitsSms, plain, smsParts } from './sms-length'
 import { translator } from './translator'
 
@@ -14,25 +14,30 @@ export const smsKinds = ['cancelled', 'times_changed', 'assigned', 'asked_again'
  * the place; the times and the link or phone number never are. Links go to "My shifts", because the address of one
  * event is too long.
  */
-export function smsText(message: Message): string {
-  for (const text of texts(message)) if (fitsSms(text)) return text
-  return plain(translator('send')('sms.shortest', { next: nextSteps(message).at(-1)! }))
+export const smsText = (message: Message): string => write(message).text
+
+/** What this person knows after reading it. Nothing if the new place did not fit: then a manager has to tell them. */
+export const namedInSms = (message: Message): Named => (write(message).complete ? namedIn(message) : { shifts: [], place: false })
+
+function write(message: Message): { text: string; complete: boolean } {
+  for (const { text, complete } of texts(message)) if (fitsSms(text)) return { text, complete }
+  return { text: plain(translator('send')('sms.shortest', { next: nextSteps(message).at(-1)! })), complete: false }
 }
 
-/** From the best text to the shortest */
-function* texts(message: Message): Generator<string> {
+/** From the best text to the shortest. `complete`: with the new place, if there is one */
+function* texts(message: Message): Generator<{ text: string; complete: boolean }> {
   const t = translator('send')
   const { first } = headline(message)
   const { more, place } = besides(message)
   const key = wording(first) as Exclude<ReturnType<typeof wording>, 'removed' | 'location_changed' | 'declined'>
   const others = more ? t('more', { count: more }) : ''
-  const values = { when: shortTimes(message, first), more: others }
-  const withPlace = (name: string) => ({ ...values, more: others + t('morePlace', { place: name }) })
+  const values = { when: shortTimes(message, first), more: others, place: '' }
+  const withPlace = (name: string) => ({ ...values, place: ` ${t('newPlace', { place: name })}.` })
   const steps = nextSteps(message)
   function* full(rest: typeof values) {
-    for (const next of steps) for (const event of shorter(message.event.name)) yield plain(t(`sms.${key}`, { event, ...rest, next }))
+    for (const next of steps) for (const event of shorter(message.event.name)) yield { text: plain(t(`sms.${key}`, { event, ...rest, next })), complete: Boolean(rest.place || !place) }
   }
-  const short = (rest: typeof values) => plain(t(`sms.short.${key}`, { ...rest, next: steps.at(-1)! }))
+  const short = (rest: typeof values) => ({ text: plain(t(`sms.short.${key}`, { ...rest, next: steps.at(-1)! })), complete: Boolean(rest.place || !place) })
 
   if (place) {
     const names = [...shorter(place)]

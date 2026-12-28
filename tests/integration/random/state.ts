@@ -47,11 +47,14 @@ export async function letHoursPass(admin: Client, companyId: string, hours: numb
     event_shifts: earlier('starts_at', 'ends_at'),
     event_units: `${earlier('own_gear_out_at', 'own_gear_back_at')}, ${range('event_window')}`,
     event_bulk_items: `${earlier('own_gear_out_at', 'own_gear_back_at')}, ${range('event_window')}`,
-    shift_assignments: earlier('asked_at', 'responded_at'),
+    shift_assignments: earlier('asked_at', 'responded_at', 'answered_at'),
     crew_overlap_confirmations: `${range('period')}, ${range('other_period')}`,
     notifications: `${earlier('created_at', 'shift_starts_at')}, data = jsonb_set(data, '{changes}', (
       select jsonb_agg(c || jsonb_strip_nulls(jsonb_build_object('old_starts_at', (c ->> 'old_starts_at')::timestamptz - ${back}, 'old_ends_at', (c ->> 'old_ends_at')::timestamptz - ${back})))
         from jsonb_array_elements(data -> 'changes') c))`,
+    notification_deliveries: earlier('told_until', 'sent_at', 'next_attempt_at'),
+    audit_log: `${earlier('at')}, changes = case jsonb_typeof(changes -> 'answered_at') when 'string'
+      then jsonb_set(changes, '{answered_at}', to_jsonb((changes ->> 'answered_at')::timestamptz - ${back})) else changes end`,
   }
   await admin.query('begin')
   await admin.query('set local session_replication_role = replica')
