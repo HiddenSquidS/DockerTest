@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { Client } from 'pg'
 
-/** Superuser connection for tests only, e.g. the postgres:18 container of compose.dev.yaml or of CI. */
-const admin = () => process.env.TEST_DATABASE_URL ?? 'postgres://app_dev:dev@localhost:5518/postgres'
+/** Superuser connection for tests only. Without the setting: the database of compose.dev.yaml. */
+const admin = () => process.env.TEST_DATABASE_URL ?? 'postgres://postgres:dev@localhost:5432/postgres'
 
 export function testUrls(database: string) {
   const at = (user?: string) => {

@@ -2,11 +2,12 @@
 # Builds throwaway databases as a NON-superuser owner and tests them as a separate non-owner login.
 #   ./run-tests.sh                 all parts at the same time, each in its own copy (under a minute)
 #   ./run-tests.sh rules races     only these parts. Parts: rules queries races crowd load load_noturns
-# Needs a superuser connection via PGHOST/PGUSER/PGPASSWORD. Every database and role it makes starts with
-# $PREFIX and is dropped at the end; the schema's own role eventapp_web is dropped only if it was missing before.
+# Needs a superuser connection via PGHOST/PGPORT/PGUSER/PGPASSWORD; the default is the database of compose.dev.yaml.
+# Every database and role it makes starts with $PREFIX and is dropped at the end; the schema's own role eventapp_web only if
+# it was missing before.
 set -euo pipefail
 cd "$(dirname "$0")"
-export PGHOST=${PGHOST:-localhost} PGUSER=${PGUSER:-app_dev} PGPASSWORD=${PGPASSWORD:-dev}
+export PGHOST=${PGHOST:-localhost} PGUSER=${PGUSER:-postgres} PGPASSWORD=${PGPASSWORD:-dev}
 PREFIX=${PREFIX:-eventapp_test_$$}; OWNER=${PREFIX}_owner; LOGIN=${PREFIX}_login
 PARTS=${*:-rules queries races crowd load load_noturns}
 TMP=$(mktemp -d)

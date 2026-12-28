@@ -17,7 +17,7 @@ const HOURS_TO_TRY = 4
 
 /**
  * Infobip, SMS API version 3. Written from the public documentation as seen in searches, never tried with a real
- * account: see "SMS account" in docs/operations.md for the checks to do first.
+ * account: see "SMS" in docs/operations.md for the checks to do first.
  */
 export const infobip = (post: Post): SmsProvider => ({
   async send({ to, text, reference }) {

@@ -102,6 +102,8 @@ services:
     command: ['postgres', '-c', 'log_error_verbosity=terse', '-c', 'shared_buffers=384MB', '-c', 'effective_cache_size=1GB']
     environment:
       POSTGRES_DB: eventapp
+      # The order of names: Ѓ after Д and Ќ after Т, as in the Macedonian alphabet. Fixed when the database is created.
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=mk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?}
       APP_PASSWORD: ${APP_PASSWORD:?}

@@ -32,7 +32,7 @@
       "owner": "Can do everything, including settings, managers and other owners."
     },
     "phone": "Phone",
-    "phoneHint": "For calls, and for SMS about urgent changes. For example 070 123 456.",
+    "phoneHint": "For calls and urgent changes. For example 070 123 456.",
     "email": "Email",
     "emailHint": "For messages about shifts, and to invite them.",
     "emailInvited": "An invitation is open. A new address cancels it.",
@@ -129,6 +129,7 @@
     "return": "Return time in minutes",
     "returnHint": "How long after the end the equipment is back.",
     "sms": "SMS",
+    "smsOff": "SMS is not set up yet, so nothing goes out by SMS. Once it is, this decides when one is sent.",
     "smsText": "Every message goes by email and to the person's phone app. SMS costs money, so it is only added when it is urgent. Cancelled shifts and changed times always go by SMS too.",
     "urgent": "Also send an SMS when someone is asked for a shift that starts within this many hours",
     "urgentHint": "From 0 to 720. With 48, being asked on Thursday for a shift on Friday sends an SMS; being asked for one next week does not. 0 means never."

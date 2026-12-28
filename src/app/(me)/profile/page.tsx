@@ -7,6 +7,7 @@ import { PushSettings } from '@/features/me/push-panel'
 import { myProfile } from '@/features/me/queries'
 import { appUrl, env } from '@/lib/env'
 import { memberPage } from '@/lib/session'
+import { smsIsOn } from '@/lib/sms'
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations('me'))('profile.title') }
@@ -20,7 +21,7 @@ export default async function ProfilePage() {
     <div className="max-w-2xl">
       <PageHeader title={t('profile.title')}>{tc(`role.${member.role}`)}, {member.companyName}</PageHeader>
       <div className="grid gap-4">
-        <DetailsForm profile={profile} isOwner={member.role === 'owner'} />
+        <DetailsForm profile={profile} isOwner={member.role === 'owner'} smsOn={smsIsOn()} />
         <PushSettings vapidKey={vapidKey} appName={tc('app')} />
         <InstallSteps address={appUrl()} />
         <PasswordForm signInEmail={profile.signInEmail} vapidKey={vapidKey} />

@@ -14,7 +14,7 @@ import { settingsSchema } from './schemas'
 type Settings = z.infer<typeof settingsSchema>
 type Problem = Parameters<ReturnType<typeof useTranslations<'people.problems'>>>[0]
 
-export function SettingsForm({ values, timeZones, countries }: { values: Settings; timeZones: string[]; countries: { code: string; label: string }[] }) {
+export function SettingsForm({ values, smsOn, timeZones, countries }: { values: Settings; smsOn: boolean; timeZones: string[]; countries: { code: string; label: string }[] }) {
   const t = useTranslations('people.settings')
   const common = useTranslations('common')
   const problems = useTranslations('people.problems')
@@ -38,7 +38,7 @@ export function SettingsForm({ values, timeZones, countries }: { values: Setting
         <Field label={t('prep')} hint={t('prepHint')} error={problem('prepMinutes')}>{(p) => <Input {...p} {...register('prepMinutes', { valueAsNumber: true })} {...number} max={10080} />}</Field>
         <Field label={t('return')} hint={t('returnHint')} error={problem('returnMinutes')}>{(p) => <Input {...p} {...register('returnMinutes', { valueAsNumber: true })} {...number} max={10080} />}</Field>
       </Group>
-      <Group title={t('sms')} text={t('smsText')}>
+      <Group title={t('sms')} text={t(smsOn ? 'smsText' : 'smsOff')}>
         <Field label={t('urgent')} hint={t('urgentHint')} error={problem('urgentHours')}>{(p) => <Input {...p} {...register('urgentHours', { valueAsNumber: true })} {...number} max={720} />}</Field>
       </Group>
       <div className="mt-6 grid gap-4 lg:ml-[calc(40%+1.5rem)]">

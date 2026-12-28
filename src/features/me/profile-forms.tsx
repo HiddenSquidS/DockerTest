@@ -20,7 +20,7 @@ const read = (e: FormEvent<HTMLFormElement>) => {
   return (name: string) => String(form.get(name))
 }
 
-export function DetailsForm({ profile, isOwner }: { profile: Profile; isOwner: boolean }) {
+export function DetailsForm({ profile, isOwner, smsOn }: { profile: Profile; isOwner: boolean; smsOn: boolean }) {
   const t = useTranslations('me.profile')
   const tc = useTranslations('common')
   const save = useAction(updateProfile, { done: tc('saved') })
@@ -40,7 +40,7 @@ export function DetailsForm({ profile, isOwner }: { profile: Profile; isOwner: b
         {save.failure && !badPhone && <Notice tone="error">{save.message}</Notice>}
         <Field label={t('name')}>{(p) => <Input {...p} name="fullName" defaultValue={profile.fullName} autoComplete="name" maxLength={NAME_LENGTH} required />}</Field>
         {/* A new key when the saved number changes, so that it is shown the way it was saved. */}
-        <Field label={t('phone')} optional={tc('optional')} hint={t('phoneHint')} error={badPhone && save.message}>{(p) => <Input {...p} key={phone} name="phone" type="tel" defaultValue={phone} autoComplete="tel" maxLength={40} />}</Field>
+        <Field label={t('phone')} optional={tc('optional')} hint={t(smsOn ? 'phoneHint' : 'phoneHintNoSms')} error={badPhone && save.message}>{(p) => <Input {...p} key={phone} name="phone" type="tel" defaultValue={phone} autoComplete="tel" maxLength={40} />}</Field>
         <Button type="submit" busy={save.busy} className="sm:justify-self-start">{tc('save')}</Button>
       </form>
       <div className="mt-5 border-t border-line pt-4">

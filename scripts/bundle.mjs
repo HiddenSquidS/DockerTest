@@ -4,10 +4,11 @@ import { build } from 'esbuild'
 
 // The worker and the server commands, each as one file for the image: `node worker.mjs`, `node create-company.mjs`.
 // The demo data stays out, because everyone knows its passwords.
+//   node scripts/bundle.mjs [folder]
 const commands = globSync('scripts/*.ts').filter((file) => basename(file) !== 'seed-demo.ts')
 await build({
   entryPoints: [{ in: 'src/worker/index.ts', out: 'worker' }, ...commands.map((file) => ({ in: file, out: basename(file, '.ts') }))],
-  outdir: 'dist',
+  outdir: process.argv[2] ?? 'dist',
   outExtension: { '.js': '.mjs' },
   bundle: true,
   platform: 'node',

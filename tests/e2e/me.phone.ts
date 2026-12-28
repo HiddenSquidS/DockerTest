@@ -178,9 +178,14 @@ test('without a signal: every shift and event can be read, nothing can be answer
   await expect(page.getByText('Nowhere')).toHaveCount(0)
 
   await page.goto('/me')
-  await expect(page.getByText('Offline.')).toBeVisible() // from here on it listens for the signal
+  await expect(page.getByText(/Offline\. Last updated/)).toBeVisible()
   await context.setOffline(false)
+  await expect(page.getByRole('button', { name: 'Accept' }).first()).toBeEnabled()
   await expect(page.getByText('Offline.')).toHaveCount(0)
+
+  await context.setOffline(true)
+  await page.goto('/me')
+  await context.setOffline(false) // before the page could listen for it
   await expect(page.getByRole('button', { name: 'Accept' }).first()).toBeEnabled()
 })
 

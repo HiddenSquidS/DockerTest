@@ -119,6 +119,7 @@
     "details": "Your details",
     "name": "Name",
     "phone": "Phone",
+    "phoneHintNoSms": "So that a manager can call you.",
     "phoneHint": "For text messages about urgent changes only. To stop text messages, remove the number and save.",
     "email": "Email",
     "signInEmail": "You sign in with {email}.",

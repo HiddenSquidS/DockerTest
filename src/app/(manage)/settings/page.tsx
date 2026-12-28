@@ -7,6 +7,7 @@ import { getSettings } from '@/features/settings/service'
 import { SettingsForm } from '@/features/settings/settings-form'
 import { formatPhone } from '@/lib/phone'
 import { managerPage } from '@/lib/session'
+import { smsIsOn } from '@/lib/sms'
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations('people.settings'))('title') }
@@ -28,6 +29,7 @@ export default async function SettingsPage() {
             name: company.name, timeZone: company.timeZone, prepMinutes: company.defaultPrepMinutes, returnMinutes: company.defaultReturnMinutes, urgentHours: company.urgentNoticeHours,
             country: company.country, contactPhone: formatPhone(company.contactPhone), contactEmail: company.contactEmail ?? '',
           }}
+          smsOn={smsIsOn()}
           timeZones={timeZones}
           countries={countries.map((code) => ({ code, label: `${countryNames.of(code)} (+${getCountryCallingCode(code)})` })).sort((a, b) => a.label.localeCompare(b.label))}
         />
