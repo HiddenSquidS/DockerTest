@@ -9,7 +9,7 @@ export const errorCodes = [
   // events and crew
   'event_times_order', 'shift_times_order', 'event_closed', 'event_cancelled', 'event_not_confirmed', 'status_step', 'shift_over',
   'shift_changed', 'place_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'gear_just_left', 'local_time_missing',
-  'local_time_twice', 'restore_too_late', 'event_called_off',
+  'local_time_twice', 'time_far_off', 'time_too_long', 'restore_too_late', 'event_called_off',
   // inventory
   'label_taken', 'category_taken', 'tracking_locked', 'has_history',
   // people
@@ -69,6 +69,7 @@ export function toAppError(error: unknown): AppError {
   if (error instanceof DbError) {
     if (error.constraint && byConstraint[error.constraint]) return new AppError(byConstraint[error.constraint]!)
     if (error.code === '22P02') return new AppError('not_found') // an id in the address that is not an id
+    if (['22021', '22P05', '22007', '22008'].includes(error.code ?? '')) return new AppError('invalid') // characters or dates that the database cannot hold
     if (error.code === '28000') return new AppError('invitation_invalid')
   }
   return new AppError('unexpected')

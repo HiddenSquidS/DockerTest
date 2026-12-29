@@ -1,5 +1,5 @@
 import { AppError, type ErrorCode } from '@/lib/errors'
-import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
+import { isTooLong, readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { addLocal, localShift } from '@/lib/time'
 
 // What moves along when an event's times change (FR-EVT-4). Pure, so that the form shows exactly what is saved.
@@ -149,13 +149,16 @@ export function readTimes(was: EventTimes, input: TimesInput, now: Date): { chan
   const moment = (value: Date | undefined, saved: string) => value ?? new Date(saved)
   const [s, e, o, b] = [moment(start, was.start), moment(end, was.end), moment(gearOut, was.gearOut), moment(gearBack, was.gearBack)]
   if (s >= e) problems.push({ key: 'end', code: 'event_times_order' })
+  else if ((start || end) && isTooLong(s, e)) problems.push({ key: 'end', code: 'time_too_long' })
   if (o > s) problems.push({ key: 'gearOut', code: 'event_times_order' })
   if (e > b) problems.push({ key: 'gearBack', code: 'event_times_order' })
   if (gearBack && gearBack < now) problems.push({ key: 'gearBack', code: 'gear_back_in_past' })
   items.forEach((item, i) => {
     const saved = input.items[i]!.was
     const at = { key: item.ids[0]!, side: 'to' as const }
-    if (moment(item.from, saved.from) >= moment(item.to, saved.to)) problems.push({ ...at, code: item.kind === 'shift' ? 'shift_times_order' : 'own_times_order' })
+    const [from, to] = [moment(item.from, saved.from), moment(item.to, saved.to)]
+    if (from >= to) problems.push({ ...at, code: item.kind === 'shift' ? 'shift_times_order' : 'own_times_order' })
+    else if (item.kind === 'shift' && (item.from || item.to) && isTooLong(from, to)) problems.push({ ...at, code: 'time_too_long' })
     else if (item.kind !== 'shift' && item.to && item.to < now) problems.push({ ...at, code: 'gear_back_in_past' })
   })
   return { changes, problems }
@@ -206,6 +209,7 @@ export function readNewTimes(input: NewTimes, company: { prepMinutes: number; re
   const usual = usualGearTimes(start, end, company)
   const times = { start, end, gearOut: out ?? usual.gearOut, gearBack: back ?? usual.gearBack }
   if (start >= end) problems.push({ key: 'end', code: 'event_times_order' })
+  else if (isTooLong(start, end)) problems.push({ key: 'end', code: 'time_too_long' })
   if (times.gearOut > start) problems.push({ key: 'gearOut', code: 'event_times_order' })
   if (start < end && end > times.gearBack) problems.push({ key: 'gearBack', code: 'event_times_order' })
   if (times.gearBack < now) problems.push(back ? { key: 'gearBack', code: 'gear_back_in_past' } : { key: 'end', code: 'event_over' })

@@ -38,6 +38,8 @@
   "gear_just_left": "Some gear was due to leave while this form was open, so nothing was saved yet. Check the gear times, then save again.",
   "local_time_missing": "This time does not exist: the clocks go forward that night. Choose another time.",
   "local_time_twice": "This time happens twice, because the clocks go back that night. Choose which one you mean.",
+  "time_far_off": "Check the year. It can be at most 10 years from now.",
+  "time_too_long": "Check the year: this would last longer than a year.",
   "restore_too_late": "This event is over and cannot be restored. Create a new one.",
   "event_called_off": "This event was called off and only waits for its gear, so it cannot take place after all. Create a new one.",
   "label_taken": "Another unit already has this label.",
