@@ -77,13 +77,17 @@ export const setLeader = (member: Member, input: z.output<typeof s.leaderSchema>
  * already. Who leads a team stays as it is. A limited manager can only move people in and out of their own teams, and
  * nobody out of all of these (BR-18): that person would be gone for them.
  */
-export async function saveTeamsOf(tx: Tx, member: Member, employeeId: string, { shown, chosen }: z.output<typeof s.pickedTeamsSchema>) {
+export async function saveTeamsOf(tx: Tx, member: Member, employeeId: string, { shown, chosen }: z.output<typeof s.pickedTeamsSchema>, allowAdd = true) {
   const named = [...shown, ...chosen]
   if (member.onlyTeams && named.some((id) => !member.onlyTeams!.includes(id))) throw new AppError('not_found')
   const dropped = shown.filter((id) => !chosen.includes(id))
   if (dropped.length) await tx.delete(teamMembers).where(and(eq(teamMembers.employeeId, employeeId), inArray(teamMembers.teamId, dropped)))
   if (chosen.length) {
     await requireTeams(tx, chosen)
+    if (!allowAdd) {
+      const current = new Set((await tx.select({ teamId: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.employeeId, employeeId))).map((m) => m.teamId))
+      if (chosen.some((id) => !current.has(id))) throw new AppError('employee_inactive')
+    }
     await tx.insert(teamMembers).values([...new Set(chosen)].map((teamId) => ({ companyId: member.companyId, teamId, employeeId }))).onConflictDoNothing()
   }
   if (member.onlyTeams && !(await isInTeam(tx, employeeId, member))) throw new AppError('team_needed')

@@ -57,7 +57,7 @@ const permit = (who: FakePerson, purpose: CalendarGrant['for'], scopes = purpose
   ({ for: purpose, sub: who.sub, email: who.email, scopes, refreshToken: google.permit(who, scopes) })
 async function connect(member: Member, who = account(), purpose: CalendarGrant['for'] = 'calendar') {
   const grant = permit(who, purpose)
-  await connectCalendar(member, grant)
+  await connectCalendar(member, grant, null)
   return { ...who, refreshToken: grant.refreshToken }
 }
 
@@ -457,7 +457,7 @@ describe('connecting', () => {
     const g = await connect(p.member, account(), 'busy')
     const shares = async () => (await calendarState(p.member, 'personal'))!.sharesBusy
     expect(await shares()).toBe(true)
-    await connectCalendar(p.member, permit(g, 'calendar', [CALENDAR_SCOPE, BUSY_SCOPE]))
+    await connectCalendar(p.member, permit(g, 'calendar', [CALENDAR_SCOPE, BUSY_SCOPE]), null)
     expect(await shares()).toBe(true)
     await stopSharingBusy(p.member)
     expect([await shares(), (await connectionsOf(a))[0]!.endedAt]).toEqual([false, null])
@@ -608,7 +608,7 @@ describe('when something goes wrong', () => {
     expect(seen(g.sub)).toEqual(['Not answered yet. Shift: Changed, Set-up'])
 
     const b = await world()
-    await connectCalendar(b.p.member, permit(account(), 'calendar', ['openid']))
+    await connectCalendar(b.p.member, permit(account(), 'calendar', ['openid']), null)
     await round(b.a)
     expect(await connectionsOf(b.a)).toMatchObject([{ refusedAt: expect.any(Date), lastError: 'google_insufficientPermissions' }])
     const c = await world()

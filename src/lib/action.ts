@@ -18,22 +18,26 @@ export type ActionResult<T> =
  *
  *   export const renameItem = action(renameItemSchema, itemService.rename)     // rename(member, input)
  */
+let nextAction = 0
+
 export function action<S extends z.ZodType, T>(schema: S, service: (member: Member, input: z.output<S>) => Promise<T>) {
-  return (input: z.input<S>, key: string) => run(schema, input, key, memberAction, service)
+  const id = ++nextAction
+  return (input: z.input<S>, key: string) => run(id, schema, input, key, memberAction, service)
 }
 
 /** For the few actions of someone who is not signed in. The service must check what they bring, such as a link's token. */
 export function publicAction<S extends z.ZodType, T>(schema: S, service: (input: z.output<S>) => Promise<T>) {
-  return (input: z.input<S>, key: string) => run(schema, input, key, async () => null, (_, parsed) => service(parsed))
+  const id = ++nextAction
+  return (input: z.input<S>, key: string) => run(id, schema, input, key, async () => null, (_, parsed) => service(parsed))
 }
 
-async function run<S extends z.ZodType, M extends Member | null, T>(schema: S, input: z.input<S>, key: string, whoIs: () => Promise<M>, service: (who: M, input: z.output<S>) => Promise<T>): Promise<ActionResult<T>> {
+async function run<S extends z.ZodType, M extends Member | null, T>(actionId: number, schema: S, input: z.input<S>, key: string, whoIs: () => Promise<M>, service: (who: M, input: z.output<S>) => Promise<T>): Promise<ActionResult<T>> {
   try {
     const who = await whoIs()
     const parsed = check(schema, input)
     if (!parsed?.success)
       return { ok: false, error: 'invalid', fields: Object.fromEntries((parsed?.error.issues ?? []).map((i) => [i.path.join('.'), i.message])) }
-    return await once(`${who?.userId} ${key}`, key, () => service(who, parsed.data))
+    return await once(`${who?.userId} ${actionId} ${key}`, key, () => service(who, parsed.data))
   } catch (error) {
     const e = toAppError(error)
     if (e.code === 'unexpected') log.error(errorFields(error), 'action failed')
@@ -51,7 +55,26 @@ function check<S extends z.ZodType>(schema: S, input: unknown) {
 }
 
 const KEEP_MS = 10 * 60_000
-const answers = new Map<string, Promise<unknown>>()
+const MAX_ANSWERS = 2_000
+type Entry = { answer: Promise<unknown>; timer?: ReturnType<typeof setTimeout> }
+const answers = new Map<string, Entry>()
+
+function dropEntry(id: string) {
+  const entry = answers.get(id)
+  if (!entry) return
+  if (entry.timer) clearTimeout(entry.timer)
+  answers.delete(id)
+}
+
+function makeRoom() {
+  if (answers.size < MAX_ANSWERS) return
+  // Prefer evicting the oldest settled entry; fall back to the oldest entry overall.
+  for (const [id, entry] of answers) {
+    if (entry.timer) return dropEntry(id)
+  }
+  const oldest = answers.keys().next().value
+  if (oldest !== undefined) dropEntry(oldest)
+}
 
 /**
  * The same press again, while the first is still being worked on or soon after, gets the first one's answer, so that
@@ -60,13 +83,21 @@ const answers = new Map<string, Promise<unknown>>()
  * looked up, which can be big and has saved nothing either.
  */
 async function once<T>(id: string, key: string, work: () => Promise<T>): Promise<ActionResult<T>> {
-  const first = answers.get(id) as Promise<T> | undefined
+  const first = answers.get(id)?.answer as Promise<T> | undefined
   if (first) return { ok: true, data: await first, repeated: true }
   const now = { key, saved: false }
   const answer = press.run(now, work)
-  answers.set(id, answer)
-  const forget = () => answers.delete(id)
+  makeRoom()
+  const entry: Entry = { answer }
+  answers.set(id, entry)
+  const forget = () => {
+    if (answers.get(id) === entry) dropEntry(id)
+  }
   // A login is saved without withCompany(), so `saved` does not say it. But those actions return nothing.
-  answer.then((data) => (now.saved || data === undefined ? setTimeout(forget, KEEP_MS).unref() : forget()), forget)
+  answer.then((data) => {
+    if (answers.get(id) !== entry) return
+    if (now.saved || data === undefined) entry.timer = setTimeout(forget, KEEP_MS).unref()
+    else forget()
+  }, forget)
   return { ok: true, data: await answer }
 }

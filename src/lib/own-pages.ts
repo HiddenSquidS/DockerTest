@@ -3,11 +3,10 @@ import { appUrl } from './env'
 
 /**
  * For every route handler that uses the login cookie. The browser sends it along from other addresses of our domain
- * too, for example from the firm's website, so a request from a page that is not ours is refused. /api/auth
- * has a check of its own.
+ * too, for example from the firm's website, so a request from a page that is not ours is refused.
  */
-export const forOwnPages = <C>(handler: (request: Request, context: C) => Promise<Response>) => async (request: Request, context: C) =>
-  fromOwnPage(request) ? handler(request, context) : new Response(null, { status: 403 })
+export const forOwnPages = <C = unknown>(handler: (request: Request, context: C) => Promise<Response>) => async (request: Request, context?: C) =>
+  fromOwnPage(request) ? handler(request, context as C) : new Response(null, { status: 403 })
 
 function fromOwnPage({ method, headers }: Request) {
   const origin = headers.get('origin')

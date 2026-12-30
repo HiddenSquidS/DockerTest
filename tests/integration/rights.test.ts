@@ -4,9 +4,9 @@ import { employees, events, eventShifts, invitations, shiftAssignments, teamMemb
 import type { Tx } from '@/db/with-company'
 import { addShift, assign } from '@/features/event-crew/service'
 import { editEvent, tryEdit } from '@/features/events/edit-event'
-import { cancelEvent, saveNotes, tryCancel } from '@/features/events/service'
+import { cancelEvent, createEvent, saveNotes, tryCancel } from '@/features/events/service'
 import { invitePerson, revokeInvitation } from '@/features/people/invitations'
-import { setCount } from '@/features/inventory/service'
+import { createItem, setCount } from '@/features/inventory/service'
 import { createPerson, deactivatePerson, reactivatePerson } from '@/features/people/service'
 import { addMembers, createTeam, deleteTeam, removeMember, renameTeam, setLeader } from '@/features/teams/service'
 import { toAppError } from '@/lib/errors'
@@ -70,6 +70,7 @@ const stateOf = ({ a }: World) => a.run(async (tx) => JSON.stringify([
 type Action = (by: Member) => Promise<unknown>
 /** By an unlimited manager. Each would be saved if they still had their rights. */
 const actions: Record<string, Action> = {
+  createEvent: (by) => createEvent(by, { name: 'New show', place: 'Hall', address: null, notes: null, timeZone: 'Europe/Skopje', start: { local: '2031-06-11T20:00' }, end: { local: '2031-06-11T23:00' }, gearOut: null, gearBack: null }),
   saveNotes: (by) => saveNotes(by, { ...w.ref, notes: 'x' }),
   cancelEvent: (by) => cancelEvent(by, { ...w.ref, gearIsHere: false }),
   tryCancel: (by) => tryCancel(by, w.ref),
@@ -119,8 +120,11 @@ describe('an owner takes rights away while an action waits', () => {
 
   test('stock', async () => {
     const item = await w.a.bulkItem()
-    const count = () => setCount(w.manager.member, { id: item.id, quantity: 3 })
+    const count = () => setCount(w.manager.member, { id: item.id, quantity: 3, oldQuantity: 10 })
+    const make = () => createItem(w.manager.member, { name: 'Stand', itemGroup: 'miscellaneous', categoryId: null, newCategory: null, brand: null, model: null, notes: null, tracking: 'individual' })
     expect(await during(set(w.manager, { role: 'employee' }), count)).toEqual({ waited: true, code: 'reload' })
+    await w.a.run(set(w.manager, { role: 'manager' }))
+    expect(await during(set(w.manager, { role: 'employee' }), make)).toEqual({ waited: true, code: 'reload' })
     await w.a.run(set(w.manager, { role: 'manager' }))
     expect(await codeOf(count())).toBe('ok')
   })

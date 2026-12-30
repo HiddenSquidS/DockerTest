@@ -1,5 +1,6 @@
 import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm'
 import { companies, eventBulkItems, events, eventShifts, eventUnits } from '@/db/schema'
+import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { stopsConfirming, stopsMoving } from '@/features/event-gear/groups'
@@ -24,6 +25,7 @@ const setStatus = (tx: Tx, event: EventNow, status: EventNow['status']) => tx.up
 export async function createEvent(member: Member, input: CreateEvent): Promise<{ id: string }> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, async (tx) => {
+    await takeTurn(tx, member)
     const [zone] = await rows<{ known: boolean }>(tx, sql`select app.is_time_zone(${input.timeZone}) as known`)
     if (!zone?.known) throw new AppError('invalid')
     const [company] = await tx.select().from(companies)
