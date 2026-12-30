@@ -88,6 +88,7 @@ export async function readMessage(tx: Tx, id: string, channel: Channel): Promise
   const untold = n.untold ?? []
   const said = (n.changes ?? []).flatMap((entry) => {
     const shift = shifts.find((s) => s.id === entry.shift_id)
+    if (!shift && !isOff(entry.change)) return [] // shift deleted between the two reads
     const still = stillToSay(entry, untold, before.shifts, shift)
     // Back at the times they know. The place can still be new to them: oldPlaceFor() decides.
     if (!still.length && entry.change === 'times_changed' && shift && shift.ends_at > new Date()) still.push({ shift_id: entry.shift_id, change: 'location_changed', name: entry.name })
@@ -137,10 +138,13 @@ async function readBefore(tx: Tx, id: string, channel: Channel): Promise<{ shift
     ), views(maybe) as (values (false), (true))`
   const shifts = await rows<Before>(tx, sql`
     with ${known}
-    select s.shift_id, k.said, f.yes_undone, f.old_time_zone, f.first ->> 'old_starts_at' as old_starts_at, f.first ->> 'old_ends_at' as old_ends_at,
-           k.until is not null and not f.asked and (f.first ->> 'old_ends_at')::timestamptz > f.since as expects,
+    select s.shift_id, k.said, f.yes_undone, case when f.old_time_zone <> e.time_zone then f.old_time_zone end as old_time_zone,
+           f.first ->> 'old_starts_at' as old_starts_at, f.first ->> 'old_ends_at' as old_ends_at,
+           k.until is not null and not f.asked and (f.first ->> 'old_ends_at') is not null
+             and not (coalesce(a.response, 'pending') = 'pending' and (f.first ->> 'old_ends_at')::timestamptz <= f.since) as expects,
            case when f.asked then f.first ->> 'change' when k.until is null then 'assigned' else 'asked_again' end as question
-      from views v cross join n join own s on s.id = n.id
+      from views v cross join n join events e on e.id = n.event_id join own s on s.id = n.id
+      left join shift_assignments a on a.event_id = n.event_id and a.shift_id = s.shift_id and a.employee_id = n.employee_id
      cross join lateral (select max(until) filter (where until < n.created_at and maybe <= v.maybe) as until, coalesce(bool_or(channel = ${channel} and until >= n.created_at), false) as said
                            from known where shift_id = s.shift_id) k
      cross join lateral (select o.*, first ->> 'change' in ('assigned', 'asked_again') as asked

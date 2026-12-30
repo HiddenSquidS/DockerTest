@@ -31,7 +31,7 @@ export const plain = (text: string) =>
       if (inBasicAlphabet(c)) return c
       if (/\s/.test(c)) return ' '
       if (/\p{Dash_Punctuation}/u.test(c)) return '-'
-      if (/[\u2018\u2019\u201A\u02BC]/.test(c)) return "'"
+      if (/[\u0060\u2018\u2019\u201A\u02BC]/.test(c)) return "'"
       if (/[\u201C-\u201F\u00AB\u00BB]/.test(c)) return '"'
       const letter = c.normalize('NFD').replace(/\p{Mark}/gu, '')
       return /^[A-Za-z]$/.test(letter) ? letter : (replacements[c] ?? c)

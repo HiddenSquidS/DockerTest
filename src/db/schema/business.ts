@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, pgView, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, integer, jsonb, pgTable, pgView, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 // Typed view of the tables in drizzle/*.sql, for queries only. The SQL is the truth: keys, rules, triggers and
 // row-level security live there. Columns the app never touches (generated and copied ones) are left out.
@@ -289,7 +289,7 @@ export const notificationDeliveries = pgTable('notification_deliveries', {
 })
 
 export const auditLog = pgTable('audit_log', {
-  id: integer('id').primaryKey(),
+  id: bigint('id', { mode: 'number' }).primaryKey(),
   companyId: companyId(),
   at: at('at').notNull(),
   actorUserId: text('actor_user_id'),
