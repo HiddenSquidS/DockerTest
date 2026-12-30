@@ -264,27 +264,42 @@ test('on paper long lists are whole, filters are left out, and the month keeps i
   await expect(page.locator('select:visible, input:visible')).toHaveCount(0)
 })
 
-test('calling a number is not leaving, and signing out asks before the login ends', async ({ page }) => {
-  await signInAs(page, 'sara')
-  await page.goto('/profile')
+/** The browser's own questions, all answered with yes */
+const browserAsked = (page: Page) => {
   const asked: string[] = []
   page.on('dialog', (dialog) => {
     asked.push(dialog.type())
     void dialog.accept()
   })
+  return asked
+}
+
+// Only this on its page: afterwards Chromium's own "Open the phone app?" stands over it and takes every click.
+test('calling a number while something is typed is not leaving', async ({ page }) => {
+  await signInAs(page, 'sara')
+  await page.goto('/profile')
+  const asked = browserAsked(page)
   await page.getByLabel('Name', { exact: true }).fill('Half a name')
+  const call = page.waitForRequest((request) => request.url().startsWith('tel:'))
   await page.locator('a[href^="tel:"]').first().click()
-  await page.waitForTimeout(300) // nothing to wait for: the page must do nothing
+  await call
   expect(asked).toEqual([])
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half a name')
+  await page.reload()
+  expect(asked).toEqual(['beforeunload']) // a page that is really left still asks
+})
 
+test('signing out with something typed asks before the login ends, and then goes through', async ({ page }) => {
+  await signInAs(page, 'sara')
+  await page.goto('/profile')
+  const asked = browserAsked(page)
+  await page.getByLabel('Name', { exact: true }).fill('Half a name')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await stay(page)
-  await page.reload() // still signed in, and loading again asks as before
-  expect(asked).toEqual(['beforeunload'])
-  await page.getByLabel('Name', { exact: true }).fill('Half a name')
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half a name')
+  expect((await page.request.get('/profile', { maxRedirects: 0 })).status()).toBe(200) // still signed in
   await page.getByRole('button', { name: 'Sign out' }).click()
   await question(page).getByRole('button', { name: 'Leave without saving' }).click()
   await expect(page).toHaveURL(/\/sign-in/)
-  expect(asked).toEqual(['beforeunload'])
+  expect(asked).toEqual([])
 })
