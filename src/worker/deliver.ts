@@ -74,8 +74,7 @@ const claimAgain = async (tx: Tx, id: string, channel: Channel) =>
 async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders): Promise<Done> {
   const message = await readMessage(tx, row.id, channel)
   const skip = (code: string) => ({ outcome: { result: 'skipped', code } as const })
-  // An earlier try that got no answer may have arrived: what comes later has to know.
-  if (!message.changes.length) return skip(row.last_error?.endsWith('_unknown') ? 'outdated_unknown' : 'outdated')
+  if (!message.changes.length) return skip('outdated')
   if (!message.person.isActive) return skip('inactive')
   if (row.expired) return { outcome: { result: 'rejected', code: 'expired' } }
   if (channel === 'email' && !message.person.email) return skip('no_address')
@@ -90,12 +89,14 @@ async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders):
 
 async function store(tx: Tx, row: Claimed, channel: Channel, { outcome, ended, told }: Done) {
   if (ended?.length) await tx.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, ended))
-  const code = outcome.result === 'sent' ? null : outcome.code
+  // An earlier try that got no answer may have arrived. Whatever comes of this one, later messages have to know.
+  const mark = row.last_error?.includes('unknown') && outcome.result !== 'unknown' ? 'unknown_' : ''
+  const code = outcome.result === 'sent' ? null : mark + outcome.code
   // Without an answer it may have arrived: one more try, but not a third.
   const again = outcome.result === 'retry' || (outcome.result === 'unknown' && row.last_error !== code)
   const wait = Math.max((MINUTES[row.attempts] ?? 60) * 60, (outcome.result === 'retry' && outcome.afterSeconds) || 0)
   const status = again ? 'pending' : outcome.result === 'sent' || outcome.result === 'skipped' ? outcome.result : 'failed'
-  const tried = outcome.result === 'skipped' || code === 'expired' ? 0 : 1
+  const tried = outcome.result === 'skipped' || (outcome.result === 'rejected' && outcome.code === 'expired') ? 0 : 1
   await tx.execute(
     sql`update notification_deliveries d
         set attempts = attempts + ${tried}, last_error = ${code}, sent_at = case when ${status} = 'sent' then clock_timestamp() end,

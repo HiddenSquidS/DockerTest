@@ -221,6 +221,19 @@ describe('shifts', () => {
     expect(await crew.deleteShift(w.a.owner, { ...empty, was: { ...was(shifts[0]!), crew: crewNow(shifts[0]!.crew) } })).toEqual({ told: 0 })
   })
 
+  test('an old shift in the year 0026 can be corrected and deleted', async () => {
+    const { a, event } = await world()
+    const old = { startsAt: new Date('0026-06-01T18:00:00Z'), endsAt: new Date('0026-06-01T23:00:00Z') }
+    for (const name of ['Correct me', 'Delete me']) await a.shift(event, { name, ...old })
+    const shown = async (name: string) => (await getCrew(a.owner, event.id)).shifts.find((s) => s.name === name)!
+    const [wrong, gone] = [await shown('Correct me'), await shown('Delete me')]
+    expect(wrong).toMatchObject(old)
+    await crew.changeShift(a.owner, { eventId: event.id, shiftId: wrong.id, name: 'Right', start: typed(event.startsAt), end: typed(event.endsAt), was: was(wrong), allowed: [] })
+    expect(await shown('Right')).toMatchObject({ startsAt: event.startsAt })
+    await crew.deleteShift(a.owner, { eventId: event.id, shiftId: gone.id, was: { ...was(gone), crew: [] } })
+    expect(await shown('Delete me')).toBeUndefined()
+  })
+
   test('a wrong year is refused, but a long shift that is already there can get another name', async () => {
     const { a, event } = await world()
     const year = new Date().getFullYear() + 1

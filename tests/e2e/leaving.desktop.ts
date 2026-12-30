@@ -263,3 +263,28 @@ test('on paper long lists are whole, filters are left out, and the month keeps i
   await expect(page.getByRole('link', { name: people[0]!.name })).toBeVisible()
   await expect(page.locator('select:visible, input:visible')).toHaveCount(0)
 })
+
+test('calling a number is not leaving, and signing out asks before the login ends', async ({ page }) => {
+  await signInAs(page, 'sara')
+  await page.goto('/profile')
+  const asked: string[] = []
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.type())
+    void dialog.accept()
+  })
+  await page.getByLabel('Name', { exact: true }).fill('Half a name')
+  await page.locator('a[href^="tel:"]').first().click()
+  await page.waitForTimeout(300) // nothing to wait for: the page must do nothing
+  expect(asked).toEqual([])
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Half a name')
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await stay(page)
+  await page.reload() // still signed in, and loading again asks as before
+  expect(asked).toEqual(['beforeunload'])
+  await page.getByLabel('Name', { exact: true }).fill('Half a name')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await question(page).getByRole('button', { name: 'Leave without saving' }).click()
+  await expect(page).toHaveURL(/\/sign-in/)
+  expect(asked).toEqual(['beforeunload'])
+})

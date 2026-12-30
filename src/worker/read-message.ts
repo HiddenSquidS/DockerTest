@@ -88,7 +88,10 @@ export async function readMessage(tx: Tx, id: string, channel: Channel): Promise
   const untold = n.untold ?? []
   const said = (n.changes ?? []).flatMap((entry) => {
     const shift = shifts.find((s) => s.id === entry.shift_id)
-    return stillToSay(entry, untold, before.shifts, shift).map((change) => readChange(change, shift))
+    const still = stillToSay(entry, untold, before.shifts, shift)
+    // Back at the times they know. The place can still be new to them: oldPlaceFor() decides.
+    if (!still.length && entry.change === 'times_changed' && shift && shift.ends_at > new Date()) still.push({ shift_id: entry.shift_id, change: 'location_changed', name: entry.name })
+    return still.map((change) => readChange(change, shift))
   })
   const oldPlace = oldPlaceFor(n, untold, before.places, said)
   const changes = said.filter((change) => change.kind !== 'location_changed' || oldPlace)
@@ -108,7 +111,7 @@ export async function readMessage(tx: Tx, id: string, channel: Channel): Promise
 }
 
 /** Handed over, but no answer came: the person may have heard of it after all. */
-const unclear = sql`d.attempts > 0 and d.last_error like '%unknown'`
+const unclear = sql`d.attempts > 0 and d.last_error like '%unknown%'`
 
 /**
  * People do not read every channel, so each one tells a change, even if they know it from another. It then says what it

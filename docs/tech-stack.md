@@ -152,7 +152,6 @@ One transaction per delivery. Each channel has its own loop, so a hanging mail s
 |---|---|
 | Accepted by the provider, or by at least one device | `sent` |
 | Nothing in the message is true any more, the person's shift was moved back before they heard of it, this channel has said it in an earlier message, or an SMS is no longer urgent | `skipped`, `outdated` |
-| The same, but an earlier try got no answer, so the person may have heard of it | `skipped`, `outdated_unknown` |
 | Person deactivated | `skipped`, `inactive` |
 | The message is older than 24 hours, for example because the worker was stopped | `failed`, `expired`, without sending |
 | No email, phone or device | `skipped`, `no_address` or `no_device` |
@@ -160,6 +159,7 @@ One transaction per delivery. Each channel has its own loop, so a hanging mail s
 | **Sent, but no answer came** (timeout, connection cut): it may have been accepted | One more try. The second time in a row: `failed`, `<channel>_unknown` |
 | Any other HTTP 4xx or SMTP 5xx, for example an impossible number or address | `failed` at once |
 | An error in our own code while building or sending | `pending`, `<channel>_internal`, same retry times. The attempt must be counted, or this row blocks the channel for every company, for ever |
+| Any row above except the first and "no answer came", if an earlier try got no answer, so the person may have heard of it | The same, with `unknown_` before the code, for example `unknown_outdated` or `unknown_email_451`. A later message then does not take it as never told |
 
 - **A message can go out twice, but is not forgotten.** Killed between sending and saving, the worker sent that SMS again after the restart [ran]. A lost answer can repeat it once more. For urgent messages that is the better side to err on. Without the "no answer" row above, a test sent 29 copies of one SMS in 24 hours; with it, 2 [ran]. If the chosen provider drops duplicates by our own message id, use that.
 - On Android and computers a repeated push replaces the first one, because it reuses the message id as `topic` and `tag`. On iPhone it may appear twice (open WebKit reports [23]); check this in the first build week. Email reuses the same `Message-ID`.

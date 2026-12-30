@@ -60,7 +60,7 @@ export function ItemActions({ item: shown, categories }: { item: ItemPage; categ
     <>
       {!item.archivedAt && (
         <>
-          <Button variant="secondary" onClick={() => { router.refresh(); setOpen('edit') }}><Pencil aria-hidden />{t('item.edit')}</Button>
+          <Button variant="secondary" onClick={() => setOpen('edit')}><Pencil aria-hidden />{t('item.edit')}</Button>
           <Button variant="secondary" onClick={() => { router.refresh(); setOpen('archive') }}><Archive aria-hidden />{t('item.archive')}</Button>
         </>
       )}

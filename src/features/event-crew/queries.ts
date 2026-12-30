@@ -120,8 +120,11 @@ function undeliveredOf(tx: Tx, eventId: string) {
     select employee_id, channel, case status when 'pending' then 'retrying' when 'failed' then 'failed' else 'impossible' end as state
       from (select distinct on (l.employee_id, d.channel) l.employee_id, d.channel, d.status, d.attempts, d.last_error
               from live l join notification_deliveries d on d.notification_id = l.id
+             where not (d.status = 'skipped' and d.last_error like '%outdated' and exists (    -- an earlier one has said it: that one counts
+                     select from live o join notification_deliveries x on x.notification_id = o.id and x.channel = d.channel
+                      where o.employee_id = l.employee_id and x.told_until >= l.created_at))
              order by l.employee_id, d.channel, l.created_at desc) newest
-     where status = 'failed' or status = 'pending' and attempts > 0 or status = 'skipped' and last_error not like 'outdated%'
+     where status = 'failed' or status = 'pending' and attempts > 0 or status = 'skipped' and last_error not like '%outdated'
      order by channel`)
 }
 

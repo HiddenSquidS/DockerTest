@@ -2,7 +2,7 @@
 import { LogOut } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState, type FormEvent } from 'react'
-import { useLeaveQuestion } from '@/components/leave'
+import { askToLeave, isUnsaved, useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Checkbox, Field, Input } from '@/components/ui/form'
@@ -113,6 +113,13 @@ export function SignOut() {
   const t = useTranslations('me.profile')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const leave = () => {
+    setBusy(true)
+    signOut().catch(() => {
+      setFailed(true)
+      setBusy(false)
+    })
+  }
   return (
     <Panel>
       <h2>{t('signOut')}</h2>
@@ -122,13 +129,7 @@ export function SignOut() {
         variant="danger"
         className="mt-4"
         busy={busy}
-        onClick={() => {
-          setBusy(true)
-          signOut().catch(() => {
-            setFailed(true)
-            setBusy(false)
-          })
-        }}
+        onClick={() => (isUnsaved() ? askToLeave(leave) : leave())} // asked before the login ends, not after
       >
         <LogOut aria-hidden /> {t('signOut')}
       </Button>

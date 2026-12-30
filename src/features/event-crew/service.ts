@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { employees, eventShifts, eventTeams, shiftAssignments } from '@/db/schema'
 import { requirePerson, seesPerson } from '@/db/scope'
-import type { Tx } from '@/db/with-company'
+import { rows, type Tx } from '@/db/with-company'
 import { editEvent } from '@/features/events/edit-event'
 import { planningNames } from '@/features/people/namesakes'
 import { teamChoices } from '@/features/teams/queries'
@@ -133,7 +133,12 @@ export async function allowOverlap(member: Member, input: Input<'allowOverlapSch
 const at = (p: Place) => and(eq(shiftAssignments.eventId, p.eventId), eq(shiftAssignments.shiftId, p.shiftId), eq(shiftAssignments.employeeId, p.employeeId))
 
 async function findShift(tx: Tx, { eventId, shiftId }: Pick<Place, 'eventId' | 'shiftId'>) {
-  const [shift] = await tx.select().from(eventShifts).where(and(eq(eventShifts.id, shiftId), eq(eventShifts.eventId, eventId)))
+  // Read as the page reads it: the typed select misreads the years before 100 that old shifts can have.
+  const [shift] = await rows<{ id: string; name: string } & Times>(
+    tx,
+    sql`select id, name, starts_at as "startsAt", ends_at as "endsAt" from event_shifts where id = ${shiftId} and event_id = ${eventId}`,
+    ['startsAt', 'endsAt'],
+  )
   if (!shift) throw new AppError('not_found')
   return shift
 }

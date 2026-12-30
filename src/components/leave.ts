@@ -55,8 +55,15 @@ export function watchLeaving(show: (leave: () => void) => void) {
     if (form) typed.add(form)
   }, { signal })
   document.addEventListener('submit', ({ target }) => void typed.delete(target as Element), { signal })
+  // A call or an email leaves the page where it is, but the browser announces it as leaving.
+  let calling = false
+  document.addEventListener('click', ({ target }) => {
+    if (!(target instanceof Element) || !target.closest('a[href^="tel:"], a[href^="mailto:"]')) return
+    calling = true
+    setTimeout(() => (calling = false))
+  }, { signal, capture: true })
   window.addEventListener('beforeunload', (e) => {
-    if (isUnsaved()) e.preventDefault()
+    if (!calling && isUnsaved()) e.preventDefault()
   }, { signal })
   // Back and Forward. Browsers without this event leave without a question (Safari before 26.2). An entry of our own in
   // the history would work there too, but Next.js drops a refresh that is under way when someone goes back over it.

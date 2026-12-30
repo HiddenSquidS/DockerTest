@@ -452,7 +452,7 @@ SELECT d.notification_id, d.attempts, n.kind, n.is_urgent, n.employee_id, n.even
 FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
 WHERE d.status = 'pending' AND d.channel = $channel AND d.next_attempt_at <= now()
 ORDER BY d.next_attempt_at, n.created_at LIMIT 1 FOR UPDATE OF d SKIP LOCKED;
---   changes is null: store 'skipped', 'outdated' ('outdated_unknown' if a try got no answer). expired: store 'failed', 'expired'. Otherwise send what is in changes
+--   changes is null: store 'skipped', 'outdated' ('unknown_' before this and every later code if a try got no answer). expired: store 'failed', 'expired'. Otherwise send what is in changes
 ```
 
 ## 6. Indexes and speed
