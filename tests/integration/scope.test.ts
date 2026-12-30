@@ -303,7 +303,7 @@ describe('another event stands in the way', () => {
     const refusal = (run: (by: Member) => Promise<unknown>) => w.masked((by) => detailsOf(run(by)).then((e) => ({ code: e.code, details: e.details })))
     expect((await refusal((by) => inventory.retireUnit(by, { id: unitId }))).code).toBe('equipment_still_booked')
     expect((await refusal((by) => inventory.archiveItem(by, { id: w.mic.id }))).code).toBe('equipment_still_booked')
-    const few = await refusal((by) => inventory.setCount(by, { id: w.cable.id, quantity: 3 }))
+    const few = await refusal((by) => inventory.setCount(by, { id: w.cable.id, quantity: 3, oldQuantity: w.cable.bulkQuantity! }))
     expect(few).toMatchObject({ code: 'bulk_not_enough', details: { minimum: 8, bookings: [{ eventId: null, hidden: expect.any(Number), gearOutAt: w.gala.gearOutAt }] } })
 
     for (const by of [w.limited, w.none]) {
@@ -312,7 +312,7 @@ describe('another event stands in the way', () => {
       w.hides(await getItem(by, w.mic.id))
     }
     for (const by of [w.leader, w.employee])
-      for (const run of [listItems(by, itemFilterSchema.parse({})), listCategories(by), getItem(by, w.mic.id), inventory.retireUnit(by, { id: unitId }), inventory.archiveItem(by, { id: w.mic.id }), inventory.setCount(by, { id: w.cable.id, quantity: 3 })]) expect(await codeOf(run)).toBe('forbidden')
+      for (const run of [listItems(by, itemFilterSchema.parse({})), listCategories(by), getItem(by, w.mic.id), inventory.retireUnit(by, { id: unitId }), inventory.archiveItem(by, { id: w.mic.id }), inventory.setCount(by, { id: w.cable.id, quantity: 3, oldQuantity: w.cable.bulkQuantity! })]) expect(await codeOf(run)).toBe('forbidden')
     const [unit] = await w.c.run((tx) => tx.select().from(equipmentUnits).where(eq(equipmentUnits.id, unitId)))
     expect(unit!.status).toBe('in_service')
   })

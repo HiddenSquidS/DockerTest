@@ -49,7 +49,8 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
   const [outAt, backAt] = [typedOut.at, typedBack.at]
 
   const explain = (code?: ErrorCode) => (tried && code ? (code === 'invalid' ? common('time.incomplete') : errors(code)) : undefined)
-  const backChanged = backAt && writeLocalTime(start.back, event.timeZone).local !== back.local
+  const savedBack = writeLocalTime(start.back, event.timeZone)
+  const backChanged = backAt && (savedBack.local !== back.local || savedBack.which !== back.which)
   const problem = {
     out: explain(typedOut.error),
     back: explain(typedBack.error) ?? (outAt && backAt && outAt >= backAt ? t('order') : backChanged && +backAt < +event.now - 60_000 ? t('past') : undefined),

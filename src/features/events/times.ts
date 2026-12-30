@@ -185,11 +185,14 @@ export function leftAlready(plan: EventPlan, changes: Changes, now: Date): { key
   return found
 }
 
+const compareLocal = (a: LocalTime, b: LocalTime) =>
+  a.local !== b.local ? (a.local < b.local ? -1 : 1) : (a.which === 'later' ? 1 : 0) - (b.which === 'later' ? 1 : 0)
+
 /** Rows with own gear times that reach outside the event's */
 export function outsideGearTimes(plan: EventPlan, times: FormTimes): PlanItem[] {
   return plan.items.filter((i) => {
     const t = times.items[i.key]
-    return i.kind !== 'shift' && t && (t.from.local < times.gearOut.local || t.to.local > times.gearBack.local)
+    return i.kind !== 'shift' && t && (compareLocal(t.from, times.gearOut) < 0 || compareLocal(t.to, times.gearBack) > 0)
   })
 }
 

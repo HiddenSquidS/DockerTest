@@ -68,7 +68,7 @@ function EventRow({ event: e }: { event: Row }) {
 /** How the crew stands, and whether gear needs attention. A word stands beside every colour. */
 function Crew({ event: e }: { event: Row }) {
   const t = useTranslations('events.list')
-  if (e.status === 'cancelled') return null
+  if (e.status === 'cancelled' || e.mark) return null
   const tentative = e.status === 'tentative'
   const parts = [
     { count: e.accepted!, look: 'bg-go', text: t('accepted', { count: e.accepted! }) },

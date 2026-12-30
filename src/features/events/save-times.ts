@@ -78,19 +78,21 @@ function checkNothingMissed(plan: EventPlan, input: Input, whole: boolean) {
 /** A unit that is out of service may move along, but one that was retired, or whose booking was over, may not come back. */
 async function refuseUnusableUnits(tx: Tx, event: EventNow, changes: Changes) {
   if (event.status !== 'confirmed') return
-  const lines = await rows<{ line_id: string; item_name: string; asset_label: string | null; own: boolean; over: boolean; gone: boolean }>(tx, sql`
+  const lines = await rows<{ line_id: string; item_name: string; asset_label: string | null; own: boolean; over: boolean; gone: boolean; back_at: Date; state: Clash['state'] }>(tx, sql`
     select b.id as line_id, i.name as item_name, u.asset_label, b.own_gear_out_at is not null as own, upper(b.booked_window) <= now() as over,
-           u.status = 'retired' or i.archived_at is not null as gone
+           u.status = 'retired' or i.archived_at is not null as gone, upper(b.booked_window) as back_at,
+           case when i.archived_at is not null then 'archived' else u.status end as state
       from event_units b join equipment_units u on u.id = b.unit_id join equipment_items i on i.id = u.item_id
-     where b.event_id = ${event.id} and (u.status <> 'in_service' or i.archived_at is not null) order by i.name, u.asset_label`)
+     where b.event_id = ${event.id} and (u.status <> 'in_service' or i.archived_at is not null) order by i.name, u.asset_label`, ['back_at'])
   const now = new Date()
   const refused = lines.filter((line) => {
     const change = line.own ? changes.items.find((i) => i.ids.includes(line.line_id)) : { from: changes.gearOut, to: changes.gearBack }
-    return (change?.from || change?.to) && (line.gone || (line.over && change.to && change.to > now))
+    const newTo = change?.to ?? line.back_at
+    return (change?.from || change?.to) && (line.gone || line.over) && newTo > now
   })
   if (refused.length)
     throw new AppError('gear_conflicts', {
-      clashes: refused.map((r): Clash => ({ eventId: event.id, lineId: r.line_id, itemName: r.item_name, assetLabel: r.asset_label, problem: 'not_in_service', state: 'out_of_service', planned: null, left: null, stock: null, otherEventId: null, otherEventName: null, otherOutAt: null, otherBackAt: null, otherQuantity: null })),
+      clashes: refused.map((r): Clash => ({ eventId: event.id, lineId: r.line_id, itemName: r.item_name, assetLabel: r.asset_label, problem: 'not_in_service', state: r.state, planned: null, left: null, stock: null, otherEventId: null, otherEventName: null, otherOutAt: null, otherBackAt: null, otherQuantity: null })),
     })
 }
 

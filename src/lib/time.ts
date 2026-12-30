@@ -1,4 +1,5 @@
 import { Temporal } from 'temporal-polyfill'
+import common from '#messages/en/common.json'
 import { AppError } from './errors'
 
 // Events keep real moments (timestamptz) plus their own time zone. Forms and screens use the local clock of that
@@ -85,7 +86,7 @@ export function formatRange(from: Date, to: Date, timeZone: string, locale = LOC
 }
 
 /** "Europe/Skopje" to "Skopje time" */
-export const zoneName = (timeZone: string) => `${timeZone.split('/').at(-1)!.replaceAll('_', ' ')} time`
+export const zoneName = (timeZone: string) => common.time.zoneClock.replace('{city}', timeZone.split('/').at(-1)!.replaceAll('_', ' '))
 
 /** "Fri 12 Mar 18:00–23:00 (Skopje time)", where more than one clock is in play */
 export const formatRangeWithZone = (from: Date, to: Date, timeZone: string) => `${formatRange(from, to, timeZone)} (${zoneName(timeZone)})`

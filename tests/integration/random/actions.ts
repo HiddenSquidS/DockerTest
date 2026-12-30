@@ -205,7 +205,10 @@ export function actions(company: Company, { people, stock, previews }: { people:
       return status === 'in_service' ? inventory.takeOutOfService(by, { id, was, condition: 'worn', notes: 'Hums' }) : inventory.returnToService(by, { id, was, condition: 'good', notes: null })
     }],
     'retire a unit': [0.4, (by, s) => inventory.retireUnit(by, { id: pick(s.units).id })],
-    'count the pieces': [1, (by) => inventory.setCount(by, { id: pick(stock.filter((i) => !i.units)).id, quantity: number(2, 13) })],
+    'count the pieces': [1, (by, s) => {
+      const item = pick(s.items.filter((i) => i.tracking === 'bulk'))
+      return inventory.setCount(by, { id: item.id, quantity: number(2, 13), oldQuantity: item.bulkQuantity! })
+    }],
     'archive an item, or bring it back': [0.8, (by, s) => {
       const { id, archivedAt } = pick(s.items)
       return archivedAt ? inventory.restoreItem(by, { id }) : inventory.archiveItem(by, { id })

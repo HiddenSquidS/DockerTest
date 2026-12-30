@@ -1,5 +1,6 @@
 import { MapPin, Plus } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
+import { Temporal } from 'temporal-polyfill'
 import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
 import { Empty, Tag } from '@/components/ui/feedback'
@@ -22,8 +23,9 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
     if (e.mark) return null
     if (e.status === 'confirmed' && e.startsAt <= now && e.endsAt > now) return t('home.now')
     const day = toLocal(e.startsAt, e.timeZone).slice(0, 10)
-    if (day === toLocal(now, e.timeZone).slice(0, 10)) return t('home.today')
-    if (day === toLocal(new Date(now.getTime() + 86_400_000), e.timeZone).slice(0, 10)) return t('home.tomorrow')
+    const today = toLocal(now, e.timeZone).slice(0, 10)
+    if (day === today) return t('home.today')
+    if (day === Temporal.PlainDate.from(today).add({ days: 1 }).toString()) return t('home.tomorrow')
     return null
   }
   return (

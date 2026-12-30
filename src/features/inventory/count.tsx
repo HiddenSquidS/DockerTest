@@ -89,7 +89,7 @@ export function CountPanel({ item }: { item: ItemPage }) {
       <Dialog open={open === 'count'} onOpenChange={close} title={t('count.changeTitle')}>
         <CountForm
           value={String(count)} label={t('count.label')} hint={firm ? t('count.minimum', { minimum: firm }) : undefined} submit={t('count.save')} done={t('count.saved')}
-          run={(quantity) => setCount({ id: item.id, quantity })} onClose={close}
+          run={(quantity) => setCount({ id: item.id, quantity, oldQuantity: count })} onClose={close}
         />
       </Dialog>
       <ConfirmDialog open={open === 'units'} onOpenChange={close} title={t('tracking.toUnitsTitle')} confirm={t('tracking.toUnitsConfirm')} danger={false} busy={toUnits.busy} onConfirm={() => toUnits.submit({ id: item.id, tracking: 'individual' })}>
