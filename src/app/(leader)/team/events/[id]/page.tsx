@@ -9,7 +9,7 @@ import { ZoneNote } from '@/components/zone-note'
 import { CrewSection } from '@/features/event-crew/section'
 import { getTeamEvent } from '@/features/event-crew/team-queries'
 import { Live } from '@/features/me/live'
-import { toAppError } from '@/lib/errors'
+import { isMissing } from '@/lib/errors'
 import { leaderPage } from '@/lib/session'
 import { formatRange } from '@/lib/time'
 
@@ -21,7 +21,7 @@ const load = cache(async (id: string) => {
   try {
     return { member, event: await getTeamEvent(member, id) }
   } catch (error) {
-    if (toAppError(error).code === 'not_found') redirect('/team?gone=1')
+    if (isMissing(error)) redirect('/team?gone=1')
     throw error
   }
 })

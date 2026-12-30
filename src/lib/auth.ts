@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, gt, sql } from 'drizzle-orm'
 import { betterAuth, type BetterAuthOptions, type GenericEndpointContext } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from '@/db/client'
@@ -122,6 +122,10 @@ export const signUpAuth = betterAuth(options(true))
 
 /** Every open link to set a new password. The value of a verification is the login's id. */
 export const endResetLinks = (userId: string) => publicQuery((tx) => tx.delete(authTables.verifications).where(eq(authTables.verifications.value, userId)))
+
+/** For the page behind the link, so that nobody thinks of a new password in vain. The library checks again when it is saved. */
+export const resetLinkWorks = async (token: string) =>
+  /^\w+$/.test(token) && (await publicQuery((tx) => tx.$count(authTables.verifications, and(eq(authTables.verifications.identifier, `reset-password:${token}`), gt(authTables.verifications.expiresAt, new Date()))))) > 0
 
 /**
  * A new password, by a link or in the profile, ends the way in through Google too (FR-ACC-4): someone who found the phone

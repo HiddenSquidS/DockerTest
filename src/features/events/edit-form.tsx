@@ -36,7 +36,8 @@ export function EditForm({ plan, saved, teams, choices, teamNeeded, calledOff, n
   const input = toInput(plan, times, zone, follow.filter((key) => !left.has(key)))
   const { changes, problems } = readTimes(plan, input, now)
   const problem = useProblemText(problems, tried)
-  const timesChanged = Boolean(changes.start || changes.end || changes.gearOut || changes.gearBack || changes.items.length)
+  // A time that was emptied or is wrong is a change too: trying to save says what is missing.
+  const timesChanged = Boolean(problems.length || changes.start || changes.end || changes.gearOut || changes.gearBack || changes.items.length)
   const teamChanges = { add: chosen.filter((id) => !teams.includes(id)), remove: teams.filter((id) => !chosen.includes(id)) }
   const noTeam = teamNeeded && !chosen.length
   const changed = timesChanged || teamChanges.add.length > 0 || teamChanges.remove.length > 0 || (Object.keys(saved) as (keyof Details)[]).some((key) => details[key].trim() !== saved[key])
@@ -45,6 +46,7 @@ export function EditForm({ plan, saved, teams, choices, teamNeeded, calledOff, n
   const state = useSaveTimes({
     eventId: plan.eventId,
     clock: [now, setNow],
+    typed: [details, chosen, typed, [...left]],
     input: ready ? { eventId: plan.eventId, version: plan.version, ...details, ...input, teams: teamChanges } : null,
     look: tryEditAction,
     save: editEventAction,

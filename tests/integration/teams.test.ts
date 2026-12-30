@@ -3,14 +3,14 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { employees, eventTeams, teamMembers, teams } from '@/db/schema'
 import { listEvents } from '@/features/events/queries'
 import { getPerson, listPeople } from '@/features/people/queries'
-import { createPerson, editPerson } from '@/features/people/service'
+import { createPerson } from '@/features/people/service'
 import { getTeam, listTeams, offeredTeams } from '@/features/teams/load'
 import { teamChoices } from '@/features/teams/queries'
 import { newTeamSchema } from '@/features/teams/schemas'
 import { addMembers, createTeam, deleteTeam, removeMember, renameTeam, setLeader } from '@/features/teams/service'
 import { toAppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import { makeCompany } from './world'
+import { editNow, makeCompany } from './world'
 
 type Company = Awaited<ReturnType<typeof makeCompany>>
 const codeOf = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => toAppError(e).code)
@@ -79,6 +79,8 @@ describe('who may do what with teams', () => {
     expect(seen.members.find((p) => p.id === limited.id)).toMatchObject({ changeable: false, last_view: true })
     expect((await getTeam(who.manager, sound.id)).others.map((p) => p.id)).not.toContain(limited.id)
     expect((await getTeam(a.owner, sound.id)).others.map((p) => p.id)).toContain(limited.id)
+    const [first] = [await a.person({ fullName: 'Ivan Isti', phone: '+38970111111' }), await a.person({ fullName: 'Ivan Isti', phone: '+38970222222' })]
+    expect((await getTeam(a.owner, sound.id)).others.find((p) => p.id === first!.id)?.name).toBe('Ivan Isti (+389 70 111 111)')
 
     await addMembers(a.owner, { id: sound.id, employeeIds: [limited.id] })
     expect((await getTeam(a.owner, drivers.id)).members.find((p) => p.id === limited.id)).toMatchObject({ changeable: true, last_view: false })
@@ -164,7 +166,7 @@ describe('teams', () => {
     expect(await membersOf(a.a, mine)).not.toContain(a.outsider.id)
     expect((await b.a.run((tx) => tx.select().from(teams))).map((team) => team.name)).toEqual(['Drivers'])
     // Taking the teams of a person who is not theirs away does nothing either.
-    await editPerson(a.a.owner, { id: a.driver.id, fullName: 'Dino', role: 'employee', email: '', phone: '', notes: '', teams: { shown: [theirs], chosen: [] } })
+    await editNow(a.a.owner, { id: a.driver.id, fullName: 'Dino', role: 'employee', email: '', phone: '', notes: '', teams: { shown: [theirs], chosen: [] } })
     expect(await membersOf(b.a, theirs)).toContain(b.driver.id)
   })
 
@@ -172,7 +174,7 @@ describe('teams', () => {
     const a = await makeCompany()
     for (let i = 0; i < 6; i++) {
       const [p, team] = [await a.person({ fullName: 'Before' }), await a.team(`Short ${i}`)]
-      const edit = editPerson(a.owner, { id: p.id, fullName: 'After', role: 'employee', email: '', phone: '', notes: '', teams: { shown: [team.id], chosen: [team.id] } })
+      const edit = editNow(a.owner, { id: p.id, fullName: 'After', role: 'employee', email: '', phone: '', notes: '', teams: { shown: [team.id], chosen: [team.id] } })
       const [saved] = await Promise.all([codeOf(edit), deleteTeam(a.owner, { id: team.id })])
       expect(await getPerson(a.owner, p.id)).toMatchObject(saved === 'ok' ? { name: 'After', teams: [] } : { name: 'Before' })
       expect(['ok', 'not_found']).toContain(saved)
@@ -186,7 +188,7 @@ describe('teams', () => {
       const target = await a.person({ role: 'manager', email: null })
       const team = await a.team(`Race ${i}`, [target])
       const [limit, removed] = await Promise.all([
-        codeOf(editPerson(a.owner, { id: target.id, fullName: 'Target', role: 'manager', email: '', phone: '', notes: '', seesOnlyTeams: true })),
+        codeOf(editNow(a.owner, { id: target.id, fullName: 'Target', role: 'manager', email: '', phone: '', notes: '', seesOnlyTeams: true })),
         codeOf(removeMember(manager, { id: team.id, employeeId: target.id })),
       ])
       expect([['ok', 'forbidden'], ['team_needed', 'ok']]).toContainEqual([limit, removed])

@@ -3,16 +3,19 @@ import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { crewOverlapConfirmations, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { saveEvent } from '@/db/save-event'
 import { rows, withCompany } from '@/db/with-company'
+import { checkDetails } from '@/features/events/form-parts'
 import { readPlan } from '@/features/events/plan'
-import { eventForm, eventPage, eventsBetween, listEvents, newEventDefaults } from '@/features/events/queries'
+import { eventForm, eventPage, eventsBetween, lastPage, listEvents, newEventDefaults, PAGE_SIZE } from '@/features/events/queries'
 import { saveEdit, saveMove, tryEditTimes, tryMove } from '@/features/events/save-times'
 import { createEventSchema, type EditEvent, type MoveEvent } from '@/features/events/schemas'
 import { getAttention } from '@/features/attention/queries'
+import { getCrew } from '@/features/event-crew/queries'
 import { addShift } from '@/features/event-crew/service'
 import { callOffEvent, cancelEvent, confirmEvent, createEvent, restoreEvent, saveNotes, tryCancel, tryConfirm } from '@/features/events/service'
 import { proposeEdit, proposeMove, toInput, type EventPlan } from '@/features/events/times'
 import { getNextEvents } from '@/features/home/queries'
 import { getItem } from '@/features/inventory/queries'
+import { getPerson } from '@/features/people/queries'
 import { writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { addLocal, localShift, toInstant, toLocal } from '@/lib/time'
 import { hoursFromNow, makeCompany } from './world'
@@ -69,7 +72,7 @@ describe('who may do what', () => {
       () => createEvent(member, newEvent()), () => confirmEvent(member, { ...r, allowed: [] }), () => tryConfirm(member, r), () => cancelEvent(member, { ...r, gearIsHere: false }), () => tryCancel(member, r),
       () => callOffEvent(member, { ...r, gearBack: local(hoursFromNow(1)) }), () => restoreEvent(member, r), () => saveNotes(member, { ...r, notes: 'x' }),
       () => saveEdit(member, editInput(plan)), () => tryEditTimes(member, editInput(plan)), () => saveMove(member, moveInput(plan, days(plan, 1))), () => tryMove(member, moveInput(plan, days(plan, 1))),
-      () => listEvents(member, { view: 'upcoming' }), () => eventPage(member, e.id), () => eventForm(member, e.id), () => eventsBetween(member, new Date(), new Date(), {}), () => newEventDefaults(member),
+      () => listEvents(member, { view: 'upcoming' }), () => lastPage(member, { view: 'upcoming' }), () => eventPage(member, e.id), () => eventForm(member, e.id), () => eventsBetween(member, new Date(), new Date(), {}), () => newEventDefaults(member),
     ]
     for (const call of calls) await expect(call()).rejects.toMatchObject({ code: 'forbidden' })
     expect((await read(a, e.id)).version).toBe(e.version)
@@ -115,6 +118,8 @@ describe('new event', () => {
     expect(await refused({ timeZone: 'UTC+3' })).toBe('invalid')
     expect(await refused({ start: { local: '2027-03-28T02:30' } })).toBe('local_time_missing')
     expect(await refused({ end: { local: '2031-10-26T02:30' } })).toBe('local_time_twice')
+    expect(await refused({ end: { local: '2072-06-11T23:00' } })).toBe('time_far_off')
+    expect(await refused({ end: { local: '2033-06-11T23:00' } })).toBe('time_too_long')
   })
 })
 
@@ -198,11 +203,11 @@ describe('confirming', () => {
   test('a crew overlap must be seen before going ahead, and who agreed is stored', async () => {
     const [e, other] = [await a.event(), await a.event({ name: 'Elsewhere' })]
     const [s, o] = [await a.shift(e), await a.shift(other)]
-    const p = await a.person()
+    const p = await a.person({ fullName: 'Vera Double' })
     await assign(a, e.id, s.id, p.id)
     await assign(a, other.id, o.id, p.id)
     const [overlap] = (await tryConfirm(a.owner, await ref(a, e.id))).overlaps
-    expect(overlap).toMatchObject({ employeeName: 'Petar Person', other: { eventName: 'Elsewhere', eventStatus: 'tentative' }, allowed: null })
+    expect(overlap).toMatchObject({ employeeName: 'Vera Double', other: { eventName: 'Elsewhere', eventStatus: 'tentative' }, allowed: null })
     await expect(confirm(a, e.id)).rejects.toMatchObject({ code: 'overlap_needs_confirmation', details: { overlaps: [{ key: overlap!.key }] } })
     expect((await read(a, e.id)).status).toBe('tentative')
     await confirm(a, e.id, [overlap!.key])
@@ -369,6 +374,16 @@ describe('call off, gear still out', () => {
     expect((await listEvents(c.owner, { view: 'past' })).events[0]).toMatchObject({ id: e.id, mark: 'calledOff' })
   })
 
+  test('a long name still fits the edit form, and a wrong year is refused', async () => {
+    const { e } = await concert(a)
+    await past(a, e.id, { name: 'x'.repeat(195) })
+    await expect(callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(24 * 400)) })).rejects.toMatchObject({ code: 'time_too_long' })
+    await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(5)) })
+    const { name, place } = await eventForm(a.owner, e.id)
+    expect(name).toMatch(/^x+… \(called off\)$/)
+    expect(checkDetails({ name, place, address: '', notes: '' })).toEqual({})
+  })
+
   test('its gear can still come back earlier or later', async () => {
     const { e } = await concert(a)
     await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(4)) })
@@ -478,6 +493,17 @@ describe('a finished event', () => {
 })
 
 describe('editing', () => {
+  test('a line of pieces that comes to have the same times as another becomes one with it', async () => {
+    const cable = await a.bulkItem('Cable', 5)
+    const e = await a.event({ hours: 10 })
+    const [out, later] = [minutes(e.startsAt, -60), minutes(e.gearBackAt, 60)]
+    await bookBulk(a, e.id, cable.id, 2, [out, e.gearBackAt])
+    await bookBulk(a, e.id, cable.id, 3, [out, later])
+    await confirm(a, e.id)
+    const plan = await planOf(a, e.id)
+    await saveEdit(a.owner, editInput(plan, { end: local(later) })) // the first follows the event's gear back
+    expect((await eventPage(a.owner, e.id)).ownTimes).toMatchObject([{ name: 'Cable', quantity: 5, from: out, to: later }])
+  })
   test('a later end takes gear back and whatever was equal to it along; other shifts and yes answers stay', async () => {
     const { units } = await a.unitItem('Spare', 2)
     const e = await a.event({ hours: 10 })
@@ -713,16 +739,57 @@ describe('moving', () => {
   test('an overlap at the new times is shown first, and must be seen', async () => {
     const [e, other] = [await a.event(), await a.event({ name: 'Next day', inHours: 24 * 31 })]
     const [s, o] = [await a.shift(e), await a.shift(other)]
-    const p = await a.person()
+    const p = await a.person({ fullName: 'Mila Twice' })
     await assign(a, e.id, s.id, p.id)
     await assign(a, other.id, o.id, p.id)
     const plan = await planOf(a, e.id)
     const start = local(other.startsAt)
     const { overlaps } = await tryMove(a.owner, moveInput(plan, start))
-    expect(overlaps.map((x) => [x.employeeName, x.other.eventName])).toEqual([['Petar Person', 'Next day']])
+    expect(overlaps.map((x) => [x.employeeName, x.other.eventName])).toEqual([['Mila Twice', 'Next day']])
     await expect(saveMove(a.owner, moveInput(plan, start))).rejects.toMatchObject({ code: 'overlap_needs_confirmation' })
     await saveMove(a.owner, moveInput(plan, start, { allowed: overlaps.map((x) => x.key) }))
     expect((await eventPage(a.owner, e.id)).overlaps).toEqual([]) // allowed, so it is no longer listed
+  })
+})
+
+describe('an event with a wrong year, from before the app refused it', () => {
+  test('opens everywhere when its end is in the year 10000 of world time, and can be edited and cancelled', async () => {
+    const c = await makeCompany('Far years')
+    const [far, late] = [new Date('+010000-01-01T04:00:00Z'), new Date('+010000-01-01T06:00:00Z')]
+    const make = async (timeZone: string) => {
+      const [mic, person] = [await c.unitItem('Mic', 1), await c.person()]
+      const e = await c.event({ timeZone })
+      const shift = await c.shift(e)
+      await assign(c, e.id, shift.id, person.id)
+      await book(c, e.id, mic.units[0]!.id, [e.startsAt, e.endsAt])
+      await confirm(c, e.id)
+      const until = (at: Date) => at.toISOString().slice(1).replace(/^0/, '') // PostgreSQL knows no sign before a year
+      await c.run(async (tx) => {
+        await tx.execute(sql`update events set ends_at = ${until(far)}, gear_back_at = ${until(late)} where id = ${e.id}`)
+        await tx.execute(sql`update event_shifts set ends_at = ${until(far)} where id = ${shift.id}`)
+        await tx.execute(sql`update event_units set own_gear_back_at = ${until(late)} where event_id = ${e.id}`)
+      })
+      return { e, person, mic }
+    }
+    for (const timeZone of ['America/New_York', zone]) { // there still 31 December 9999, here New Year
+      const { e, person, mic } = await make(timeZone)
+      expect((await listEvents(c.owner, { view: 'upcoming' })).events.find((x) => x.id === e.id)).toMatchObject({ ends_at: far })
+      expect(await eventPage(c.owner, e.id)).toMatchObject({ ends_at: far, gear_back_at: late })
+      expect((await getNextEvents(c.owner)).every((x) => !Number.isNaN(+x.endsAt))).toBe(true)
+      expect((await getPerson(c.owner, person.id)).shifts[0]).toMatchObject({ ends_at: far })
+      expect((await getItem(c.owner, mic.id))!.bookings[0]).toMatchObject({ gearBackAt: late })
+      expect((await getCrew(c.owner, e.id)).shifts[0]).toMatchObject({ endsAt: far })
+      const plan = await planOf(c, e.id)
+      expect([plan.end, plan.gearBack, plan.items.at(-1)!.to].map((at) => +new Date(at))).toEqual([+far, +late, +late])
+
+      const soon = writeLocalTime(new Date(+e.startsAt + 3_600_000), timeZone)
+      await saveEdit(c.owner, editInput(plan, { end: soon, gearBack: soon }))
+      expect(await read(c, e.id)).toMatchObject({ endsAt: new Date(+e.startsAt + 3_600_000) })
+    }
+    const { e } = await make(zone)
+    await cancelEvent(c.owner, { ...(await ref(c, e.id)), gearIsHere: false })
+    expect((await read(c, e.id)).status).toBe('cancelled')
+    expect(await eventPage(c.owner, e.id)).toMatchObject({ status: 'cancelled', ends_at: far })
   })
 })
 
@@ -744,6 +811,19 @@ describe('browsing', () => {
     expect(await names({ view: 'upcoming', search: 'дом' })).toEqual(['Running'])
     expect(await names({ view: 'upcoming', search: '100%' })).toEqual([])
     expect((await eventsBetween(c.owner, hoursFromNow(-50), hoursFromNow(0), {})).map((e) => e.name)).toEqual(['Old', 'Running'])
+  })
+
+  test('the last page that has events, for a link to one after it', async () => {
+    const c = await makeCompany()
+    expect(await lastPage(c.owner, { view: 'upcoming' })).toBe(1)
+    await c.run((tx) => tx.insert(events).values(Array.from({ length: PAGE_SIZE + 1 }, (_, i) => ({
+      companyId: c.companyId, name: `Gig ${i}`, locationName: 'Hall', timeZone: zone, startsAt: hoursFromNow(50), endsAt: hoursFromNow(53), gearOutAt: hoursFromNow(50), gearBackAt: hoursFromNow(53),
+    }))))
+    expect((await listEvents(c.owner, { view: 'upcoming', page: 9 })).events).toEqual([])
+    expect(await lastPage(c.owner, { view: 'upcoming' })).toBe(2)
+    expect((await listEvents(c.owner, { view: 'upcoming', page: 2 })).events).toHaveLength(1)
+    expect(await lastPage(c.owner, { view: 'upcoming', search: 'Gig 1' })).toBe(1)
+    expect(await lastPage(c.owner, { view: 'past' })).toBe(1)
   })
 
   test('rows say how the crew stands and whether gear is a problem', async () => {

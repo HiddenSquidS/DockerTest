@@ -4,6 +4,7 @@ import { seesEvent, seesPerson } from '@/db/scope'
 import { requireSameRights } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import type { Phone } from '@/features/event-crew/queries'
+import { planningNames } from '@/features/people/namesakes'
 import { AppError } from '@/lib/errors'
 import { requireManager, requirePlanner, type Member } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
@@ -71,12 +72,14 @@ export type Told = { name: string; reached: boolean; sms: boolean; phone: Phone 
 
 /** The people this transaction has a message for */
 async function toldNow(tx: Tx, member: Member, eventId: string): Promise<Told[]> {
-  const people = await rows<{ name: string; phone: string | null; direct: boolean; urgent: boolean; mine: boolean }>(tx, sql`
-    select p.full_name as name, p.phone, n.is_urgent as urgent, ${seesPerson(member, sql`p.id`)} as mine,
+  const people = await rows<{ id: string; full_name: string; phone: string | null; direct: boolean; urgent: boolean; mine: boolean }>(tx, sql`
+    select p.id, p.full_name, p.phone, n.is_urgent as urgent, ${seesPerson(member, sql`p.id`)} as mine,
            p.email is not null or exists (select from push_subscriptions d where d.employee_id = p.id) as direct
       from notifications n join employees p on p.id = n.employee_id
      where n.event_id = ${eventId} and n.xmin = pg_current_xact_id()::xid order by p.full_name, p.id`)
-  return people.map(({ name, phone, direct, urgent, mine }) => {
+  const nameOf = await planningNames(tx, member)
+  return people.map(({ id, full_name, phone, direct, urgent, mine }) => {
+    const name = nameOf(id, full_name)
     const sms = urgent && phone !== null && smsIsOn()
     if (!mine) return { name, reached: direct || sms, sms, phone: null, notMine: true }
     return { name, reached: direct || sms, sms, phone: phone ? { number: phone, text: formatPhone(phone) } : null }

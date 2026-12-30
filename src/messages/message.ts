@@ -31,6 +31,7 @@ export type Device = { id: string; endpoint: string; p256dh: string; auth: strin
 export type Message = {
   id: string
   companyId: string
+  /** As its changes stand now. Only then it goes by SMS (BR-17). */
   isUrgent: boolean
   /** What is still true, soonest first. Empty: the message is outdated. */
   changes: Change[]

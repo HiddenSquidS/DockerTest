@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
+import { cleanText } from '@/lib/text'
 import { createCategory, deleteCategory, renameCategory } from './actions'
 import type { Category } from './queries'
 
@@ -24,7 +25,7 @@ function CategoryRow({ category }: { category: Category }) {
       <form className="grid gap-2 py-3" onSubmit={(e) => { e.preventDefault(); rename.submit({ id: category.id, name }) }}>
         <Field label={t('renameLabel', { name: category.name })} error={rename.message}>{(p) => <Input {...p} autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         <div className="flex gap-2">
-          <Button type="submit" size="small" busy={rename.busy} disabled={!name.trim()}>{t('rename')}</Button>
+          <Button type="submit" size="small" busy={rename.busy} disabled={!cleanText(name)}>{t('rename')}</Button>
           <Button size="small" variant="quiet" onClick={() => { rename.clear(); close() }}>{common('keep')}</Button>
         </div>
       </form>
@@ -67,7 +68,7 @@ export function CategoriesDialog({ categories }: { categories: Category[] }) {
   const add = useAction(createCategory, { done: t('categories.added'), onDone: () => setName('') })
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (name.trim()) add.submit({ name })
+    if (cleanText(name)) add.submit({ name })
   }
   return (
     <Dialog trigger={<Button variant="secondary"><Tags aria-hidden />{t('list.categories')}</Button>} title={t('categories.title')} description={t('categories.text')}>
@@ -76,7 +77,7 @@ export function CategoriesDialog({ categories }: { categories: Category[] }) {
           {(p) => (
             <div className="flex gap-2">
               <Input {...p} value={name} maxLength={100} onChange={(e) => { add.clear(); setName(e.target.value) }} />
-              <Button type="submit" busy={add.busy} disabled={!name.trim()}>{t('categories.add')}</Button>
+              <Button type="submit" busy={add.busy} disabled={!cleanText(name)}>{t('categories.add')}</Button>
             </div>
           )}
         </Field>

@@ -14,7 +14,7 @@ import { getPerson } from '@/features/people/queries'
 import { ShiftList } from '@/features/people/shift-list'
 import { offeredTeams } from '@/features/teams/load'
 import { TeamTags } from '@/features/teams/team-fields'
-import { toAppError } from '@/lib/errors'
+import { isMissing } from '@/lib/errors'
 import { seesAll } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
 import { managerPage } from '@/lib/session'
@@ -24,7 +24,7 @@ const load = cache(async (id: string) => {
   try {
     return { member, person: await getPerson(member, id), teams: await offeredTeams(member) }
   } catch (error) {
-    if (toAppError(error).code === 'not_found') notFound()
+    if (isMissing(error)) notFound()
     throw error
   }
 })

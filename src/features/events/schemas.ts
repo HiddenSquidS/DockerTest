@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { localTimeSchema } from '@/lib/local-time'
+import { text } from '@/lib/text'
 
-// Messages are keys of "fields" in messages/en/events.json.
-const text = (max: number, missing: 'nameMissing' | 'placeMissing') => z.string().trim().min(1, missing).max(max, 'tooLong')
-const optionalText = (max: number) => z.string().trim().max(max, 'tooLong').transform((s) => s || null)
+// Messages are keys of "fields" in messages/en/events.json, for readProblem().
+const optionalText = (max: number) => text(max).transform((s) => s || null)
+export const NAME_MAX = 200
 
 const details = {
-  name: text(200, 'nameMissing'),
-  place: text(200, 'placeMissing'),
+  name: text(NAME_MAX).min(1, 'nameMissing'),
+  place: text(200).min(1, 'placeMissing'),
   address: optionalText(300),
   notes: optionalText(5000),
 }

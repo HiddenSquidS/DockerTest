@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { saveEvent } from '@/db/save-event'
 import { requirePerson } from '@/db/scope'
@@ -6,12 +6,13 @@ import { companies, employees } from '@/db/schema'
 import { sessions } from '@/db/schema/auth'
 import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
-import { leadsElsewhere } from '@/features/teams/queries'
+import { inOwnTeams, leadsElsewhere } from '@/features/teams/queries'
 import { isInTeam, saveTeamsOf } from '@/features/teams/service'
 import { AppError } from '@/lib/errors'
 import { requireCanManage, requireManager, requireOwner, requireSeesAll, type Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
-import type { deactivateSchema, editPersonSchema, PersonInput, personSchema } from './schemas'
+import { requireUnchanged } from '@/lib/unchanged'
+import type { deactivateSchema, editPersonSchema, PersonInput, personSchema, SavedPerson } from './schemas'
 
 type Person = typeof employees.$inferSelect
 
@@ -63,12 +64,29 @@ export async function createPerson(member: Member, input: PersonInput): Promise<
   })
 }
 
+const valuesOf = ({ fullName, role, email, phone, notes, seesOnlyTeams }: Omit<SavedPerson, 'teams'>) => ({ fullName, role, email, phone, notes, seesOnlyTeams })
+
+/** Of the teams the form offered. One that has gone meanwhile does not count: the save says that by itself. */
+async function requireSamePerson(tx: Tx, member: Member, person: Person, was: SavedPerson, shown: string[] = []) {
+  const offered = shown.length
+    ? await rows<{ id: string; joined: boolean }>(tx, sql`
+        select t.id, exists (select from team_members m where m.team_id = t.id and m.employee_id = ${person.id}) as joined
+          from teams t where ${inArray(sql`t.id`, shown)} and ${inOwnTeams(member, sql`t.id`)} order by t.id`)
+    : []
+  requireUnchanged(
+    { ...valuesOf(was), teams: offered.filter((t) => was.teams.includes(t.id)).map((t) => t.id) },
+    { ...valuesOf(person), teams: offered.filter((t) => t.joined).map((t) => t.id) },
+  )
+}
+
 /**
  * A new email cancels an open invitation (database trigger). It does not change the address someone signs in with.
  * Someone limited to teams needs one, unless their last one has gone before: then a new phone number can still be saved.
+ * Returns what is saved now: the `was` of the next save.
  */
-export async function editPerson(member: Member, input: z.infer<typeof editPersonSchema>): Promise<void> {
-  await changePerson(member, input.id, async (tx, person) => {
+export async function editPerson(member: Member, input: z.infer<typeof editPersonSchema>): Promise<SavedPerson> {
+  return changePerson(member, input.id, async (tx, person) => {
+    await requireSamePerson(tx, member, person, input.was, input.teams?.shown)
     if (input.role !== person.role) requireOwner(member)
     const sawNothing = person.seesOnlyTeams && !(await isInTeam(tx, person.id))
     const now = await columns(tx, input, person)
@@ -76,6 +94,7 @@ export async function editPerson(member: Member, input: z.infer<typeof editPerso
     await tx.update(employees).set(now).where(eq(employees.id, person.id))
     if (input.teams) await saveTeamsOf(tx, member, person.id, input.teams)
     if (now.seesOnlyTeams && !sawNothing && !(await isInTeam(tx, person.id))) throw new AppError('team_needed')
+    return { ...now, teams: input.teams?.chosen ?? input.was.teams }
   })
 }
 

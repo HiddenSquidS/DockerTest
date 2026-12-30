@@ -1,10 +1,11 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { equipmentCategories, equipmentItems, equipmentUnits, eventEquipment, events, eventUnits } from '@/db/schema'
 import { takeTurn } from '@/db/turn'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { AppError } from '@/lib/errors'
 import { requireManager, type Member } from '@/lib/permissions'
+import { requireUnchanged } from '@/lib/unchanged'
 import { repeatedLabels } from './labels'
 import { currentBookings, itemWasUsed } from './queries'
 import type * as s from './schemas'
@@ -15,7 +16,7 @@ async function save<T>(member: Member, fn: (tx: Tx) => Promise<T>): Promise<T> {
   requireManager(member)
   return withCompany(member.companyId, member.userId, fn)
 }
-/** For changes to stock: waits its turn first, so that no booking slips in between the check and the change. */
+/** For changes to stock, and to what several people edit: waits its turn first, so that nothing slips in between the check and the change. */
 const saveStock = <T>(member: Member, fn: (tx: Tx) => Promise<T>) =>
   save(member, async (tx) => {
     await takeTurn(tx, member)
@@ -26,6 +27,11 @@ async function itemById(tx: Tx, id: string) {
   const [item] = await tx.select().from(equipmentItems).where(eq(equipmentItems.id, id))
   if (!item) throw new AppError('not_found')
   return item
+}
+async function unitById(tx: Tx, id: string) {
+  const [unit] = await tx.select().from(equipmentUnits).where(eq(equipmentUnits.id, id))
+  if (!unit) throw new AppError('not_found')
+  return unit
 }
 const changed = ({ rowCount }: { rowCount: number | null }) => {
   if (!rowCount) throw new AppError('not_found')
@@ -43,10 +49,18 @@ async function categoryOf(tx: Tx, member: Member, input: { categoryId: string | 
   return category!.id
 }
 
-/** Individual units can come along, so that an item and its labels are one step (FR-INV-1). */
+/**
+ * Individual units can come along, so that an item and its labels are one step (FR-INV-1). A name that the inventory
+ * has already is refused until `sameName` says that it is meant, because the stock would be split over two entries.
+ */
 export const createItem = (member: Member, input: z.output<typeof s.newItemSchema>) =>
   save(member, async (tx) => {
     const { itemGroup, name, brand, model, notes, tracking } = input
+    if (!input.sameName) {
+      const i = equipmentItems
+      const [same] = await tx.select({ id: i.id, name: i.name }).from(i).where(and(sql`lower(${i.name}) = lower(${name})`, isNull(i.archivedAt))).limit(1)
+      if (same) throw new AppError('item_exists', same)
+    }
     const categoryId = await categoryOf(tx, member, input)
     const [item] = await tx
       .insert(equipmentItems)
@@ -56,11 +70,15 @@ export const createItem = (member: Member, input: z.output<typeof s.newItemSchem
     return item!
   })
 
+/** Returns what is saved now: the `was` of the next save. */
 export const updateItem = (member: Member, input: z.output<typeof s.editItemSchema>) =>
-  save(member, async (tx) => {
-    const { id, itemGroup, name, brand, model, notes } = input
-    const categoryId = await categoryOf(tx, member, input)
-    changed(await tx.update(equipmentItems).set({ categoryId, itemGroup, name, brand, model, notes }).where(eq(equipmentItems.id, id)))
+  saveStock(member, async (tx) => {
+    const now = await itemById(tx, input.id)
+    requireUnchanged(input.was, { name: now.name, itemGroup: now.itemGroup, categoryId: now.categoryId, brand: now.brand, model: now.model, notes: now.notes })
+    const { itemGroup, name, brand, model, notes } = input
+    const details = { categoryId: await categoryOf(tx, member, input), itemGroup, name, brand, model, notes }
+    await tx.update(equipmentItems).set(details).where(eq(equipmentItems.id, input.id))
+    return details
   })
 
 /** Only while the item has no units and was never booked (FR-INV-2). */
@@ -137,18 +155,28 @@ export const addUnits = (member: Member, { itemId, units }: z.output<typeof s.ad
     return { added: units.length }
   })
 
-export const updateUnit = (member: Member, { id, ...unit }: z.output<typeof s.editUnitSchema>) =>
-  save(member, async (tx) => {
+/** Returns what is saved now, like the next two: the `was` of the next save. */
+export const updateUnit = (member: Member, { id, was, ...unit }: z.output<typeof s.editUnitSchema>) =>
+  saveStock(member, async (tx) => {
+    const now = await unitById(tx, id)
+    requireUnchanged(was, { assetLabel: now.assetLabel, serialNumber: now.serialNumber, condition: now.condition, notes: now.notes })
     await requireFreeLabels(tx, [unit.assetLabel], id)
-    changed(await tx.update(equipmentUnits).set(unit).where(eq(equipmentUnits.id, id)))
+    await tx.update(equipmentUnits).set(unit).where(eq(equipmentUnits.id, id))
+    return unit
+  })
+
+/** Both forms save the condition and the note, so neither may put back what somebody else changed meanwhile. */
+const changeService = (member: Member, { id, was, ...unit }: z.output<typeof s.returnToServiceSchema>, status: 'in_service' | 'out_of_service') =>
+  saveStock(member, async (tx) => {
+    const now = await unitById(tx, id)
+    requireUnchanged(was, { status: now.status, condition: now.condition, notes: now.notes })
+    await tx.update(equipmentUnits).set({ ...unit, status }).where(eq(equipmentUnits.id, id))
+    return { ...unit, status }
   })
 
 /** Always allowed, because it records a fact. Its bookings stay and are marked "out of service" (BR-9). */
-export const takeOutOfService = (member: Member, { id, ...unit }: z.output<typeof s.outOfServiceSchema>) =>
-  saveStock(member, async (tx) => changed(await tx.update(equipmentUnits).set({ ...unit, status: 'out_of_service' }).where(eq(equipmentUnits.id, id))))
-
-export const returnToService = (member: Member, { id, ...unit }: z.output<typeof s.returnToServiceSchema>) =>
-  saveStock(member, async (tx) => changed(await tx.update(equipmentUnits).set({ ...unit, status: 'in_service' }).where(eq(equipmentUnits.id, id))))
+export const takeOutOfService = (member: Member, input: z.output<typeof s.outOfServiceSchema>) => changeService(member, input, 'out_of_service')
+export const returnToService = (member: Member, input: z.output<typeof s.returnToServiceSchema>) => changeService(member, input, 'in_service')
 
 /** Refused while a confirmed event books it now or later (BR-9). */
 export const retireUnit = (member: Member, { id }: Id) =>

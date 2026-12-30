@@ -85,7 +85,7 @@ test('two tabs at Google at once; another account and a new password say what th
 test('accept an invitation with Google, then set a first password', async ({ page, browser }) => {
   await signInAs(page, 'owner')
   const tag = unique()
-  const email = `greta-${tag}@example.com`
+  const email = `greta.konstantinovska.dimitrievska-${tag}@example.com`
   await addPerson(page, { name: `Greta ${tag}`, email })
   const link = await invitationLink(page)
   const greta = await (await browser.newContext()).newPage()
@@ -101,6 +101,8 @@ test('accept an invitation with Google, then set a first password', async ({ pag
   await expect(greta.getByLabel('Current password')).toHaveCount(0)
   await greta.getByRole('button', { name: 'Send link' }).click()
   await expect(greta.getByText(`A link is on its way to ${email}`)).toBeVisible()
+  await greta.setViewportSize({ width: 360, height: 740 }) // a long address does not make the page wider than a phone
+  expect(await greta.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const [found] = await query<{ token: string }>(`select replace(v.identifier, 'reset-password:', '') as token from auth.verifications v join auth.users u on u.id = v.value where u.email = $1`, [email])
   await greta.goto(`/reset-password?token=${found!.token}`)
   await greta.getByLabel('New password').fill(password)

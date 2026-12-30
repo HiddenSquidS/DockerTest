@@ -1,5 +1,5 @@
 import { action } from '@/lib/action'
-import { settingsSchema } from './schemas'
+import { saveSettingsSchema } from './schemas'
 import { saveSettings as save } from './service'
 
-export const saveSettings = action(settingsSchema, save)
+export const saveSettings = action(saveSettingsSchema, save)

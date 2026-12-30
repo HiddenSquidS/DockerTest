@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect, test, vi } from 'vitest'
-import { employees, eventShifts, shiftAssignments } from '@/db/schema'
+import { employees, events, eventShifts, shiftAssignments } from '@/db/schema'
 import { getAttention } from '@/features/attention/queries'
 import { markTold } from '@/features/attention/service'
 import type { Overlap } from '@/features/event-crew/overlaps'
 import { getCrew } from '@/features/event-crew/queries'
 import * as crew from '@/features/event-crew/service'
-import { afterTimeChange } from '@/features/event-crew/time-change'
+import { afterTimeChange, crewNow } from '@/features/event-crew/time-change'
+import { tryConfirm } from '@/features/events/service'
 import { getNextEvents, getSetup } from '@/features/home/queries'
 import { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import { crewSteps, plus, typed } from './crew-steps'
+import { crewSteps, deleteShiftNow, plus, typed } from './crew-steps'
 import { hoursFromNow, makeCompany } from './world'
 
 const overlapsIn = (error: unknown) => {
@@ -40,7 +41,7 @@ async function everything(w: Awaited<ReturnType<typeof world>>) {
   return (m: Member): Record<string, () => Promise<unknown>> => ({
     addShift: () => crew.addShift(m, { eventId: event.id, name: 'X', ...times }),
     changeShift: () => crew.changeShift(m, { eventId: event.id, shiftId: shift.id, name: 'X', ...times, was: was(shift), allowed: [] }),
-    deleteShift: () => crew.deleteShift(m, { eventId: event.id, shiftId: shift.id }),
+    deleteShift: () => deleteShiftNow(m, { eventId: event.id, shiftId: shift.id }),
     assign: () => crew.assign(m, { eventId: event.id, places: [{ shiftId: shift.id, employeeId: filip.id, duty: null }], allowed: [] }),
     takeOff: () => crew.takeOff(m, place),
     changeDuty: () => crew.changeDuty(m, { ...place, duty: 'X' }),
@@ -80,7 +81,7 @@ describe('who may do it', () => {
     await expect(w.assign(w.shift, [w.ana, stranger])).rejects.toMatchObject({ code: 'not_found' })
     const elsewhere = await w.a.event()
     await expect(w.assign({ ...w.shift, eventId: elsewhere.id }, [w.ana])).rejects.toMatchObject({ code: 'not_found' })
-    await expect(crew.deleteShift(w.a.owner, { eventId: elsewhere.id, shiftId: w.shift.id })).rejects.toMatchObject({ code: 'not_found' })
+    await expect(deleteShiftNow(w.a.owner, { eventId: elsewhere.id, shiftId: w.shift.id })).rejects.toMatchObject({ code: 'not_found' })
     expect(await w.crewOf(w.shift.id)).toEqual([])
   })
 
@@ -97,7 +98,7 @@ describe('who may do it', () => {
       for (const call of [
         () => crew.addShift(w.a.owner, { eventId: shift.eventId, name: 'X', start, end }),
         () => crew.changeShift(w.a.owner, { eventId: shift.eventId, shiftId: shift.id, name: 'X', start, end, was: was(shift), allowed: [] }),
-        () => crew.deleteShift(w.a.owner, place),
+        () => deleteShiftNow(w.a.owner, place),
         () => w.assign(shift, [w.filip]),
         () => crew.takeOff(w.a.owner, place),
         () => crew.changeDuty(w.a.owner, { ...place, duty: 'X' }),
@@ -127,7 +128,7 @@ describe('shifts', () => {
     const results = await Promise.allSettled([save('One', plus(shift.startsAt, 1)), save('Two', plus(shift.startsAt, 2))])
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'reload' } })
-    await crew.deleteShift(a.owner, { eventId: event.id, shiftId: shift.id })
+    await deleteShiftNow(a.owner, { eventId: event.id, shiftId: shift.id })
     await expect(save('Three', shift.startsAt)).rejects.toMatchObject({ code: 'not_found' })
   })
 
@@ -200,9 +201,49 @@ describe('shifts', () => {
     await w.confirm(w.event.id)
     await w.assign(w.shift, [w.ana, w.filip, w.sara])
     await w.answer(w.shift.id, w.sara.id, 'declined')
-    expect(await crew.deleteShift(w.a.owner, { eventId: w.event.id, shiftId: w.shift.id })).toEqual({ told: 2 })
+    expect(await deleteShiftNow(w.a.owner, { eventId: w.event.id, shiftId: w.shift.id })).toEqual({ told: 2 })
     expect((await w.messagesTo(w.ana.id)).map((m) => m.kind)).toEqual(['assigned', 'cancelled'])
     expect((await getCrew(w.a.owner, w.event.id)).shifts).toEqual([])
+  })
+
+  test('deleting from a dialog that someone overtook is refused, because it named others', async () => {
+    const w = await world()
+    await w.confirm(w.event.id)
+    const empty = { eventId: w.event.id, shiftId: w.shift.id, was: { ...was(w.shift), crew: [] } }
+    await w.assign(w.shift, [w.ana])
+    await expect(crew.deleteShift(w.a.owner, empty)).rejects.toMatchObject({ code: 'reload' })
+    await expect(crew.deleteShift(w.a.owner, { ...empty, was: { ...empty.was, name: 'Before', crew: crewNow(await w.crewOf(w.shift.id)) } })).rejects.toMatchObject({ code: 'reload' })
+    const asked = { ...empty, was: { ...empty.was, crew: crewNow(await w.crewOf(w.shift.id)) } }
+    await w.answer(w.shift.id, w.ana.id, 'declined') // now nobody is told
+    await expect(crew.deleteShift(w.a.owner, asked)).rejects.toMatchObject({ code: 'reload' })
+    expect(await w.crewOf(w.shift.id)).toHaveLength(1)
+    const { shifts } = await getCrew(w.a.owner, w.event.id) // what the page shows is what is compared
+    expect(await crew.deleteShift(w.a.owner, { ...empty, was: { ...was(shifts[0]!), crew: crewNow(shifts[0]!.crew) } })).toEqual({ told: 0 })
+  })
+
+  test('an old shift in the year 0026 can be corrected and deleted', async () => {
+    const { a, event } = await world()
+    const old = { startsAt: new Date('0026-06-01T18:00:00Z'), endsAt: new Date('0026-06-01T23:00:00Z') }
+    for (const name of ['Correct me', 'Delete me']) await a.shift(event, { name, ...old })
+    const shown = async (name: string) => (await getCrew(a.owner, event.id)).shifts.find((s) => s.name === name)!
+    const [wrong, gone] = [await shown('Correct me'), await shown('Delete me')]
+    expect(wrong).toMatchObject(old)
+    await crew.changeShift(a.owner, { eventId: event.id, shiftId: wrong.id, name: 'Right', start: typed(event.startsAt), end: typed(event.endsAt), was: was(wrong), allowed: [] })
+    expect(await shown('Right')).toMatchObject({ startsAt: event.startsAt })
+    await crew.deleteShift(a.owner, { eventId: event.id, shiftId: gone.id, was: { ...was(gone), crew: [] } })
+    expect(await shown('Delete me')).toBeUndefined()
+  })
+
+  test('a wrong year is refused, but a long shift that is already there can get another name', async () => {
+    const { a, event } = await world()
+    const year = new Date().getFullYear() + 1
+    const add = (start: string, end: string) => crew.addShift(a.owner, { eventId: event.id, name: 'X', start: { local: start }, end: { local: end } })
+    await expect(add(`${year + 20}-07-01T08:00`, `${year + 20}-07-01T12:00`)).rejects.toMatchObject({ code: 'time_far_off' })
+    await expect(add(`${year}-07-01T08:00`, `${year + 2}-07-01T12:00`)).rejects.toMatchObject({ code: 'time_too_long' })
+    const long = await a.shift(event, { endsAt: plus(event.startsAt, 24 * 500) })
+    const change = (name: string, end: Date) => crew.changeShift(a.owner, { eventId: event.id, shiftId: long.id, name, start: typed(long.startsAt), end: typed(end), was: was(long), allowed: [] })
+    await expect(change('X', plus(long.endsAt, 1))).rejects.toMatchObject({ code: 'time_too_long' })
+    await expect(change('Store', long.endsAt)).resolves.toEqual({ told: 0 })
   })
 })
 
@@ -249,6 +290,25 @@ describe('assigning', () => {
     vi.stubEnv('SMS_PROVIDER', 'off')
     expect(await reach()).toMatchObject({ Ana: 'normal', 'Phone only': 'none', Nothing: 'none' })
     vi.unstubAllEnvs()
+  })
+
+  test('two people with one name are told apart: by team, else by phone, and only among those the member sees', async () => {
+    const w = await world()
+    const [one, two] = [await w.a.person({ fullName: 'Ivan Isti', phone: '+38970111111' }), await w.a.person({ fullName: 'ivan  isti', phone: '+38970222222' })]
+    const names = async (member = w.a.owner) => (await getCrew(member, w.event.id)).candidates.map((c) => c.name.toLowerCase()).filter((name) => name.startsWith('ivan'))
+    expect(await names()).toEqual(['ivan isti (+389 70 111 111)', 'ivan  isti (+389 70 222 222)'])
+    const boss = await w.a.person({ fullName: 'Lea' })
+    const [sound, light] = [await w.a.team('Sound', [one, boss], [boss]), await w.a.team('Light', [two])]
+    await w.a.eventTeam(w.event, sound, light)
+    expect(await names()).toEqual(['ivan isti (sound)', 'ivan  isti (light)'])
+    expect(await names(await w.a.memberNow(boss))).toEqual(['ivan isti'])
+    await w.assign(w.shift, [one, two])
+    expect((await getCrew(w.a.owner, w.event.id)).shifts[0]!.crew.map((c) => c.name)).toEqual(['Ivan Isti (Sound)', 'ivan  isti (Light)'])
+    expect((await getCrew(await w.a.memberNow(boss), w.event.id)).shifts[0]!.crew.map((c) => [c.name, c.mine])).toEqual([['Ivan Isti', true], ['ivan  isti', false]])
+    expect((await tryConfirm(w.a.owner, { eventId: w.event.id, version: (await w.a.run((tx) => tx.select().from(events).where(eq(events.id, w.event.id))))[0]!.version })).told.map((p) => p.name)).toEqual(['Ivan Isti (Sound)', 'ivan  isti (Light)'])
+    expect(await refused(w.assign(w.shift, [one]))).toMatchObject({ details: { people: ['Ivan Isti (Sound)'] } })
+    await w.confirm(w.event.id)
+    expect((await getAttention(w.a.owner, w.event.id))[0]!.causes).toMatchObject([{ kind: 'waiting', names: ['Ivan Isti (Sound)', 'ivan  isti (Light)'] }])
   })
 })
 

@@ -70,7 +70,10 @@ export async function rows<T>(tx: Tx, query: SQL, dates: (keyof T & string)[] = 
   })
 }
 
-/** PostgreSQL writes "2026-12-28 03:00:00+00"; JavaScript wants a T and minutes in the offset. */
+/**
+ * PostgreSQL writes "2026-12-28 03:00:00+00"; JavaScript wants a T and minutes in the offset. A year of five digits, from
+ * before the app refused wrong years, needs a sign and six digits.
+ */
 export function parseTimestamp(text: string): Date {
-  return new Date(text.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))
+  return new Date(text.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00').replace(/^\d{5,}/, (year) => `+${year.padStart(6, '0')}`))
 }

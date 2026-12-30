@@ -3,6 +3,7 @@ import { eventBulkItems, events, eventShifts, eventUnits, shiftAssignments } fro
 import { rows, type Tx } from '@/db/with-company'
 import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { stopsMoving } from '@/features/event-gear/groups'
+import { mergeEqualLines } from '@/features/event-gear/merge'
 import { gearClashes, type Clash } from '@/features/event-gear/queries'
 import { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
@@ -48,6 +49,7 @@ async function saveTimes(tx: Tx, event: EventNow, input: Input, details: Partial
       await tx.update(lines).set({ ownGearOutAt: from, ownGearBackAt: to }).where(inArray(lines.id, ids))
     }
   }
+  await mergeEqualLines(tx, event.id)
 
   const clashes = await gearClashes(tx, how.member, event.id)
   if (event.status === 'confirmed' && clashes.some(stopsMoving)) throw new AppError('gear_conflicts', { clashes: clashes.filter(stopsMoving) })

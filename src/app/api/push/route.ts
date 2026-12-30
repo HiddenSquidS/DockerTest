@@ -15,8 +15,9 @@ const handler = <S extends z.ZodType>(schema: S, run: (member: Member, input: z.
     try {
       await run(member, input.data)
     } catch (error) {
-      if (toAppError(error).code !== 'not_signed_in') throw error
-      return new Response(null, { status: 401 })
+      const { code } = toAppError(error)
+      if (code !== 'not_signed_in' && code !== 'invalid') throw error
+      return new Response(null, { status: code === 'invalid' ? 400 : 401 })
     }
     return new Response(null, { status: 204 })
   })

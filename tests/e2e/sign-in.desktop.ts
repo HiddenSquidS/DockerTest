@@ -8,6 +8,14 @@ test('a wrong password is explained; the owner lands on Home, an employee on My 
   await page.getByLabel('Password').fill('not the password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByText('do not match')).toBeVisible()
+  await page.getByRole('button', { name: 'Show' }).click()
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'text')
+  // Too many for this account ends after 15 minutes, too many from this network after one.
+  for (const [answer, text] of [[{ code: 'TOO_MANY_ATTEMPTS' }, 'Wait 15 minutes'], [{ message: 'Too many requests.' }, 'Wait a minute']] as const) {
+    await page.route('**/api/auth/sign-in/email', (route) => route.fulfill({ status: 429, json: answer }), { times: 1 })
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page.getByText(text)).toBeVisible()
+  }
   await signInAs(page, 'owner')
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 

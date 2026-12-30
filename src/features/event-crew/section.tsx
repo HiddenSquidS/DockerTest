@@ -16,6 +16,8 @@ import { AddShiftButton, EditShiftButton, type CrewEvent } from './shift-dialog'
 type T = Awaited<ReturnType<typeof getTranslations<'crew'>>>
 
 const PEOPLE_AT_FIRST = 8
+/** Rows that a long list shows only when asked for all: never someone who declined or is in two places at once */
+const isFolded = (person: CrewMember, i: number) => i >= PEOPLE_AT_FIRST && person.response !== 'declined' && !person.overlaps.some((o) => !o.allowed)
 
 /** The crew part of the event page. Reads its own data. A team leader plans their own people here, and nothing else (BR-19). */
 export async function CrewSection({ member, eventId }: { member: Member; eventId: string }) {
@@ -57,9 +59,9 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
             </div>
             {shift.crew.length ? (
               <FoldedList
-                className="divide-y divide-line max-lg:border-t max-lg:border-line"
-                rows={shift.crew.map((person) => <PersonRow key={person.employeeId} t={t} event={event} shift={shift} person={person} readOnly={!!readOnly} />)}
-                keep={shift.crew.map((person, i) => i < PEOPLE_AT_FIRST || person.response === 'declined' || person.overlaps.some((o) => !o.allowed))}
+                className="border-line max-lg:border-t [&>li]:border-line [&>li+li]:border-t"
+                rows={shift.crew.map((person, i) => <PersonRow key={person.employeeId} t={t} event={event} shift={shift} person={person} readOnly={!!readOnly} folded={isFolded(person, i)} />)}
+                folded={shift.crew.some(isFolded)}
               />
             ) : (
               <p className="text-soft lg:py-1">{t('shift.empty')}</p>
@@ -71,11 +73,11 @@ export async function CrewSection({ member, eventId }: { member: Member; eventId
   )
 }
 
-function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEvent; shift: CrewShift; person: CrewMember; readOnly: boolean }) {
+function PersonRow({ t, event, shift, person, readOnly, folded }: { t: T; event: CrewEvent; shift: CrewShift; person: CrewMember; readOnly: boolean; folded: boolean }) {
   const { overlaps, undelivered, ...plain } = person
   const { crew: _, ...times } = shift
   return (
-    <li className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 py-3 first:pt-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] lg:first:pt-1">
+    <li data-folded={folded || undefined} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 first:pt-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] lg:first:pt-1">
       <div className="min-w-0">
         <p className="font-medium wrap-anywhere">{person.name}</p>
         {person.duty && <p className="text-sm wrap-anywhere text-soft">{person.duty}</p>}
@@ -88,7 +90,7 @@ function PersonRow({ t, event, shift, person, readOnly }: { t: T; event: CrewEve
         <div key={o.key} className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-wait-ink">
           <p className="flex min-w-0 items-start gap-2">
             <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />
-            <span>
+            <span className="min-w-0">
               {t('overlap.mark', { other: overlapText(t, o) })}.
               {o.allowed && ` ${t('overlap.allowedBy', { name: o.allowed.by, at: formatDateTime(o.allowed.at, event.timeZone) })}.`}
             </span>

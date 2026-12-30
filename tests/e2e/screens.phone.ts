@@ -20,7 +20,7 @@ test('with the keyboard open, both pickers show several results', async ({ page 
   await page.goto(`/events/${event.id}`)
   const dialog = page.getByRole('dialog')
 
-  await page.getByRole('button', { name: 'Add equipment' }).tap()
+  await page.getByRole('button', { name: 'Add gear' }).tap()
   await dialog.getByRole('searchbox').fill(data.tag)
   for (const item of items) await expect(dialog.getByText(item.name)).toBeInViewport({ ratio: 1 })
   await dialog.getByRole('button', { name: 'Close' }).click()

@@ -42,6 +42,8 @@
 
 /* What is left of a phone's screen above its keyboard */
 @custom-variant short (@media (max-height: 520px));
+/* Where the menu stands on the left. Never on paper, which would keep an empty column. */
+@custom-variant rail (@media screen and (width >= 64rem));
 
 @layer base {
   :root { --toast-bottom: calc(4.5rem + env(safe-area-inset-bottom)); } /* above the menu at the bottom of small screens */
@@ -59,6 +61,9 @@
   @media (width >= 64rem) { h1 { font-size: 1.75rem; } }
   strong, b { font-weight: 600; }
   p, li, h1, h2, h3 { overflow-wrap: anywhere; } /* names and addresses can be one long word */
+  /* Letters can be set to twice their size on a phone (NFR-9): a word breaks before the page has to be scrolled sideways. */
+  body { overflow-wrap: break-word; }
+  .grid { grid-auto-columns: minmax(0, 1fr); }
   :is(h1, h2, h3):focus { outline: none; } /* focused only by the app, see KeepFocus */
   :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: var(--radius-input); }
   button:not(:disabled), [role='button'], summary, label:has(input:not(:disabled)) { cursor: pointer; }
@@ -67,6 +72,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* On paper: what is read, in its colours, without what is tapped. */
+@media print {
+  html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  nav, button, [role='search'], [data-sonner-toaster] { display: none !important; }
+  li:not(:has(li)), h2, h3 { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
 }
 
 /* Height of anything to tap or click: 44 px on touch screens (NFR-8). */

@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, type Tx } from '@/db/with-company'
+import { planningNames } from '@/features/people/namesakes'
 import { AppError } from '@/lib/errors'
 import { isManager, type Member } from '@/lib/permissions'
 
@@ -80,6 +81,12 @@ function toOverlap(member: Member, row: OverlapRow): Overlap {
   }
 }
 
+async function overlapsOf(tx: Tx, member: Member, found: OverlapRow[]) {
+  if (!found.length) return []
+  const nameOf = await planningNames(tx, member)
+  return found.map((row) => toOverlap(member, { ...row, full_name: nameOf(row.employee_id, row.full_name) }))
+}
+
 /**
  * Overlaps of the people on some shifts, seen from there: `shifts` picks the shifts `s`, `people` their assignments `a`.
  * `ahead`: only shifts that are not over. Also tells who allowed each one (query 5.6). It looks for shifts at the same
@@ -108,7 +115,7 @@ export async function findOverlaps(tx: Tx, member: Member, shifts: SQL, { ahead 
          order by p.full_name, p.id, s_starts_at, o_starts_at, o_id, s_id`,
     [...overlapDates, 'allowed_at'],
   )
-  return found.map((row) => toOverlap(member, row))
+  return overlapsOf(tx, member, found)
 }
 
 /** Nobody has allowed these yet. A pair is listed once, also if both its shifts were asked for. */
@@ -144,7 +151,7 @@ export async function confirmedOverlaps(tx: Tx, member: Member, eventId?: string
       join event_shifts o on o.id = pairs.other_shift_id join events oe on oe.id = o.event_id
      where ${seesEvent(member, sql`se.id`)} or ${seesEvent(member, sql`oe.id`)}
      order by p.full_name, p.id, s.starts_at, o.starts_at, o.id`, [...overlapDates])
-  return found.map((row) => toOverlap(member, row))
+  return overlapsOf(tx, member, found)
 }
 
 /** Call after saving: the overlaps these people now have on these shifts must all have been seen. */

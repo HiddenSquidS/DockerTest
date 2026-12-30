@@ -17,7 +17,7 @@
   },
   "before": "Before: {times}",
   "beforeElsewhere": "Before: {times}. Now {zone}.",
-  "duty": "Your role: {duty}",
+  "duty": "Your job: {duty}",
   "answer": {
     "accept": "Accept",
     "decline": "Decline",
@@ -59,8 +59,8 @@
     "crew": "Crew",
     "nobody": "Nobody yet",
     "you": "{name} (you)",
-    "gear": "Equipment",
-    "noGear": "No equipment is listed for this event.",
+    "gear": "Gear",
+    "noGear": "No gear is listed for this event.",
     "ownTimes": "Out {out}, back {back}",
     "quantity": "{count} ×",
     "call": "Call {company}"
@@ -86,11 +86,6 @@
       "computer": "Click the icon to the left of the web address, find Notifications and choose Allow. Then reload the page."
     },
     "unreadable": "There is news about your shifts. Open the app to read it."
-  },
-  "leaveForm": {
-    "title": "Leave this page?",
-    "text": "What you typed here is not saved yet.",
-    "leave": "Leave without saving"
   },
   "install": {
     "title": "Put the app on your phone",
@@ -120,7 +115,7 @@
     "name": "Name",
     "phone": "Phone",
     "phoneHintNoSms": "So that a manager can call you.",
-    "phoneHint": "For text messages about urgent changes only. To stop text messages, remove the number and save.",
+    "phoneHint": "For SMS about urgent changes only. To stop SMS, remove the number and save.",
     "email": "Email",
     "signInEmail": "You sign in with {email}.",
     "emailOther": "To change it, ask {company}:",

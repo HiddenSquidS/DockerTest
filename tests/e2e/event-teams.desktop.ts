@@ -69,7 +69,6 @@ test('the team filter adds up with the search and the views, and says when a tea
   await expect(main(page).getByRole('link', { name: `With ${tag}` })).toBeVisible()
   await expect(main(page).getByRole('link', { name: 'Ohrid Summer Stage' })).toHaveCount(0)
   await page.getByRole('searchbox').fill(tag)
-  await page.getByRole('button', { name: 'Search' }).click()
   await expect(page).toHaveURL(/[?&]q=/)
   await expect(main(page).getByRole('link', { name: `With ${tag}` })).toBeVisible()
   await expect(main(page).getByRole('link', { name: `Without ${tag}` })).toHaveCount(0)

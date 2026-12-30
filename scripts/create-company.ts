@@ -3,14 +3,25 @@ import { getCountries } from 'libphonenumber-js'
 import { Client } from 'pg'
 import { z } from 'zod'
 import { closePool } from '@/db/client'
+import { fullName } from '@/features/people/schemas'
+import { companyName } from '@/features/settings/schemas'
 import { AppError } from '@/lib/errors'
 import { normalizePhone } from '@/lib/phone'
+import { readProblem } from '@/lib/text'
 import { questions, reason, WrongAnswer } from './lib/ask'
 import { newCompany } from './lib/new-company'
 
 // Creates a company and its first owner (FR-ACC-2). There is no public sign-up.
-const { ask, askFor, close } = questions()
+const { askFor, close } = questions()
 const db = new Client({ connectionString: process.env.MIGRATOR_DATABASE_URL })
+
+/** With the limits of the app, which would refuse a longer one later */
+const readName = (schema: typeof fullName) => (answer: string) => {
+  const { data, error } = schema.safeParse(answer)
+  if (data) return data
+  const { max } = readProblem(error!.issues[0]!.message)
+  throw new WrongAnswer(max ? `This is too long. Use at most ${max} characters.` : 'Type a name.')
+}
 
 const readCountry = (answer: string) => {
   const code = answer.toUpperCase()
@@ -42,11 +53,11 @@ const readEmail = async (answer: string) => {
 
 try {
   await db.connect()
-  const name = await ask('Company name')
+  const name = await askFor('Company name', readName(companyName))
   const country = await askFor('Country, two letters', readCountry, 'MK')
   const timeZone = await askFor('Time zone', readTimeZone, 'Europe/Skopje')
   const contactPhone = await askFor('Phone number that crew can call', readPhone(country))
-  const ownerName = await ask("Owner's full name")
+  const ownerName = await askFor("Owner's full name", readName(fullName))
   const email = await askFor("Owner's email", readEmail)
   const password = randomBytes(12).toString('base64url')
   await newCompany({ name, country, timeZone, contactPhone, owner: { name: ownerName, email, password } })

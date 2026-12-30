@@ -1,5 +1,5 @@
 import { AppError, type ErrorCode } from '@/lib/errors'
-import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
+import { isTooLong, readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { addLocal, localShift } from '@/lib/time'
 
 // What moves along when an event's times change (FR-EVT-4). Pure, so that the form shows exactly what is saved.
@@ -32,6 +32,13 @@ export type FormTimes = { start: LocalTime; end: LocalTime; gearOut: LocalTime; 
 const passed = (at: string, now: Date) => new Date(at) <= now
 const written = (at: string, timeZone: string) => writeLocalTime(new Date(at), timeZone)
 export const sameTime = (a: LocalTime, b: LocalTime) => a.local === b.local && a.which === b.which
+
+/** A year is typed digit by digit: 0002, 0020 ... Until it has four, the date is not chosen yet. */
+export const isWhole = (at: LocalTime) => /^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d$/.test(at.local)
+function readTyped(at: LocalTime, timeZone: string): Date {
+  if (!isWhole(at)) throw new AppError('invalid')
+  return readLocalTime(at, timeZone)
+}
 
 /** "out": left, not back yet. "over": back, or the shift has ended. "started": a shift that is running. */
 export type Happened = 'out' | 'started' | 'over'
@@ -127,7 +134,7 @@ export function readTimes(was: EventTimes, input: TimesInput, now: Date): { chan
   const read = (saved: string, value: LocalTime, at: Omit<Problem, 'code'>): Date | undefined => {
     if (sameTime(value, written(saved, input.timeZone))) return undefined
     try {
-      return readLocalTime(value, input.timeZone)
+      return readTyped(value, input.timeZone)
     } catch (error) {
       problems.push({ ...at, code: error instanceof AppError ? error.code : 'invalid' })
       return undefined
@@ -149,13 +156,16 @@ export function readTimes(was: EventTimes, input: TimesInput, now: Date): { chan
   const moment = (value: Date | undefined, saved: string) => value ?? new Date(saved)
   const [s, e, o, b] = [moment(start, was.start), moment(end, was.end), moment(gearOut, was.gearOut), moment(gearBack, was.gearBack)]
   if (s >= e) problems.push({ key: 'end', code: 'event_times_order' })
+  else if ((start || end) && isTooLong(s, e)) problems.push({ key: 'end', code: 'time_too_long' })
   if (o > s) problems.push({ key: 'gearOut', code: 'event_times_order' })
   if (e > b) problems.push({ key: 'gearBack', code: 'event_times_order' })
   if (gearBack && gearBack < now) problems.push({ key: 'gearBack', code: 'gear_back_in_past' })
   items.forEach((item, i) => {
     const saved = input.items[i]!.was
     const at = { key: item.ids[0]!, side: 'to' as const }
-    if (moment(item.from, saved.from) >= moment(item.to, saved.to)) problems.push({ ...at, code: item.kind === 'shift' ? 'shift_times_order' : 'own_times_order' })
+    const [from, to] = [moment(item.from, saved.from), moment(item.to, saved.to)]
+    if (from >= to) problems.push({ ...at, code: item.kind === 'shift' ? 'shift_times_order' : 'own_times_order' })
+    else if (item.kind === 'shift' && (item.from || item.to) && isTooLong(from, to)) problems.push({ ...at, code: 'time_too_long' })
     else if (item.kind !== 'shift' && item.to && item.to < now) problems.push({ ...at, code: 'gear_back_in_past' })
   })
   return { changes, problems }
@@ -195,7 +205,7 @@ export function readNewTimes(input: NewTimes, company: { prepMinutes: number; re
   const problems: Problem[] = []
   const read = (key: EventKey, value: LocalTime | null) => {
     try {
-      return value && readLocalTime(value, input.timeZone)
+      return value && readTyped(value, input.timeZone)
     } catch (error) {
       problems.push({ key, code: error instanceof AppError ? error.code : 'invalid' })
       return null
@@ -206,6 +216,7 @@ export function readNewTimes(input: NewTimes, company: { prepMinutes: number; re
   const usual = usualGearTimes(start, end, company)
   const times = { start, end, gearOut: out ?? usual.gearOut, gearBack: back ?? usual.gearBack }
   if (start >= end) problems.push({ key: 'end', code: 'event_times_order' })
+  else if (isTooLong(start, end)) problems.push({ key: 'end', code: 'time_too_long' })
   if (times.gearOut > start) problems.push({ key: 'gearOut', code: 'event_times_order' })
   if (start < end && end > times.gearBack) problems.push({ key: 'gearBack', code: 'event_times_order' })
   if (times.gearBack < now) problems.push(back ? { key: 'gearBack', code: 'gear_back_in_past' } : { key: 'end', code: 'event_over' })

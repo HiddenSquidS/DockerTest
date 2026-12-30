@@ -7,7 +7,7 @@ export function CallLink({ company }: { company: Company }) {
   const t = useTranslations('me')
   return (
     <a href={`tel:${company.phone}`} className="inline-flex tap items-center gap-2 font-medium text-blue underline underline-offset-4">
-      <Phone aria-hidden className="size-5 shrink-0" /> <span>{t('event.call', { company: company.name })} <span className="num font-normal whitespace-nowrap">{formatPhone(company.phone)}</span></span>
+      <Phone aria-hidden className="size-5 shrink-0" /> <span>{t('event.call', { company: company.name })} <span className="num inline-block font-normal">{formatPhone(company.phone)}</span></span>
     </a>
   )
 }

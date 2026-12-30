@@ -11,7 +11,7 @@ import type { AppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
 import { messageLink } from '@/messages/links'
 import { readMessage } from '@/worker/read-message'
-import { crewSteps, plus, typed } from './crew-steps'
+import { crewSteps, deleteShiftNow, plus, typed } from './crew-steps'
 import { hoursFromNow, makeCompany } from './world'
 
 const refused = (run: Promise<unknown>) => run.then(() => expect.fail('should have been refused'), (e: unknown) => e as AppError)
@@ -59,7 +59,7 @@ const shiftActions = (m: Member, shift: Shift): Record<string, () => Promise<unk
   return {
     addShift: () => crew.addShift(m, { eventId: shift.eventId, name: 'X', ...times }),
     changeShift: () => crew.changeShift(m, { eventId: shift.eventId, shiftId: shift.id, name: 'X', ...times, was: was(shift), allowed: [] }),
-    deleteShift: () => crew.deleteShift(m, { eventId: shift.eventId, shiftId: shift.id }),
+    deleteShift: () => deleteShiftNow(m, { eventId: shift.eventId, shiftId: shift.id }),
   }
 }
 const allCodes = async (calls: Record<string, () => Promise<unknown>>) => Object.fromEntries(await Promise.all(Object.entries(calls).map(async ([name, call]) => [name, (await refused(call())).code] as const)))
@@ -358,7 +358,7 @@ describe('who hears of a "no"', () => {
     await answerShift(w.ana.member, { shiftId: shift.id, answer: 'declined', startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString(), place: 'City Park', address: null })
     const told = await w.a.run((tx) => tx.select().from(notifications).where(eq(notifications.kind, 'declined')))
     const names = new Map([[w.lea.id, 'lea'], [w.mia.id, 'mia'], [w.a.owner.employeeId, 'owner']])
-    const links = await Promise.all(told.map(async (n) => messageLink(await w.a.run((tx) => readMessage(tx, n.id)))))
+    const links = await Promise.all(told.map(async (n) => messageLink(await w.a.run((tx) => readMessage(tx, n.id, 'email')))))
     return { told: told.map((n) => names.get(n.employeeId)), links: links.map((l) => new URL(l).pathname.replace(event.id, 'ID')) }
   }
   const leave = (who: 'lea' | 'mia' | 'ana') => (w: World) => w.a.run((tx) => tx.delete(teamMembers).where(eq(teamMembers.employeeId, w[who].id)))

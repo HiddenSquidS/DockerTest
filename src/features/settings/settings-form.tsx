@@ -1,33 +1,47 @@
 'use client'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslations } from 'next-intl'
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import type { z } from 'zod'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Field, Input, Select } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
+import { useProblems } from '@/features/people/use-problems'
+import { formatPhone } from '@/lib/phone'
 import { saveSettings } from './actions'
-import { settingsSchema } from './schemas'
+import { settingsSchema, type SavedSettings } from './schemas'
 
 type Settings = z.infer<typeof settingsSchema>
-type Problem = Parameters<ReturnType<typeof useTranslations<'people.problems'>>>[0]
+const valuesOf = (saved: SavedSettings): Settings => ({ ...saved, contactPhone: formatPhone(saved.contactPhone), contactEmail: saved.contactEmail ?? '' })
 
-export function SettingsForm({ values, smsOn, timeZones, countries }: { values: Settings; smsOn: boolean; timeZones: string[]; countries: { code: string; label: string }[] }) {
+export function SettingsForm({ saved, smsOn, timeZones, countries }: { saved: SavedSettings; smsOn: boolean; timeZones: string[]; countries: { code: string; label: string }[] }) {
   const t = useTranslations('people.settings')
   const common = useTranslations('common')
-  const problems = useTranslations('people.problems')
-  const errorText = useTranslations('errors')
-  const { register, handleSubmit, formState: { errors } } = useForm<Settings>({ defaultValues: values, resolver: zodResolver(settingsSchema) })
-  const save = useAction(saveSettings, { done: common('saved') })
-  const problem = (field: keyof Settings) => errors[field]?.message && problems(errors[field].message as Problem)
+  const problems = useProblems()
+  const [was, setWas] = useState(saved) // what the form was opened with, then what it saved
+  const { register, handleSubmit, getValues, reset, formState: { errors, isDirty } } = useForm<Settings>({ defaultValues: valuesOf(saved), resolver: zodResolver(settingsSchema) })
+  const sent = useRef('')
+  const save = useAction((settings: Settings) => {
+    sent.current = JSON.stringify(getValues())
+    return saveSettings({ was, settings })
+  }, {
+    done: common('saved'),
+    onDone: (now) => {
+      setWas(now)
+      reset(valuesOf(now), { keepValues: JSON.stringify(getValues()) !== sent.current }) // typed on while it was being saved
+    },
+  })
+  useLeaveQuestion(isDirty, save.busy)
+  const problem = (field: keyof Settings) => problems(errors[field]?.message)
   const number = { type: 'number', min: 0, inputMode: 'numeric', className: 'num max-w-32' } as const
   return (
     <form method="post" noValidate onSubmit={handleSubmit(save.submit)}>
       <Group title={t('company')}>
         <Field label={t('name')} error={problem('name')}>{(p) => <Input {...p} {...register('name')} autoComplete="organization" />}</Field>
-        <Field label={t('contactPhone')} hint={t('contactPhoneHint')} error={errors.contactPhone?.message === 'phone_invalid' ? errorText('phone_invalid') : problem('contactPhone')}>{(p) => <Input {...p} {...register('contactPhone')} type="tel" />}</Field>
+        <Field label={t('contactPhone')} hint={t('contactPhoneHint')} error={problem('contactPhone')}>{(p) => <Input {...p} {...register('contactPhone')} type="tel" />}</Field>
         <Field label={t('contactEmail')} optional={common('optional')} hint={t('contactEmailHint')} error={problem('contactEmail')}>{(p) => <Input {...p} {...register('contactEmail')} type="email" />}</Field>
         <Field label={t('country')} hint={t('countryHint')}>
           {(p) => <Select {...p} {...register('country')}>{countries.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select>}

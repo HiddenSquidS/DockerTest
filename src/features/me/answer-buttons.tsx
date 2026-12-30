@@ -72,7 +72,7 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
   const button = (to: 'accepted' | 'declined', variant: 'primary' | 'danger' | 'secondary', text: string, icon: React.ReactNode) => (
     <Button
       variant={variant}
-      className={cn('px-2', to === 'declined' && 'col-start-2', pending && 'min-h-12 text-base')}
+      className={cn('px-2', to === 'declined' && '-col-end-1', pending && 'min-h-12 text-base')}
       busy={action.busy}
       disabled={offline}
       aria-label={t('answer.label', { action: text, shift: shift.name, times })}
@@ -91,7 +91,8 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
       {action.failure && isOldPage(action.failure.error) && (
         <Notice tone="warn">{action.failure.error === 'place_changed' ? t('refused.place_changed', { place: String(action.failure.details?.place) }) : action.message}</Notice>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Two columns, or one if letters are very large. "Decline" keeps its place, so that tapping twice cannot hit it. */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(max(7rem,40%),100%),1fr))] gap-3">
         {answer !== 'accepted' && button('accepted', pending ? 'primary' : 'secondary', pending ? t('answer.accept') : t('answer.acceptInstead'), pending && <Check aria-hidden />)}
         {answer !== 'declined' && button('declined', 'danger', pending ? t('answer.decline') : t('answer.declineInstead'), pending && <X aria-hidden />)}
       </div>

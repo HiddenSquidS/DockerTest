@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
@@ -7,6 +8,13 @@ const control =
 export const Input = ({ className, ...props }: ComponentProps<'input'>) => <input className={cn(control, className)} {...props} />
 export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) => <textarea rows={3} className={cn(control, className)} {...props} />
 export const Select = ({ className, ...props }: ComponentProps<'select'>) => <select className={cn(control, 'chevron appearance-none truncate pr-9', className)} {...props} />
+
+export const SearchInput = ({ className, ...props }: ComponentProps<'input'>) => (
+  <div className={cn('relative w-full', className)}>
+    <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-soft" />
+    <Input type="search" className="pl-9" {...props} />
+  </div>
+)
 
 export function Checkbox({ label, hint, className, ...props }: ComponentProps<'input'> & { label: ReactNode; hint?: ReactNode }) {
   return (

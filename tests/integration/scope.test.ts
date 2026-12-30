@@ -357,6 +357,10 @@ describe('another event stands in the way', () => {
     const seen = await getAttention(w.limited)
     w.hides(seen)
     expect(told(seen)).toEqual(['Open stage: Ana Band'])
+    // Zoe is on the crew they see. That she does not know is all: no number, no shift, nothing to mark.
+    const zoe = seen.flatMap((e) => e.causes).filter((c) => c.kind === 'unreached')
+    expect(zoe).toEqual([{ kind: 'unreached', employeeId: w.zoe.id, name: 'Zoe Light', shiftIds: [mine.id] }])
+    expect(seen.flatMap((e) => e.causes).filter((c) => c.kind === 'waiting')).toEqual([])
     expect(JSON.stringify(seen)).not.toContain('70222222')
 
     const messages = (eventId: string, employeeId: string) => w.c.run((tx) => tx.select().from(notifications).where(and(eq(notifications.eventId, eventId), eq(notifications.employeeId, employeeId))))

@@ -12,7 +12,7 @@ import { deactivatePerson, reactivatePerson } from '@/features/people/service'
 import { AppError } from '@/lib/errors'
 import { writeLocalTime } from '@/lib/local-time'
 import type { Member } from '@/lib/permissions'
-import { plus } from '../crew-steps'
+import { deleteShiftNow, plus } from '../crew-steps'
 import { hoursFromNow } from '../world'
 import { byId, closesAt, type Company, type State } from './state'
 
@@ -134,7 +134,7 @@ export function actions(company: Company, { people, stock, previews }: { people:
     }],
     'delete a shift': [1, (by, s) => {
       const shift = pickRow(s, s.shifts)
-      return shift && crew.deleteShift(by, { eventId: shift.eventId, shiftId: shift.id })
+      return shift && deleteShiftNow(by, { eventId: shift.eventId, shiftId: shift.id })
     }],
     'assign people': [12, (by, s) => {
       const event = pickEvent(s)
@@ -200,8 +200,9 @@ export function actions(company: Company, { people, stock, previews }: { people:
     }],
 
     'take a unit out of service, or bring it back': [2, (by, s) => {
-      const { id, status } = pick(s.units)
-      return status === 'in_service' ? inventory.takeOutOfService(by, { id, condition: 'worn', notes: 'Hums' }) : inventory.returnToService(by, { id, condition: 'good', notes: null })
+      const was = pick(s.units)
+      const { id, status } = was
+      return status === 'in_service' ? inventory.takeOutOfService(by, { id, was, condition: 'worn', notes: 'Hums' }) : inventory.returnToService(by, { id, was, condition: 'good', notes: null })
     }],
     'retire a unit': [0.4, (by, s) => inventory.retireUnit(by, { id: pick(s.units).id })],
     'count the pieces': [1, (by) => inventory.setCount(by, { id: pick(stock.filter((i) => !i.units)).id, quantity: number(2, 13) })],

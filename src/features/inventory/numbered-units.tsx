@@ -12,8 +12,10 @@ type Numbered = { prefix: string; start: string; count: string }
 /** Units labelled with running numbers, "MIC-01" to "MIC-12", for a new item and for adding more to one. */
 export function useNumberedUnits(first: Numbered) {
   const [numbered, setNumbered] = useState(first)
-  const labels = numberedLabels(numbered.prefix, numbered.start, Number(numbered.count))
-  return { numbered, setNumbered, units: labels.map((assetLabel) => ({ assetLabel, serialNumber: '' })) }
+  const labels = numberedLabels(numbered.prefix, numbered.start, numbered.count)
+  // An empty number says nothing yet.
+  const wrong = !labels.length && numbered.count.trim() !== '' && numbered.start.trim() !== ''
+  return { numbered, setNumbered, wrong, units: labels.map((assetLabel) => ({ assetLabel, serialNumber: '' })) }
 }
 
 export function NumberedFields({ value, onChange, countFirst }: { value: Numbered; onChange: (value: Numbered) => void; countFirst?: boolean }) {

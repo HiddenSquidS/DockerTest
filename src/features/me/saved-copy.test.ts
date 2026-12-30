@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { isUsable } from './saved-copy'
+import { expect, test, vi } from 'vitest'
+import { forgetCopy, isUsable } from './saved-copy'
 import { ownShifts, type MyEvent } from './types'
 
 const copy = { person: 'ana', savedAt: '2027-03-01T10:00:00.000Z', company: { name: 'x', phone: '+38970111222' }, events: [] }
@@ -11,6 +11,20 @@ test('a saved copy is shown for 14 days, and only to the person it belongs to', 
   expect(isUsable(copy, 'ana', saved + 14 * day)).toBe(false)
   expect(isUsable(copy, 'ben', saved)).toBe(false)
   expect(isUsable(copy, null, saved)).toBe(false)
+})
+
+test('at sign-out the messages still shown on the phone go too, also if storing is blocked', async () => {
+  const closed: string[] = []
+  const shown = ['Shift time changed', 'Event cancelled'].map((title) => ({ close: () => closed.push(title) }))
+  vi.stubGlobal('window', { caches: { delete: () => Promise.reject(new Error('blocked')) } })
+  vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ getNotifications: async () => shown }) } })
+  await forgetCopy()
+  expect(closed).toEqual(['Shift time changed', 'Event cancelled'])
+  for (const without of [{}, { serviceWorker: { getRegistration: async () => undefined } }]) {
+    vi.stubGlobal('navigator', without)
+    await expect(forgetCopy()).resolves.toBeUndefined()
+  }
+  vi.unstubAllGlobals()
 })
 
 test('own shifts: soonest first, without those that ended since the copy was saved; cancelled ones stay', () => {

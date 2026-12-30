@@ -32,7 +32,8 @@ The service worker (offline reading, push) runs only in the production build, no
 - `src/components/ui`: basic parts. Use them instead of writing new ones; extend them if something is missing.
 - `src/components/link.tsx`: use this `Link` instead of `next/link`. It shows that the next page is on its way.
 - An action goes from a component through `src/lib/send-action.ts` to `src/app/api/actions` and its handler. There are no Next.js Server Actions; `tech-stack.md`, section 5, says why. A new feature is added to the list in that route.
-- `src/components/use-filter.ts`: for filters and searches that live in the address. On a slow connection a second choice adds to the first.
+- `src/components/use-filter.ts`: for filters and searches that live in the address. On a slow connection a second choice adds to the first. `use-typed-search.ts` beside it is for the search field.
+- `src/components/leave.ts`: a page with a full form calls `useLeaveQuestion()`, so that it asks before it is left. So does the form in a dialog with something to type; put it in a component of its own inside `<Dialog>`, and the dialog asks before it closes. `allSaved()` goes before opening the next page after saving.
 - `src/worker` takes messages from the queue, `src/messages` writes their text, `src/channels` hands them to email, push and the SMS provider.
 - `src/db`, `src/lib`: shared code. `messages/en/*.json`: all text, one file per area.
 - `drizzle`: the migrations. `db/init`: the database roles. `scripts`: commands for the developer and the server. `deploy`: scripts that run on the server, see `operations.md`.

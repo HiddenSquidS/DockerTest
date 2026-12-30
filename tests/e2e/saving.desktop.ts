@@ -58,8 +58,8 @@ test('every answer is cut off: the page says that it does not know, and pressing
 test('gear: a cut connection adds the quantity once; adding the same again afterwards adds it again', async ({ page, line }) => {
   const cable = await data.pieces('Cut cable', 60)
   await page.goto(`/events/${await data.event('Cut gig', 'confirmed', 1500, 1504)}`)
-  await page.getByRole('region', { name: 'Equipment' }).getByRole('button', { name: 'Add equipment' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  await page.getByRole('region', { name: 'Gear' }).getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add gear' })
   const add = dialog.getByRole('button', { name: `Add ${cable.name}` })
   const how = dialog.getByLabel(`How many ${cable.name}`)
   await dialog.getByRole('searchbox').fill(cable.name)
@@ -135,6 +135,7 @@ test('a dialog without an answer can be closed, and the page still works', async
   await dialog.getByRole('button', { name: 'Add shift' }).click()
   await expect(dialog.getByText(unknown)).toBeVisible({ timeout: 30_000 })
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Leave without saving' }).click()
   await expect(dialog).toBeHidden()
   await expect(crew.getByRole('heading', { name })).toBeVisible() // it was saved, and closing the dialog shows it
   expect(await count('event_shifts', name)).toBe(1)
@@ -155,8 +156,8 @@ test('without a connection nothing is sent, and the page says so', async ({ page
 test('two items without an answer: adding the second does not make the first one count as new', async ({ page, line }) => {
   const [one, two] = [await data.pieces('Lost one', 60), await data.pieces('Lost two', 60)]
   await page.goto(`/events/${await data.event('Two rows gig', 'confirmed', 1700, 1704)}`)
-  await page.getByRole('region', { name: 'Equipment' }).getByRole('button', { name: 'Add equipment' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  await page.getByRole('region', { name: 'Gear' }).getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add gear' })
   await dialog.getByRole('searchbox').fill(`Lost ${data.tag}`)
   const add = (item: { name: string }) => dialog.getByRole('button', { name: `Add ${item.name}` })
   line.fail('dropped', ACTIONS)
@@ -259,9 +260,9 @@ test('two shifts at once, allowed without an answer: adding the person again is 
 test('a running event: closing the picker shows gear whose answer got lost', async ({ page, line }) => {
   const cable = await data.pieces('Late cable', 60)
   await page.goto(`/events/${await data.event('Running gig', 'confirmed', -5, 40)}`)
-  const gear = page.getByRole('region', { name: 'Equipment' })
-  await gear.getByRole('button', { name: 'Add equipment' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  const gear = page.getByRole('region', { name: 'Gear' })
+  await gear.getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add gear' })
   await dialog.getByRole('searchbox').fill(cable.name)
   await dialog.getByLabel(`How many ${cable.name}`).fill('5')
   line.fail('dropped', ACTIONS)

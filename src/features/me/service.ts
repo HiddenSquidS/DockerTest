@@ -6,6 +6,7 @@ import { AppError } from '@/lib/errors'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import type { Member } from '@/lib/permissions'
 import { normalizePhone } from '@/lib/phone'
+import { requireUnchanged } from '@/lib/unchanged'
 import { placeText } from '@/messages/message'
 import type { AnswerInput, PasswordInput, ProfileInput, PushInput } from './schemas'
 
@@ -67,10 +68,15 @@ const tellWhoAssigned = (tx: Tx, member: Member, shiftId: string) =>
       from said_no a join employees m on m.id <> a.employee_id and m.deactivated_at is null
      where m.id in (select id from planner) or m.role = 'owner' and not exists (select from planner)`)
 
-export function updateProfile(member: Member, { fullName, phone }: ProfileInput): Promise<void> {
+/** Returns what is saved now: the `was` of the next save. */
+export function updateProfile(member: Member, { was, fullName, phone }: ProfileInput): Promise<ProfileInput['was']> {
   return withCompany(member.companyId, member.userId, async (tx) => {
+    const saved = { fullName: employees.fullName, phone: employees.phone }
+    const [me] = await tx.select(saved).from(employees).where(eq(employees.id, member.employeeId)).for('update')
+    requireUnchanged(was, me!)
     const [company] = await tx.select({ country: companies.country }).from(companies).where(eq(companies.id, member.companyId))
-    await tx.update(employees).set({ fullName, phone: normalizePhone(phone, company!.country) }).where(eq(employees.id, member.employeeId))
+    const [now] = await tx.update(employees).set({ fullName, phone: normalizePhone(phone, company!.country) }).where(eq(employees.id, member.employeeId)).returning(saved)
+    return now!
   })
 }
 
@@ -86,7 +92,7 @@ export async function changePassword(member: Member, { current, next }: Password
     await auth.api.changePassword({ headers, body: { currentPassword: current, newPassword: next } })
   } catch (error) {
     const code = (error as { body?: { code?: string } }).body?.code
-    if (code === 'INVALID_PASSWORD') throw new AppError('wrong_password')
+    if (code === 'INVALID_PASSWORD' || code === 'PASSWORD_TOO_LONG') throw new AppError('wrong_password') // the new one was measured before
     if (code === 'PASSWORD_TOO_SHORT') throw new AppError('password_short')
     throw error
   }

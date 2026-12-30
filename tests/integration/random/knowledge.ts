@@ -23,6 +23,9 @@ type Need = 'come' | 'other times' | 'answer again' | 'stay away'
 export function makeKnowledge(company: Company, random: Random) {
   const shifts = new Map<string, Belief>() // "person/shift"
   const places = new Map<string, string>() // "person/event"
+  /** All the times a person was ever told, and up to which change a channel has told someone about a shift */
+  const heard = new Map<string, { startsAt: Date; endsAt: Date }[]>()
+  const saidUntil = new Map<string, string>()
   /** "+ 2 more" in a push or SMS says that there is more, but not what */
   const hinted = new Set<string>()
   /** Shifts someone was taken off by being deactivated. The app tells them nothing about it, so nothing is checked. */
@@ -36,7 +39,9 @@ export function makeKnowledge(company: Company, random: Random) {
   }
   const learn = (key: string, belief: Belief | null) => {
     forget(key)
-    if (belief) shifts.set(key, belief)
+    if (!belief) return
+    shifts.set(key, belief)
+    heard.set(key, [...(heard.get(key) ?? []), { startsAt: belief.startsAt, endsAt: belief.endsAt }])
   }
 
   /** The person reads a text. What the message object holds counts only if the text says it. */
@@ -57,8 +62,11 @@ export function makeKnowledge(company: Company, random: Random) {
       // A shift that was over may have been corrected without a word.
       if (believed && believed.endsAt > new Date() && c.was && (off || (c.kind === 'times_changed' && +believed.startsAt !== +c.now!.startsAt)) && +c.was.startsAt !== +believed.startsAt)
         problems.push(`${channel} (${c.kind}) names old times the person does not know`)
+      if (c.kind === 'times_changed' && !(believed && believed.endsAt <= new Date()) && !heard.get(key)?.some((t) => +t.startsAt === +c.was!.startsAt && +t.endsAt === +c.was!.endsAt)) problems.push(`${channel} names old times the person was never told`)
       if (channel === 'email' || c === first) {
         if (c.kind === 'location_changed') continue
+        if (saidUntil.get(`${channel}/${key}`) === message.upTo) problems.push(`${channel} (${c.kind}) says the same again`)
+        saidUntil.set(`${channel}/${key}`, message.upTo)
         if (!said(c)) problems.push(`${channel} (${c.kind}) does not say the times: ${text}`)
         learn(key, off ? null : { ...(({ startsAt, endsAt }) => ({ startsAt, endsAt }))(c.now!), yes: !c.needsAnswer })
       } else if (/^(Event cancelled|Cancelled:)/.test(text)) forget(key)
@@ -105,7 +113,8 @@ export function makeKnowledge(company: Company, random: Random) {
     },
 
     hoursPass(hours: number) {
-      for (const b of shifts.values()) for (const k of ['startsAt', 'endsAt'] as const) b[k] = new Date(+b[k] - hours * 3_600_000)
+      saidUntil.clear() // the messages are older now
+      for (const b of [...shifts.values(), ...[...heard.values()].flat()]) for (const k of ['startsAt', 'endsAt'] as const) b[k] = new Date(+b[k] - hours * 3_600_000)
     },
 
     /** When this person still means to come to a shift that is over by its real times */

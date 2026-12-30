@@ -5,6 +5,7 @@ import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
 import { Tag } from '@/components/ui/feedback'
 import { Panel } from '@/components/ui/page'
+import { ZoneName } from '@/components/zone-note'
 import { overlapText } from '@/features/event-crew/overlap-text'
 import { AllowOverlapButton } from '@/features/event-crew/person-dialog'
 import { ClashText } from '@/features/event-gear/clash-text'
@@ -60,13 +61,13 @@ async function EventLine({ event }: { event: AttentionEvent }) {
   return (
     <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <Link href={`/events/${event.id}`} className="tap-text min-w-0 wrap-anywhere text-blue hover:underline">{event.name}</Link>
-      <span className="num text-sm font-normal text-soft">{formatRange(event.startsAt, event.endsAt, event.timeZone)}</span>
+      <span className="num text-sm font-normal text-soft">{formatRange(event.startsAt, event.endsAt, event.timeZone)}<ZoneName timeZone={event.timeZone} at={event.startsAt} /></span>
       {event.status !== 'confirmed' && <Tag look={event.status}>{common(event.status)}</Tag>}
     </h3>
   )
 }
 
-const looks = { message: 'stop', declined: 'stop', replace: 'stop', clash: 'stop', overlap: 'wait', waiting: 'wait' } as const
+const looks = { message: 'stop', unreached: 'stop', declined: 'stop', replace: 'stop', clash: 'stop', overlap: 'wait', waiting: 'wait' } as const
 
 async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; cause: Cause; onItsPage: boolean }) {
   const t = await getTranslations('crew.attention')
@@ -115,6 +116,9 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
       text = <ClashText clash={cause.clash} event={{ id: event.id, timeZone: event.timeZone, confirmed: false }} />
       action = openGear
       break
+    case 'unreached':
+      text = t('unreached', { name: cause.name })
+      break
     case 'message':
       text = (
         <>
@@ -142,10 +146,10 @@ async function CauseRow({ event, cause, onItsPage }: { event: AttentionEvent; ca
       action = <ToldButton notificationIds={cause.notificationIds} name={cause.name} />
   }
   return (
-    <li className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 py-3 last:pb-0 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto]">
-      <div className="max-sm:self-center"><Tag look={looks[cause.kind]}>{t(`tag.${cause.kind}`)}</Tag></div>
-      <div className="min-w-0 wrap-anywhere max-sm:col-span-2">{text}</div>
-      <div className={cn('flex flex-wrap items-start gap-2 sm:-my-1 sm:justify-end', cause.kind === 'overlap' ? 'max-sm:col-span-2' : 'max-sm:col-start-2 max-sm:row-start-1')}>{action}</div>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 last:pb-0 sm:grid sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:items-start">
+      <div className="max-sm:grow"><Tag look={looks[cause.kind]}>{t(`tag.${cause.kind}`)}</Tag></div>
+      <div className="min-w-0 wrap-anywhere max-sm:order-1 max-sm:w-full">{text}</div>
+      {action && <div className={cn('flex flex-wrap items-start gap-2 sm:-my-1 sm:justify-end', cause.kind === 'overlap' && 'max-sm:order-1')}>{action}</div>}
     </li>
   )
 }

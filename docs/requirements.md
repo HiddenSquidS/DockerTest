@@ -32,6 +32,7 @@ Status: agreed with the owner. Section 9 lists the defaults we chose; each can s
 | Bulk item | An item tracked only as a total count |
 | Team | A named group of people, for example "Sound crew". A person can be in several |
 | Shift | A named working time on an event, for example "Stage set-up, Fri 08:00-12:00". People are assigned to shifts |
+| Gear | The equipment. The screens and messages use only this word for it |
 | Gear out / gear back | When equipment leaves stock and when it can be used again. Each event has one pair, used by all its gear |
 | Own times | Different gear-out and gear-back times for one line of the gear list |
 | Gear window | From gear out to gear back: the event's, or the line's own |
@@ -83,10 +84,10 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - A limited manager (BR-18) can neither invite someone who leads a team that is not among the manager's own, nor change their email: with that person's login they would see events and people that are hidden from them. The person page says so before they try, without naming the team, and sends them to an owner.
 - If the invitation email cannot be sent, the manager sees that at once and can copy the link instead.
 - Accepting it connects the login to the existing person record, so past and future shifts are kept.
-- One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company.
+- One email address can have only one login on the server. An invitation to an address that already has one is refused when it is accepted, with a message to contact the company. If the login belongs to someone in the same company, the manager is told at once and no invitation is made; about other companies nothing is said.
 
 **FR-ACC-4 Sign in, sign out, reset password [A].** Email and password.
-- A reset link works once and expires after 1 hour. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
+- A reset link works once and expires after 1 hour; one that no longer works says so when it is opened. A new password, set by a link or in the profile, ends all other links. The page does not reveal whether an email has an account.
 - Resetting the password signs the person out and stops push on all devices. A device gets push again after the next sign-in there.
 - Changing the password in the profile signs out all other devices.
 - A new password, set by a link or in the profile, also disconnects Google (FR-ACC-7), because someone else could have connected their account on an unlocked phone; only a first password leaves the account that the invitation was accepted with.
@@ -115,6 +116,8 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 **FR-INV-1 Manage items [U].** A manager creates, edits, finds, archives and restores items.
 - Required: name, group (**Musical** or **Miscellaneous**), and tracking method. Optional: category, brand, model, notes.
 - Categories (for example "Guitars", "Cables") are the company's own list.
+- If there is an item with the same name already, the app says so once before it creates a second one.
+- If someone else has changed an item or a unit since the form was opened, saving is refused with a message to reload. Nothing is silently overwritten.
 - A new item can bring its first units along: how many, and what their labels start with. "Create and add another" keeps group, category and tracking method for the next item.
 
 **FR-INV-2 Tracking method chosen per item [D].** Individual units, or bulk count.
@@ -137,8 +140,9 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-1 Schedule an event [U].** Required: name, location, start and end date and time.
 - Location is a place name plus an optional address. The address opens in the phone's map app.
-- Optional: gear-out time, gear-back time, notes (labelled "Visible to crew").
+- Optional: gear-out time, gear-back time, notes (labelled "Visible to crew"). The crew can tap web addresses in them.
 - An event can last past midnight or several days.
+- A time whose year is wrong is refused, for events, shifts and gear alike: before 2000, more than 10 years from now, or an event or shift of more than a year.
 
 **FR-EVT-2 Time zone [A].** Each event has its own time zone, starting from the company default. Times are always shown in the event's zone, and the zone is named if the viewer's device uses another. The event page also names it if it is not the company's.
 - A local time that does not exist because clocks go forward is refused. A time that occurs twice because clocks go back asks which one is meant.
@@ -160,7 +164,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EVT-5 Cancel and restore [A].** Follows BR-7 and BR-8. Events are never deleted.
 
-**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location. An event lasting several days appears on each of its days in the month view. Tentative events are clearly marked. An event that was called off shows "Gear still out" instead of "On now", "Confirmed" or how its crew stands, here and wherever else it is listed (BR-7); once none of its gear is out any more, "Called off". Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
+**FR-EVT-6 Browse events [A].** An upcoming list (open events, including those running now), a past list (closed events) and a month view, with search by name or location that filters while typing. An event lasting several days appears on each of its days in the month view. On a phone, a tap on a day leads to its events in the list below the month. Tentative events are clearly marked. An event that was called off shows "Gear still out" instead of "On now", "Confirmed" or how its crew stands, here and wherever else it is listed (BR-7); once none of its gear is out any more, "Called off". Cancelled events are hidden unless requested; a search that finds only cancelled ones says so.
 
 **FR-EVT-7 "Needs attention" list [A].** On the home page for all open events, soonest first, and on the page of each event, with any of these causes:
 
@@ -179,19 +183,21 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
   - They never knew of the shift, or it was over and is now moved ahead: the question whether they can work it. If they are not on it any more either, nothing.
   - Moved and moved back: nothing, but if their yes was undone by it, the question again. If no answer came for a message in between, it may have arrived after all, so they are told the times again.
   - The event is at another place than the one they know, and they have a shift ahead: the new and the old place.
+- If the person is on the crew but not in the teams of a limited manager (BR-18), that manager sees only that they were not reached.
 - A person has one entry per event with all of this. It is not listed as unanswered too. It waits up to 10 minutes while a newer message about the same shift is being sent.
 - Crew causes also leave the list when the shift ends. Nothing can be dismissed without one of these steps.
 
 ### 3.4 Crew and teams
 
-**FR-CREW-1 Manage employees [U].** Create, edit, deactivate and reactivate. Required: name. Optional: email, phone, notes (managers only). Email is required to invite.
+**FR-CREW-1 Manage employees [U].** Create, edit, deactivate and reactivate. Required: name. Optional: email, phone, notes (managers only). Email is required to invite. If someone else, or the person in their own profile, has changed the same details since the form was opened, saving is refused with a message to reload, so that no old number or role comes back. The same goes for the profile and the company settings.
 
 **FR-CREW-2 Plan shifts [D].** An event has any number of named shifts, each with a start and end, so that different crews can work at different times.
 - A shift can lie before, during or after the event. One outside the event's gear times is pointed out, not refused [A].
 - For the first shift the form suggests "Whole event", from gear out to gear back [A].
-- A shift can be deleted. Crew who had been asked are told that it is cancelled.
+- A shift can be deleted. Crew who had been asked are told that it is cancelled. If someone else changed the shift or its crew meanwhile, it is not deleted, and the manager sees who would be told now.
 
 **FR-CREW-3 Assign people to shifts [U][D].** One or more people per shift, each with an optional role such as "Sound" (free text). Several shifts can be picked for one person in one step.
+- Two people with the same name are told apart wherever they are planned: by their teams, else by phone number or email [A].
 - One person can work several shifts, but appears at most once on each. Inactive people cannot be assigned, and nobody can be added to a shift that is over.
 - Every new assignment starts as **pending**. On a tentative event it is marked "not asked yet".
 - If the person has neither an email address nor a device with push, the form says that the app reaches them only by SMS, and only for urgent messages, or not at all without a phone number or while SMS is off. The manager then has to call [A].
@@ -236,7 +242,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 
 **FR-EQP-4 Own times for a line [D].** Each line uses the event's gear-out and gear-back times unless the manager gives it its own, for example the PA on Friday and the guitars on Saturday. The rules are in BR-1.
 - The gear list shows clearly which lines have their own times.
-- "Use the event's times" removes them again.
+- "Use the event's times" removes them again. If lines of one bulk item then have the same times, they become one line with all the pieces.
 
 **FR-EQP-5 No overbooking [D].** The database refuses any change that would break BR-2 or BR-3 on confirmed events.
 - 20 different events with overlapping windows request the same unit at the same moment: exactly 1 succeeds. The same when 20 tentative events holding one unit are confirmed at the same moment.
@@ -272,6 +278,7 @@ Everything here is in v1. "Manager" means owner or manager unless stated otherwi
 - A failed message never blocks or undoes the change. It is retried for 24 hours. Beside that person on the event page, managers see per channel "not delivered yet, the app keeps trying" from the first failure, and "not delivered" once it is given up. A missing email address, phone number or device is shown as "not possible".
 - Before confirming, moving, editing or cancelling, the manager sees who gets a message, whether an SMS goes out, and separately whom the app cannot reach, with their phone number, to call them. "2 people are told" counts only those who get a message.
 - **A message that is no longer true is not sent.** This is checked just before every attempt. Examples: a time change after the event was cancelled, a request after the person was taken off or has answered, or a cancellation after the event was confirmed again. A cancellation still goes out if the event was only restored, because the crew are not expected until it is confirmed again. It also goes to someone whom no request reached as far as the app knows.
+- **Several changes that waited are told once per channel**, as they stand now, with the times the person last knew and never a time they were not told. Each channel tells a change, even if another already has.
 - What no message has told a crew member appears in "Needs attention" (FR-EVT-7), so that someone can call. This includes a new place that did not fit into an SMS. Urgent ones appear after 10 minutes [A], while the app keeps trying. Others appear once every channel has failed or is not possible, for example a helper with only a phone number who is assigned weeks ahead.
 
 **FR-NOT-3 Phone numbers [A].** Stored with country code, for example +38970123456, because SMS needs it. A local number such as 070 123 456 is completed with the company's country code (+389). Anything else is refused with an example.
@@ -306,7 +313,9 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 
 **FR-PWA-3 Read own shifts offline [A].** See section 6.
 
-**FR-PWA-4 Updates [A].** A new version loads the next time the app is opened. A form being filled in is never reloaded without asking.
+**FR-PWA-4 Updates [A].** A new version loads the next time the app is opened. A form being filled in is never reloaded without asking: if the app was updated meanwhile, a message says so and offers to reload. Otherwise the page loads again a few seconds after something was saved, so that the message about it can be read.
+
+**FR-PWA-6 Nothing typed is lost by accident [A].** Reloading, closing or leaving a page with a full form asks first while something in it is typed and not saved. So does closing a window with Escape, the cross or Back. Browsers that do not let a page ask on Back (Safari before 26.2) leave at once. On Android, Back closes an open dialog first.
 
 **FR-PWA-5 Push on each device [D].** The app asks for permission only after the person taps "Turn on notifications", because a refusal is hard to undo. Tapping a push message opens the event, or "My shifts" if the person no longer has a shift on it. Links in emails and SMS do the same, also if the person has to sign in first.
 - On iPhone, push works only after the app is added to the home screen. The app says so in that step.
@@ -444,10 +453,10 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 | NFR-3 | Hosting [D] | Self-hosted with Docker on one server with 2 CPU cores and 4 GB memory. One documented command to start, one to update |
 | NFR-4 | Uptime | Target 99.5% a month (about 3.6 hours down). An update may cause up to 5 minutes of downtime |
 | NFR-5 | Backup | Automatic daily database backup, a copy kept off the server, 14 days retained. At most 24 hours of data lost; restored within 4 hours. A test restore passes before launch |
-| NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords at least 12 characters and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
+| NFR-6 | Security | HTTPS only (a PWA needs it too). Passwords 12 to 128 characters, not only spaces, and stored hashed. Sign-in limited to 10 failed tries per account per 15 minutes. Sessions end after 30 days without use |
 | NFR-7 | Personal data | Store only name, email, phone and notes on people. Never written to logs. No IP address or browser is kept with a sign-in, and ended sessions are deleted daily. The email and SMS providers and the phone makers' push services receive only what is needed to deliver a message, and Google only what FR-CAL names, for those who connect it. A documented server command removes a former employee's personal details but keeps event history |
 | NFR-8 | Devices | Computers: latest two versions of Chrome, Edge, Firefox and Safari. iPhone: Safari on iOS 16.4 or later (needed for push). Android: latest two versions of Chrome |
-| NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. Phone buttons at least 44 x 44 px. State never shown by colour alone |
+| NFR-9 | Accessibility | WCAG 2.1 AA for main tasks. With letters of twice the size, a phone page need not be scrolled sideways. Phone buttons at least 44 x 44 px. State never shown by colour alone |
 | NFR-10 | Language | English at launch. All interface text in translation files; dates and numbers formatted by locale. Lists of names follow the Macedonian alphabet |
 | NFR-11 | Traceability | For events, shifts, bookings and answers, the system stores who changed what, and when |
 | NFR-12 | Monitoring | Health check addresses for the app and for waiting messages, so that a stopped message worker is noticed within minutes, and an error log the operator can read. Messages on all three channels leave within 2 minutes under normal conditions |
@@ -464,7 +473,7 @@ Only offered if the server has been set up for Google. The rules are in BR-20.
 | The signal is too weak or breaks off, or the server or its database is down | Waiting is visible and ends: a page that does not come, or comes only in part, gives way to the saved copy, an answer to a message that there was no reply. The saved copy is replaced only by a real answer of the app |
 | Past events, inventory, manager screens | Need a connection |
 | Signal returns | Data refreshes by itself and the banner disappears |
-| Sign out, or access removed | Saved data is deleted at sign-out, or at the next contact with the server if access was removed. It is never shown when older than 14 days |
+| Sign out, or access removed | Saved data and the notifications still shown are deleted at sign-out, or at the next contact with the server if access was removed. It is never shown when older than 14 days |
 
 The phone's system can clear saved data to free space, so offline reading is a convenience, not a guarantee.
 

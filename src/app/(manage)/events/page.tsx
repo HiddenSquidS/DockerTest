@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { eventsHref as hrefOf, readFilter, shiftMonth, type EventsFilter } from 
 import { EventSearch, FilterScope, Months, ShowCancelled, TeamFilter, Views } from '@/features/events/filter-bar'
 import { MonthView } from '@/features/events/month-view'
 import { NoTeam } from '@/features/events/no-team'
-import { eventsBetween, eventTeamChoices, listEvents, newEventDefaults } from '@/features/events/queries'
+import { eventsBetween, eventTeamChoices, lastPage, listEvents, newEventDefaults } from '@/features/events/queries'
 import type { Team } from '@/features/teams/queries'
 import type { Member } from '@/lib/permissions'
 import { managerPage } from '@/lib/session'
@@ -33,7 +34,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       <PageHeader title={t('title')} actions={<ButtonLink href="/events/new"><Plus aria-hidden />{t('new')}</ButtonLink>} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Views />
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto print:hidden">
           {teams.length > 1 && <TeamFilter teams={teams} />}
           <EventSearch />
         </div>
@@ -49,8 +50,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
 async function List({ member, filter, team, view }: { member: Member; filter: EventsFilter; team?: Team; view: 'upcoming' | 'past' }) {
   const t = await getTranslations('events')
   const { events, more } = await listEvents(member, { ...filter, view })
+  if (!events.length && filter.page > 1) redirect(hrefOf(filter, { page: await lastPage(member, { ...filter, view }) })) // from an old link
   const cancelled = !events.length && filter.search && !filter.cancelled ? (await listEvents(member, { ...filter, view, cancelled: true })).events.length : 0
-  if (!events.length && filter.page === 1)
+  if (!events.length)
     return filter.search ? (
       <Empty title={t('list.noMatch', { search: filter.search })} action={<ButtonLink variant="secondary" href={hrefOf(filter, { search: '' })}>{t('search.clear')}</ButtonLink>}>
         {cancelled ? <CancelledMatches count={cancelled} filter={filter} /> : t('list.noMatchText')}
@@ -101,9 +103,9 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
   const name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00Z`))
   return (
     <>
-      <div className="mb-3 flex items-center gap-1">
-        <h2 className="mr-auto">{name}</h2>
-        <Months thisMonth={today.slice(0, 7)} />
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+        <h2 className="min-w-[min(7rem,100%)] flex-1">{name}</h2>
+        <div className="flex gap-1"><Months thisMonth={today.slice(0, 7)} /></div>
       </div>
       <div className="overflow-hidden rounded-panel border border-line bg-paper">
         <MonthView
@@ -112,7 +114,7 @@ async function Month({ member, filter }: { member: Member; filter: EventsFilter 
           label={t('month.calendar', { month: name })}
           events={events.map((e) => {
             const look = e.mark ?? e.status
-            return { id: e.id, name: e.name, place: e.place, look, statusText: status(look), start: toLocal(e.starts_at, e.time_zone), end: toLocal(e.ends_at, e.time_zone) }
+            return { id: e.id, name: e.name, place: e.place, look, statusText: status(look), timeZone: e.time_zone, at: e.starts_at, start: toLocal(e.starts_at, e.time_zone), end: toLocal(e.ends_at, e.time_zone) }
           })}
         />
       </div>

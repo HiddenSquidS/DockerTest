@@ -110,6 +110,23 @@ test('only an owner changes managers, roles and settings', async ({ page, browse
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('Manager', { exact: true })).toBeVisible()
 
+  // Again at once, from what was just saved; then from a page that has been open since before that.
+  const older = await page.context().newPage()
+  await older.goto(page.url())
+  await older.getByRole('button', { name: 'Edit' }).click()
+  for (const phone of ['070 400 400', '070 500 500']) {
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByLabel('Phone').fill(phone)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await expect(page.getByRole('link', { name: '+389 70 500 500' })).toBeVisible()
+  await older.getByLabel('Notes').fill('Has a van')
+  await older.getByRole('button', { name: 'Save changes' }).click()
+  await expect(older.getByText('Someone else changed this in the meantime')).toBeVisible()
+  await expect(older.getByLabel('Notes')).toHaveValue('Has a van')
+  await older.close()
+
   const manager = await (await browser.newContext()).newPage()
   await signInAs(manager, 'manager')
   await manager.goto(page.url())
@@ -135,6 +152,9 @@ test('only an owner changes managers, roles and settings', async ({ page, browse
   await preparation.fill(before[1]!)
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Changes saved')).toBeVisible()
+  const saved = page.waitForResponse('**/api/actions/settings/saveSettings') // twice in a row: the second starts from what the first one saved
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  expect(await (await saved).json()).toMatchObject({ ok: true })
 })
 
 test('a forgotten password: the page never tells who has a login, and the link works once', async ({ page, browser }) => {
@@ -172,9 +192,7 @@ test('a forgotten password: the page never tells who has a login, and the link w
   await visitor.getByRole('button', { name: 'Sign in' }).click()
   await expect(visitor).toHaveURL(/\/me$/)
 
-  await visitor.goto(`/reset-password?token=${row!.token}`)
-  await visitor.getByLabel('New password').fill('a third good password')
-  await visitor.getByRole('button', { name: 'Save new password' }).click()
+  await visitor.goto(`/reset-password?token=${row!.token}`) // says so before anything is typed
   await expect(visitor.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
   await expect(visitor.getByText('If you have just saved a new password, sign in with it.')).toBeVisible() // the answer to the first try can get lost
 })

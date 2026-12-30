@@ -21,7 +21,7 @@ export function Notice({ tone = 'info', title, children, action, className }: {
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex items-start gap-3 rounded-panel border px-4 py-3', box, className)}>
       <Icon aria-hidden className="mt-[0.2em] size-[1.15em] shrink-0" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 wrap-anywhere">
         {title && <p className="font-medium">{title}</p>}
         {children && <div>{children}</div>}
         {action && <div className="mt-2 flex flex-wrap gap-2">{action}</div>}

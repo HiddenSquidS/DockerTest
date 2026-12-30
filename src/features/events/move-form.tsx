@@ -11,7 +11,7 @@ import { formatDateTime, formatRange } from '@/lib/time'
 import { moveEventAction, tryMoveAction } from './actions'
 import { focusFirstError, useProblemText, ZoneField } from './form-parts'
 import { typedRange } from './format'
-import { gearIsOut, happened, moveAlong, proposeMove, readTimes, sameTime, toInput, type EventPlan, type FormTimes, type PlanItem, type Span } from './times'
+import { gearIsOut, happened, isWhole, moveAlong, proposeMove, readTimes, sameTime, toInput, type EventPlan, type FormTimes, type PlanItem, type Span } from './times'
 import { TimesEffect, useSaveTimes } from './times-effect'
 
 /** Times the manager has set by hand, by "end", "gearOut", "gearBack", or a row's key and side */
@@ -39,16 +39,17 @@ export function MoveForm({ plan, zones, now: opened }: { plan: EventPlan; zones:
   const [now, setNow] = useState(opened)
 
   // While a date is being typed, the list keeps showing the last whole one.
-  const proposal = proposeMove(plan, start.local.length === 16 ? start : lastStart, zone, now, ticked)
+  const proposal = proposeMove(plan, isWhole(start) ? start : lastStart, zone, now, ticked)
   const times = { ...withByHand(proposal, hand), start }
   const input = toInput(plan, times, zone, plan.items.map((i) => i.key))
   const { changes, problems } = readTimes(plan, input, now)
   const problem = useProblemText(problems, tried)
-  const changed = zone !== plan.timeZone || Boolean(changes.start || changes.end || changes.gearOut || changes.gearBack || changes.items.length)
+  const changed = zone !== plan.timeZone || Boolean(problems.length || changes.start || changes.end || changes.gearOut || changes.gearBack || changes.items.length)
   const ready = changed && !problems.length
   const state = useSaveTimes({
     eventId: plan.eventId,
     clock: [now, setNow],
+    typed: [start, zone, [...ticked], hand],
     input: ready ? { eventId: plan.eventId, version: plan.version, ...input } : null,
     look: tryMoveAction,
     save: moveEventAction,
@@ -57,7 +58,7 @@ export function MoveForm({ plan, zones, now: opened }: { plan: EventPlan; zones:
 
   const changeStart = (next: LocalTime) => {
     setStart(next)
-    if (next.local.length !== 16) return
+    if (!isWhole(next)) return
     setHand((was) => Object.fromEntries(Object.entries(was).map(([key, at]) => [key, moveAlong(at, lastStart, next)])))
     setLastStart(next)
   }
@@ -160,12 +161,12 @@ function Row({ name, was, wasText, now, note, zoneChanged, problem, extra, child
   const same = !zoneChanged && sameTime(was.from, now.from) && sameTime(was.to, now.to)
   return (
     <li className="py-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_5.5rem]">
-        <div>
+      <div className="flex flex-wrap gap-x-4 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_5.5rem]">
+        <div className="min-w-[min(8rem,100%)] flex-1">
           <p className="font-medium wrap-anywhere">{name}</p>
           {note && <p className="text-soft">{note}</p>}
         </div>
-        <div className="tabular-nums max-sm:order-last max-sm:col-span-2">
+        <div className="tabular-nums max-sm:order-last max-sm:w-full">
           <p className="font-medium">{typedRange(now)}</p>
           <p className="text-soft">{same ? t('same') : t('was', { time: wasText })}</p>
         </div>

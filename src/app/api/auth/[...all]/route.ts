@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { publicQuery } from '@/db/with-company'
 import { auth } from '@/lib/auth'
+import { toAppError } from '@/lib/errors'
 import { clearAttempts, countAttempt } from '@/lib/login-limit'
 import { memberOf } from '@/lib/session'
 
@@ -8,6 +9,15 @@ import { memberOf } from '@/lib/session'
 const allowed = new Set(['/sign-in/email', '/sign-out', '/request-password-reset', '/reset-password'])
 
 export async function POST(request: Request) {
+  try {
+    return await answer(request)
+  } catch (error) {
+    if (toAppError(error).code !== 'invalid') throw error
+    return Response.json({ code: 'INVALID' }, { status: 400 }) // characters that no address or link has
+  }
+}
+
+async function answer(request: Request) {
   const path = new URL(request.url).pathname.replace('/api/auth', '')
   if (!allowed.has(path)) return new Response(null, { status: 404 })
   if (path !== '/sign-in/email') return auth.handler(request)

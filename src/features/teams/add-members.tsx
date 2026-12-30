@@ -3,10 +3,11 @@ import { UserPlus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
-import { Checkbox, Input } from '@/components/ui/form'
+import { Checkbox, SearchInput } from '@/components/ui/form'
 import { useAction } from '@/components/use-action'
 import { matches } from '@/features/people/search'
 import { addMembers } from './actions'
@@ -32,6 +33,7 @@ function PeopleForm({ team, onClose }: { team: TeamDetails; onClose: () => void 
     if (result.ok) toast.success(t('added', { count: employeeIds.length }))
     return result
   }, { onDone: onClose })
+  useLeaveQuestion(picked, add.busy)
   if (!team.others.length)
     return (
       <>
@@ -51,7 +53,7 @@ function PeopleForm({ team, onClose }: { team: TeamDetails; onClose: () => void 
       {add.message && <Notice tone="error" className="mb-4">{add.message}</Notice>}
       {team.others.length > 7 && (
         <div className="sticky -top-5 z-10 -mx-5 -mt-3 bg-paper px-5 pt-4 pb-3 sm:-top-6 sm:-mx-6 sm:px-6">
-          <Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       )}
       <p className="sr-only" role="status">{search && t('found', { count: shown.length })}</p>
@@ -67,7 +69,7 @@ function PeopleForm({ team, onClose }: { team: TeamDetails; onClose: () => void 
           </li>
         ))}
       </ul>
-      <div className="sticky -bottom-5 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
+      <div className="sticky -bottom-5 z-20 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
         <Actions className="mt-0">
           <Button type="submit" busy={add.busy} disabled={!picked.length}>{t('submit', { count: picked.length })}</Button>
           <Button variant="quiet" className="short:hidden" onClick={onClose}>{common('keep')}</Button>

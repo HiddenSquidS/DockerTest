@@ -33,12 +33,14 @@ export async function GearSection({ member, eventId }: { member: Member; eventId
         {t(groups.some((group) => group.lines.some((line) => line.ownTimes)) ? 'eventTimesMostly' : 'eventTimes', { times: formatRange(event.gearOutAt, event.gearBackAt, event.timeZone) })}
       </SectionHeader>
       {groups.length > 0 ? (
-        <ul className="grid grid-cols-[auto_1fr_auto] divide-y divide-line border-t border-line">
-          {groups.map((group) => {
-            const ids = new Set(group.lines.map((line) => line.id))
-            return <GearRow key={group.itemId} group={group} clashes={clashes.filter((c) => ids.has(c.lineId))} event={event} editable={editable} />
-          })}
-        </ul>
+        <div className="@container">
+          <ul className="grid grid-cols-[auto_1fr_auto] divide-y divide-line border-t border-line">
+            {groups.map((group) => {
+              const ids = new Set(group.lines.map((line) => line.id))
+              return <GearRow key={group.itemId} group={group} clashes={clashes.filter((c) => ids.has(c.lineId))} event={event} editable={editable} />
+            })}
+          </ul>
+        </div>
       ) : editable ? (
         <Empty title={t('empty.title')}>{t('empty.text')}</Empty>
       ) : (

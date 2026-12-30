@@ -2,6 +2,7 @@
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState, type FormEvent } from 'react'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Field, Textarea } from '@/components/ui/form'
@@ -17,11 +18,12 @@ function AddUnitsForm({ itemId, labels, onClose }: { itemId: string; labels: str
   const common = useTranslations('common')
   const [way, setWay] = useState<(typeof ways)[number]>('numbered')
   const [list, setList] = useState('')
-  const { numbered, setNumbered, units: counted } = useNumberedUnits({ ...nextNumber(labels), count: '1' })
+  const { numbered, setNumbered, wrong, units: counted } = useNumberedUnits({ ...nextNumber(labels), count: '1' })
   const units = way === 'list' ? pastedUnits(list) : counted
   const repeated = repeatedLabels(units.map((u) => u.assetLabel))
   const add = useAction(addUnits, { done: t('add.done', { count: units.length }), onDone: onClose })
-  const problem = tooMany(units) ? t('problems.tooManyLabels') : repeated.length ? t('add.repeated', { labels: repeated.slice(0, 5).join(', ') }) : null
+  useLeaveQuestion([list, numbered], add.busy)
+  const problem = way === 'numbered' && wrong ? t('add.notNumbers') : tooMany(units) ? t('problems.tooManyLabels') : repeated.length ? t('add.repeated', { labels: repeated.slice(0, 5).join(', ') }) : null
 
   const send = (e: FormEvent) => {
     e.preventDefault()

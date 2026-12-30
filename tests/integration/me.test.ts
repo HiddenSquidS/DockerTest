@@ -4,7 +4,7 @@ import { POST as authRoute } from '@/app/api/auth/[...all]/route'
 import { saveEvent } from '@/db/save-event'
 import { employees, equipmentUnits, eventBulkItems, events, eventShifts, eventUnits, notifications, pushSubscriptions, shiftAssignments } from '@/db/schema'
 import { publicQuery, rows } from '@/db/with-company'
-import { answerSchema, profileSchema, pushSchema } from '@/features/me/schemas'
+import { answerSchema, passwordSchema, profileSchema, pushSchema } from '@/features/me/schemas'
 import { myEvent, myEvents, myProfile } from '@/features/me/queries'
 import { answerShift, changePassword, removePush, savePush, updateProfile } from '@/features/me/service'
 import { deactivatePerson } from '@/features/people/service'
@@ -304,19 +304,29 @@ describe('someone who was deactivated while their request was on its way', () =>
 
 describe('own profile', () => {
   test('a name that a manager could not save either is refused', () => {
-    expect(profileSchema.safeParse({ fullName: 'x'.repeat(121), phone: '' }).success).toBe(false)
-    expect(profileSchema.safeParse({ fullName: 'x'.repeat(120), phone: '' }).success).toBe(true)
+    const problems = (fullName: string, phone = '') => profileSchema.safeParse({ was: { fullName: 'Dana', phone: null }, fullName, phone }).error?.issues.map((i) => [i.path[0], i.message])
+    expect(problems('x'.repeat(121), '0'.repeat(41))).toEqual([['fullName', 'tooLong:120'], ['phone', 'tooLong:40']])
+    expect(problems('   ')).toEqual([['fullName', 'name']]) // the field that the form marks
+    expect(problems('x'.repeat(120))).toBeUndefined()
   })
 
   test('name and phone in local form; nobody else changes; an impossible number is refused', async () => {
     const dana = await c.person({ fullName: 'Dana' })
-    await updateProfile(dana.member, { fullName: 'Dana New', phone: '070 987 654' })
+    const was = { fullName: 'Dana', phone: dana.phone }
+    const saved = await updateProfile(dana.member, { was, fullName: 'Dana New', phone: '070 987 654' })
     const [row] = await c.run((tx) => tx.select().from(employees).where(eq(employees.id, dana.id)))
     expect(row).toMatchObject({ fullName: 'Dana New', phone: '+38970987654', role: 'employee' })
-    await expect(updateProfile(dana.member, { fullName: 'Dana New', phone: '12' })).rejects.toMatchObject({ code: 'phone_invalid' })
-    await updateProfile(dana.member, { fullName: 'Dana New', phone: ' ' })
+    // Open on two devices: the older one does not bring the old number back.
+    await expect(updateProfile(dana.member, { was, fullName: 'Dana D.', phone: dana.phone! })).rejects.toMatchObject({ code: 'reload' })
+    await expect(updateProfile(dana.member, { was: saved, fullName: 'Dana New', phone: '12' })).rejects.toMatchObject({ code: 'phone_invalid' })
+    await updateProfile(dana.member, { was: saved, fullName: 'Dana New', phone: ' ' })
     expect((await c.run((tx) => tx.select().from(employees).where(eq(employees.id, dana.id))))[0]!.phone).toBeNull()
     expect((await c.run((tx) => tx.select().from(employees).where(eq(employees.id, ben.id))))[0]!.fullName).toBe('Ben Crew')
+  })
+
+  test('a new password is never shortened: too long is refused, and so are spaces only', () => {
+    const fits = (next: string) => passwordSchema.safeParse({ current: 'x', next }).success
+    expect([fits('x'.repeat(128)), fits('x'.repeat(200)), fits(' '.repeat(12))]).toEqual([true, false, false])
   })
 
   test('password: the old one is needed, other sessions and push on all devices end, this one stays', async () => {
@@ -336,6 +346,7 @@ describe('own profile', () => {
     expect(await sessions()).toHaveLength(2)
 
     await expect(changePassword(member, { current: 'not this one 1', next: 'second password 2' }, here!.headers)).rejects.toMatchObject({ code: 'wrong_password' })
+    await expect(changePassword(member, { current: 'x'.repeat(129), next: 'second password 2' }, here!.headers)).rejects.toMatchObject({ code: 'wrong_password' }) // longer than any can be
     await expect(changePassword(member, { current: 'first password 1', next: 'too short' }, here!.headers)).rejects.toMatchObject({ code: 'password_short' })
     expect(await sessions()).toHaveLength(2)
 

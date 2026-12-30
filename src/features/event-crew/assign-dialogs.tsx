@@ -2,12 +2,14 @@
 import { useFormatter, useTranslations } from 'next-intl'
 import { useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { useLeaveQuestion } from '@/components/leave'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
-import { Field, Input, Select } from '@/components/ui/form'
+import { Field, Input, SearchInput, Select } from '@/components/ui/form'
 import { OwnCalendarsUnchecked, ownCalendarNote, useOwnCalendars } from '@/features/calendar/own-calendars'
+import { matches } from '@/features/people/search'
 import { TeamCheckboxes } from '@/features/teams/team-fields'
 import { formatRange } from '@/lib/time'
 import { assign } from './actions'
@@ -57,6 +59,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
     toast.success(`${t('done', { count })} ${crew('told', { count: told })}`.trim())
     onClose()
   })
+  useLeaveQuestion(people, save.busy)
   if (save.overlaps) return <OverlapConfirm overlaps={save.overlaps} busy={save.busy} onAllow={save.allow} onBack={save.clear} />
 
   if (!others.length)
@@ -67,8 +70,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
       </>
     )
 
-  const wanted = search.trim().toLocaleLowerCase()
-  const shown = others.filter((c) => c.id in picked || (c.name.toLocaleLowerCase().includes(wanted) && (!onlyTeam || c.teams.includes(onlyTeam))))
+  const shown = others.filter((c) => c.id in picked || (matches({ ...c, phone: c.phone?.number ?? null }, search) && (!onlyTeam || c.teams.includes(onlyTeam))))
   const withPeople = offered(people.teams)
   const newOnEvent = teams.filter((team) => people.teams.includes(team.id) && !team.onEvent)
   const clashOf = (c: Candidate) => c.busy.filter((b) => b.shiftId === shift.id).map((b) => b.other)
@@ -85,7 +87,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
       }}
     >
       <Refusal save={save} />
-      {withPeople.length > 0 && !wanted && ( // out of the way while searching: above a phone's keyboard there is little room
+      {withPeople.length > 0 && !search.trim() && ( // out of the way while searching: above a phone's keyboard there is little room
         <div className="mb-4">
           <TeamCheckboxes legend={t('teams')} hint={t('teamsHint')} teams={everyTeam ? withPeople : withPeople.filter((team) => atFirst.includes(team.id))} value={people.teams} onChange={(chosen) => setPeople((now) => chooseTeams(now, chosen, others))} />
           {(everyTeam || withPeople.some((team) => !atFirst.includes(team.id))) && (
@@ -106,7 +108,7 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
       )}
       {others.length > 7 && (
         <div role="search" className="sticky -top-5 z-10 -mx-5 -mt-3 flex gap-2 bg-paper px-5 pt-4 pb-4 sm:-top-6 sm:-mx-6 sm:px-6">
-          <Input type="search" aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1" />
+          <SearchInput aria-label={t('search')} placeholder={t('search')} value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1" />
           {withPeople.length > 0 && (
             <Select aria-label={t('onlyTeam')} value={onlyTeam} onChange={(e) => setOnlyTeam(e.target.value)} className="w-36 shrink-0 sm:w-44">
               <option value="">{t('allTeams')}</option>
@@ -173,6 +175,7 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
     toast.success(`${t('doneShifts', { count, name: person?.name ?? '' })} ${crew('told', { count: told })}`.trim())
     onClose()
   })
+  useLeaveQuestion([personId, picked], save.busy)
   if (save.overlaps) return <OverlapConfirm overlaps={save.overlaps} busy={save.busy} onAllow={save.allow} onBack={save.clear} />
   return (
     <form
@@ -287,7 +290,7 @@ function Footer({ event, busy, disabled, onClose, note, children }: { event: Cre
   const t = useTranslations('crew.assign')
   const common = useTranslations('common')
   return (
-    <div className="sticky -bottom-5 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
+    <div className="sticky -bottom-5 z-20 -mx-5 -mb-3 border-t border-line bg-paper px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:px-6 short:py-2">
       <p role="status" className="text-sm">{note}</p>
       <p className="mb-3 text-sm text-soft short:hidden">{t(event.status === 'confirmed' ? 'confirmed' : 'tentative')}</p>
       <Actions className="mt-0">

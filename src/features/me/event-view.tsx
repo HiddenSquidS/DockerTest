@@ -1,4 +1,6 @@
 import { useTranslations } from 'next-intl'
+import { Fragment } from 'react'
+import { LinkedText } from '@/components/linked-text'
 import { MapLink } from '@/components/map-link'
 import { Notice } from '@/components/ui/feedback'
 import { PageHeader, Panel } from '@/components/ui/page'
@@ -63,7 +65,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           {event.notes && (
             <>
               <h3 className="mt-5">{t('event.notes')}</h3>
-              <p className="wrap-anywhere whitespace-pre-line">{event.notes}</p>
+              <p className="wrap-anywhere whitespace-pre-line"><LinkedText text={event.notes} /></p>
             </>
           )}
           <p className="mt-3 border-t border-line pt-2"><CallLink company={company} /></p>
@@ -100,7 +102,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
                   <span className="num font-semibold">{t('event.quantity', { count: g.quantity })}</span>
                   <span className="min-w-0 wrap-anywhere">
                     {g.item}
-                    {g.labels.length > 0 && <span className="num block text-sm text-soft">{g.labels.join(', ')}</span>}
+                    {g.labels.length > 0 && <span className="num block text-sm text-soft">{g.labels.map((label, i) => <Fragment key={label}>{i > 0 && ', '}<span className="inline-block max-w-full">{label}</span></Fragment>)}</span>}
                     {g.ownTimes && <span className="num mt-1 inline-block rounded-full bg-blue-pale px-2 py-0.5 text-sm">{t('event.ownTimes', { out: at(g.gearOutAt), back: at(g.gearBackAt) })}</span>}
                   </span>
                 </li>

@@ -9,7 +9,7 @@ import { getCrew } from '@/features/event-crew/queries'
 import * as crew from '@/features/event-crew/service'
 import { listEvents } from '@/features/events/queries'
 import { getNextEvents, getSetup } from '@/features/home/queries'
-import { crewSteps, plus, typed } from './crew-steps'
+import { crewSteps, deleteShiftNow, plus, typed } from './crew-steps'
 import { hoursFromNow, makeCompany } from './world'
 
 async function world() {
@@ -265,7 +265,7 @@ describe('messages that reached nobody', () => {
     await w.confirm(running.id)
     await w.assign(now, [w.ana])
     await w.reached()
-    await crew.deleteShift(w.a.owner, { eventId: running.id, shiftId: now.id })
+    await deleteShiftNow(w.a.owner, { eventId: running.id, shiftId: now.id })
     await w.delivered(w.ana.id, 'failed')
     expect(await messages(w, running.id)).toMatchObject([{ changes: [{ change: 'cancelled', shift: { name: 'Night', startsAt: now.startsAt, endsAt: now.endsAt } }] }])
     const admin = new Client({ connectionString: process.env.TEST_ADMIN_URL })
@@ -362,7 +362,7 @@ describe('messages that reached nobody', () => {
     await w.reached()
     await crew.changeShift(w.a.owner, { eventId: running.id, shiftId: shift.id, name: shift.name, start: typed(hoursFromNow(-9)), end: typed(hoursFromNow(-5)), was: was(shift), allowed: [] })
     await failed(w)
-    await crew.deleteShift(w.a.owner, { eventId: running.id, shiftId: shift.id })
+    await deleteShiftNow(w.a.owner, { eventId: running.id, shiftId: shift.id })
     await failed(w)
     expect((await w.messagesTo(w.ana.id)).map((m) => m.kind)).toEqual(['assigned', 'times_changed', 'cancelled'])
     expect(await messages(w, running.id)).toMatchObject([{ changes: [{ change: 'cancelled', shift: { startsAt: shift.startsAt, endsAt: shift.endsAt } }] }])

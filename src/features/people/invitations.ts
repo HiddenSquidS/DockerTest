@@ -33,6 +33,9 @@ export async function invitePerson(member: Member, input: z.infer<typeof inviteS
     if (person.deactivatedAt) throw new AppError('employee_inactive')
     await requireSignInIsOurs(tx, member, person.id)
     if (!person.email) throw new AppError('email_needed')
+    // It could not be accepted: one address, one login. Of other companies nothing is said, the invited person finds out (FR-ACC-3).
+    const taken = await rows(tx, sql`select 1 from employees p join auth.users u on u.id = p.user_id where p.company_id = ${member.companyId} and lower(u.email) = lower(${person.email}) limit 1`)
+    if (taken.length) throw new AppError('email_of_colleague')
     await revokeOpen(tx, person.id)
     await tx.insert(invitations).values({ companyId: member.companyId, employeeId: person.id, email: person.email, tokenHash: hashToken(token), invitedBy: member.employeeId })
     const [company] = await tx.select({ contactPhone: companies.contactPhone, contactEmail: companies.contactEmail }).from(companies)

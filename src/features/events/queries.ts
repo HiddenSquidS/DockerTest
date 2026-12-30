@@ -36,6 +36,7 @@ export const calledOffMark = sql`case when e.status = 'confirmed' and e.called_o
   case when exists (select from event_equipment g where g.event_id = e.id and g.gear_back_at > now()) then 'gearStillOut' else 'calledOff' end end`
 export const PAGE_SIZE = 50
 type Filter = { search?: string; cancelled?: boolean; team?: string }
+type ListFilter = Filter & { view: 'upcoming' | 'past' }
 
 const listed = (member: Member) => sql`e.id, e.name, e.location_name as place, e.status, e.time_zone, e.starts_at, e.ends_at,
   ${calledOffMark} as mark, ${teamsOf(member, sql`e.id`)} as teams`
@@ -45,16 +46,17 @@ const matches = (member: Member, { search, cancelled, team }: Filter) => sql`
   (${cancelled ?? false} or e.status <> 'cancelled')
   and (${search ?? ''} = '' or strpos(lower(e.name || ' ' || e.location_name), lower(${search ?? ''})) > 0)
   and ${team ? hasTeam(member, sql`e.id`, team) : sql`true`}`
+const inList = (member: Member, { view, ...filter }: ListFilter) => sql`${matches(member, filter)} and e.id ${view === 'past' ? sql`not in` : sql`in`} (select app.open_events())`
 
 /** Upcoming are all open events, soonest first; past are the closed ones, latest first (FR-EVT-6). */
-export async function listEvents(member: Member, { page = 1, ...filter }: Filter & { view: 'upcoming' | 'past'; page?: number }): Promise<{ events: ListedEvent[]; more: boolean }> {
+export async function listEvents(member: Member, { page = 1, ...filter }: ListFilter & { page?: number }): Promise<{ events: ListedEvent[]; more: boolean }> {
   requireManager(member)
   const past = filter.view === 'past'
   return withCompany(member.companyId, member.userId, async (tx) => {
     const found = await rows<ListedEvent>(tx, sql`
       with shown as materialized (
         select e.* from events e
-         where ${matches(member, filter)} and ${past ? sql`e.id not in (select app.open_events())` : sql`e.id in (select app.open_events())`}
+         where ${inList(member, filter)}
          order by ${past ? sql`e.starts_at desc, e.id` : sql`e.starts_at, e.id`} limit ${PAGE_SIZE + 1} offset ${(page - 1) * PAGE_SIZE})
       select ${listed(member)}, ${past}::boolean as closed, c.accepted, c.waiting, c.declined,
              ${!past} and case e.status
@@ -69,6 +71,13 @@ export async function listEvents(member: Member, { page = 1, ...filter }: Filter
        order by ${past ? sql`e.starts_at desc, e.id` : sql`e.starts_at, e.id`}`, ['starts_at', 'ends_at'])
     return { events: found.slice(0, PAGE_SIZE), more: found.length > PAGE_SIZE }
   })
+}
+
+/** The last page of a list that has any events, or 1 */
+export async function lastPage(member: Member, filter: ListFilter): Promise<number> {
+  requireManager(member)
+  const [found] = await withCompany(member.companyId, member.userId, (tx) => rows<{ count: number }>(tx, sql`select count(*)::integer as count from events e where ${inList(member, filter)}`))
+  return Math.max(1, Math.ceil(found!.count / PAGE_SIZE))
 }
 
 export type CalendarEvent = Pick<ListedEvent, 'id' | 'name' | 'place' | 'status' | 'time_zone' | 'starts_at' | 'ends_at' | 'mark' | 'teams'>

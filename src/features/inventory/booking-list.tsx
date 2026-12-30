@@ -32,7 +32,7 @@ export function BookingList({ lines, now, className }: { lines: BookingLine[]; n
             ))}
             {b.labels.length > SHOWN && t('moreLabels', { count: b.labels.length - SHOWN })}
           </p>
-          {b.unusable.map((u) => <Tag key={u.state} look="wait" className="justify-self-start whitespace-normal">{[state(u.state), u.labels.length < b.labels.length && u.labels.join(', ')].filter(Boolean).join(': ')}</Tag>)}
+          {b.unusable.map((u) => <Tag key={u.state} look="stop" className="justify-self-start whitespace-normal">{[state(u.state), u.labels.length < b.labels.length && u.labels.join(', ')].filter(Boolean).join(': ')}</Tag>)}
           <ZoneNote timeZone={b.timeZone} at={b.gearOutAt} />
         </li>
       ))}

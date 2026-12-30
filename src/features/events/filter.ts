@@ -1,3 +1,5 @@
+import { cleanText } from '@/lib/text'
+
 export type EventsFilter = { view: 'upcoming' | 'past' | 'month'; search: string; cancelled: boolean; team: string; page: number; month?: string }
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? ''
@@ -8,7 +10,7 @@ export function readFilter(query: Record<string, string | string[] | undefined>)
   const month = one(query.month)
   return {
     view: view === 'past' || view === 'month' ? view : 'upcoming',
-    search: one(query.q).trim().slice(0, 100),
+    search: cleanText(one(query.q)).slice(0, 100),
     cancelled: one(query.cancelled) === '1',
     team: /^[0-9a-f-]{36}$/.test(one(query.team)) ? one(query.team) : '',
     page: Math.min(1000, Math.max(1, Number.parseInt(one(query.page), 10) || 1)),

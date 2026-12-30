@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { seesEvent, seesPerson } from '@/db/scope'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { eventNow } from '@/features/events/edit-event'
+import { planningNames } from '@/features/people/namesakes'
 import { teamChoices, type Team } from '@/features/teams/queries'
 import { googleIsOn } from '@/google/client'
 import { AppError } from '@/lib/errors'
@@ -21,7 +22,7 @@ export type Reach = 'normal' | 'sms_only' | 'none'
 export type CrewMember = {
   employeeId: string
   name: string
-  /** This member may plan the person. If not, there is their name, job and answer, and nothing else to know (BR-18, BR-19). */
+  /** This member may plan the person. If not, there is their name, job and answer, and for a manager whether the app reaches them: nothing else to know (BR-18, BR-19). */
   mine: boolean
   active: boolean
   phone: Phone | null
@@ -38,7 +39,7 @@ export type CrewMember = {
   overlaps: Overlap[]
 }
 export type CrewShift = { id: string; name: string; startsAt: Date; endsAt: Date; over: boolean; crew: CrewMember[] }
-export type Candidate = { id: string; name: string; phone: Phone | null; reach: Reach; /** Ids, of those the member can choose from */ teams: string[]; busy: { shiftId: string; other: BusyWith }[]; /** Agreed that planners see when they are busy in their own calendar (FR-CAL-3) */ sharesBusy: boolean }
+export type Candidate = { id: string; name: string; phone: Phone | null; /** To find them by; not for leaders (BR-19) */ email: string | null; reach: Reach; /** Ids, of those the member can choose from */ teams: string[]; busy: { shiftId: string; other: BusyWith }[]; /** Agreed that planners see when they are busy in their own calendar (FR-CAL-3) */ sharesBusy: boolean }
 /** Without names and id if the member may not see that event */
 export type BusyWith = { eventId: string | null; name: string | null; startsAt: Date; endsAt: Date; eventName: string | null; tentative: boolean; timeZone: string }
 
@@ -56,6 +57,7 @@ export async function getCrew(member: Member, eventId: string) {
     const now = new Date()
     if (!isManager(member) && event.closes_at <= now) throw new AppError('not_found')
     const readOnly = event.status === 'cancelled' ? ('cancelled' as const) : event.closes_at <= now ? ('closed' as const) : null
+    const nameOf = await planningNames(tx, member)
     const crew = await crewOf(tx, member, eventId)
     const undelivered = await undeliveredOf(tx, eventId)
     const overlaps = await findOverlaps(tx, member, sql`s.event_id = ${eventId}`)
@@ -69,8 +71,8 @@ export async function getCrew(member: Member, eventId: string) {
       shifts: shifts.map((s): CrewShift => ({
         id: s.id, name: s.name, startsAt: s.starts_at, endsAt: s.ends_at, over: s.ends_at <= now,
         crew: crew.filter((c) => c.shift_id === s.id).map((c) => ({
-          employeeId: c.employee_id, name: c.full_name, mine: c.mine, active: c.active, duty: c.duty,
-          phone: c.mine ? phoneOf(c) : null, email: c.mine && isManager(member) ? c.email : null, reach: c.mine ? reachOf(c) : 'normal',
+          employeeId: c.employee_id, name: nameOf(c.employee_id, c.full_name), mine: c.mine, active: c.active, duty: c.duty,
+          phone: c.mine ? phoneOf(c) : null, email: c.mine && isManager(member) ? c.email : null, reach: c.mine || isManager(member) ? reachOf(c) : 'normal',
           response: c.response, askedAt: c.asked_at, askedBecause: c.asked_because, respondedAt: c.responded_at, recordedBy: c.recorded_by,
           undelivered: undelivered.filter((u) => c.mine && u.employee_id === c.employee_id).map((u) => ({
             channel: u.channel, state: u.state, noAddress: { email: !c.email, push: !c.has_push, sms: !c.phone }[u.channel],
@@ -78,7 +80,7 @@ export async function getCrew(member: Member, eventId: string) {
           overlaps: overlaps.filter((o) => o.shift.id === s.id && o.employeeId === c.employee_id),
         })),
       })),
-      candidates: readOnly ? [] : await candidatesFor(tx, member, eventId),
+      candidates: readOnly ? [] : await candidatesFor(tx, member, eventId, nameOf),
       teams: readOnly ? [] : await teamsFor(tx, member, eventId),
     }
   })
@@ -118,13 +120,16 @@ function undeliveredOf(tx: Tx, eventId: string) {
     select employee_id, channel, case status when 'pending' then 'retrying' when 'failed' then 'failed' else 'impossible' end as state
       from (select distinct on (l.employee_id, d.channel) l.employee_id, d.channel, d.status, d.attempts, d.last_error
               from live l join notification_deliveries d on d.notification_id = l.id
+             where not (d.status = 'skipped' and d.last_error like '%outdated' and exists (    -- an earlier one has said it: that one counts
+                     select from live o join notification_deliveries x on x.notification_id = o.id and x.channel = d.channel
+                      where o.employee_id = l.employee_id and x.told_until >= l.created_at))
              order by l.employee_id, d.channel, l.created_at desc) newest
-     where status = 'failed' or status = 'pending' and attempts > 0 or status = 'skipped' and last_error is distinct from 'outdated'
+     where status = 'failed' or status = 'pending' and attempts > 0 or status = 'skipped' and last_error not like '%outdated'
      order by channel`)
 }
 
 /** Active people this member may plan, and with which other shift each is busy during the shifts of this event that are still ahead (query 5.6). */
-async function candidatesFor(tx: Tx, member: Member, eventId: string): Promise<Candidate[]> {
+async function candidatesFor(tx: Tx, member: Member, eventId: string, nameOf: (id: string, name: string) => string): Promise<Candidate[]> {
   const teams = (await teamChoices(tx, member)).map((team) => team.id)
   const people = await rows<Contact & { id: string; full_name: string; teams: string[]; shares_busy: boolean }>(tx, sql`
     select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
@@ -140,7 +145,7 @@ async function candidatesFor(tx: Tx, member: Member, eventId: string): Promise<C
      where me.event_id = ${eventId} and me.ends_at > now()
      order by o.starts_at, o.id`, ['starts_at', 'ends_at'])
   return people.map((p) => ({
-    id: p.id, name: p.full_name, phone: phoneOf(p), reach: reachOf(p), teams: p.teams, sharesBusy: p.shares_busy,
+    id: p.id, name: nameOf(p.id, p.full_name), phone: phoneOf(p), email: isManager(member) ? p.email : null, reach: reachOf(p), teams: p.teams, sharesBusy: p.shares_busy,
     busy: busy.filter((b) => b.employee_id === p.id).map((b) => ({
       shiftId: b.shift_id,
       other: {

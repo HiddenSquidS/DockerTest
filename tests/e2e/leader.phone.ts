@@ -23,7 +23,7 @@ test('a team leader finds the events of the team, puts the team on a shift and r
   await expect(page.getByText('This event is not certain yet')).toBeVisible()
   const crew = crewSection(page)
   const dialog = page.getByRole('dialog')
-  for (const name of ['Add shift', 'Edit shift Show', 'Add equipment', 'Edit']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  for (const name of ['Add shift', 'Edit shift Show', 'Add gear', 'Edit']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await crew.getByRole('button', { name: 'Add people to Show' }).tap()
   await dialog.getByRole('checkbox', { name: 'Sound', exact: true }).check()
   await expect(dialog.getByRole('checkbox', { name: 'Nina Sound' })).toBeChecked()

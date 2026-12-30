@@ -17,11 +17,10 @@ import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
 import type { Member } from '@/lib/permissions'
 import { open } from '@/lib/secret-box'
-import { saveSettings } from '@/features/settings/service'
 import { runCalendars, visitCalendars } from '@/worker/calendars'
 import { installFakeGoogle, refusal, type FakePerson } from '../fake-google'
 import { crewSteps, plus } from './crew-steps'
-import { hoursFromNow, makeCompany } from './world'
+import { hoursFromNow, makeCompany, saveSettingsNow } from './world'
 
 vi.mock('@/lib/mail', async (original) => ({ ...(await original<typeof import('@/lib/mail')>()), sendMail: vi.fn(async () => ({})) })) // connecting sends one: see google.test.ts
 
@@ -321,7 +320,7 @@ describe('the company calendar', () => {
     const [own, shared] = [await connect(p.member), await connect(a.owner, account(), 'company')]
     await round(a)
     const names = () => [own, shared].flatMap((g) => google.calendarsOf(g.sub).map((c) => [c.summary, c.timeZone, c.entries.size]))
-    const save = (name: string, timeZone: string) => saveSettings(a.owner, { name, timeZone, prepMinutes: 0, returnMinutes: 0, urgentHours: 48, country: 'MK', contactPhone: '070 123 456', contactEmail: '' })
+    const save = (name: string, timeZone: string) => saveSettingsNow(a.owner, { name, timeZone, prepMinutes: 0, returnMinutes: 0, urgentHours: 48, country: 'MK', contactPhone: '070 123 456', contactEmail: '' })
     expect(await round(a)).toBe(false)
     await save('New name', 'Europe/Berlin')
     expect(await round(a)).toBe(true)

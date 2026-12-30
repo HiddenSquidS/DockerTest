@@ -6,9 +6,6 @@ import { translator } from './translator'
 /** A name cut shorter than this says nothing; then the text without the name is better. */
 const SHORTEST_NAME = 6
 
-/** Cancellations and changed times always justify an SMS, being asked does close to the shift, the rest never (BR-17). */
-export const smsKinds = ['cancelled', 'times_changed', 'assigned', 'asked_again'] as const
-
 /**
  * The first shift with its time, "+ 2 more", a new place, and what to do. The event's name is cut until it fits, then
  * the place; the times and the link or phone number never are. Links go to "My shifts", because the address of one

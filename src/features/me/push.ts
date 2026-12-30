@@ -1,3 +1,4 @@
+import { allSaved } from '@/components/leave'
 import { giveUp } from '@/lib/send-action'
 import { forgetCopy } from './saved-copy'
 import { stored } from './stored'
@@ -95,5 +96,6 @@ export async function signOut() {
   }
   await device?.unsubscribe().catch(() => {})
   await forgetCopy()
+  allSaved() // the login has ended: nothing may keep the page open now
   window.location.replace('/sign-in') // a full load, so nothing of this login stays in memory
 }

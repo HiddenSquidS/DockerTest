@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { actionsOf, forgetUnanswered, KEY_HEADER, loaded } from './send-action'
+import { actionsOf, BUILD_HEADER, forgetUnanswered, isUpdated, KEY_HEADER, loaded } from './send-action'
 
 type Answer = Promise<{ ok: true; data: string; repeated?: boolean }>
 type Answers = { save: (input: { n: number }, key: string) => Answer; saveFor: (input: { id: string; answer: string; asOf?: Date; allowed?: string[] }, key: string) => Answer }
@@ -90,4 +90,15 @@ test('texts about saving are not for what is only looked up', async () => {
   ask.mockImplementationOnce(breaks).mockImplementationOnce(says({ ok: false, error: 'forbidden' }))
   expect(await loaded(save({ n: 1 }))).toEqual({ ok: false, error: 'not_loaded' })
   expect(await loaded(save({ n: 1 }))).toEqual({ ok: false, error: 'forbidden' })
+})
+
+test('an answer tells whether the server has another build by now; one without a word about it does not', async () => {
+  vi.stubEnv('BUILD', 'one')
+  const from = (build: string) => () => Promise.resolve(new Response(JSON.stringify({ ok: true, data: 'done' }), { headers: { [BUILD_HEADER]: build } }))
+  for (const [answer, updated] of [[done, false], [from('one'), false], [from('two'), true], [from('one'), false]] as const) {
+    ask.mockImplementationOnce(answer)
+    await save({ n: 1 })
+    expect(isUpdated()).toBe(updated)
+  }
+  vi.unstubAllEnvs()
 })

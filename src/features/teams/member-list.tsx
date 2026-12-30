@@ -60,19 +60,20 @@ function LeaderBox({ teamId, person: { id, name, leader } }: { teamId: string; p
   )
 }
 
-/** Asks only if someone would see nothing afterwards: everyone else is quickly added again. */
-function Remove({ teamId, person: { id, name, last_view } }: { teamId: string; person: TeamPerson }) {
+/** Asks if someone would see nothing afterwards, or would stop leading: everyone else is quickly added again. */
+function Remove({ teamId, person: { id, name, leader, last_view } }: { teamId: string; person: TeamPerson }) {
   const t = useTranslations('teams.people')
   const [open, setOpen] = useState(false)
   const remove = useAction(removeMember, { done: t('removed', { name }), onDone: () => setOpen(false), toastErrors: !open })
+  const asks = last_view || leader
   const go = () => remove.submit({ id: teamId, employeeId: id })
   return (
     <>
-      <Button size="small" variant="danger" busy={remove.busy} aria-label={t('removeNamed', { name })} onClick={() => (last_view ? setOpen(true) : go())}>{t('remove')}</Button>
-      {last_view && (
-        <ConfirmDialog open={open} onOpenChange={(next) => { remove.clear(); setOpen(next) }} title={t('lastTitle', { name })} confirm={t('remove')} onConfirm={go} busy={remove.busy}>
+      <Button size="small" variant="danger" busy={remove.busy} aria-label={t('removeNamed', { name })} onClick={() => (asks ? setOpen(true) : go())}>{t('remove')}</Button>
+      {asks && (
+        <ConfirmDialog open={open} onOpenChange={(next) => { remove.clear(); setOpen(next) }} title={t(last_view ? 'lastTitle' : 'leaderTitle', { name })} confirm={t('remove')} onConfirm={go} busy={remove.busy}>
           {remove.message && <Notice tone="error" className="mb-4">{remove.message}</Notice>}
-          <p>{t('lastText', { name })}</p>
+          <p>{t(last_view ? 'lastText' : 'leaderGone', { name })}</p>
         </ConfirmDialog>
       )}
     </>

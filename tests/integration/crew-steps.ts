@@ -1,8 +1,10 @@
 import { eq, sql } from 'drizzle-orm'
 import { saveEvent } from '@/db/save-event'
-import { events, notifications, shiftAssignments } from '@/db/schema'
-import { rows } from '@/db/with-company'
+import { events, eventShifts, notifications, shiftAssignments } from '@/db/schema'
+import { rows, withCompany } from '@/db/with-company'
 import * as crew from '@/features/event-crew/service'
+import { crewNow } from '@/features/event-crew/time-change'
+import type { Member } from '@/lib/permissions'
 import { toLocal } from '@/lib/time'
 import type { makeCompany } from './world'
 
@@ -11,6 +13,15 @@ type Status = 'tentative' | 'confirmed' | 'cancelled'
 export const zone = 'Europe/Skopje'
 export const typed = (at: Date) => ({ local: toLocal(at, zone) })
 export const plus = (at: Date, hours: number) => new Date(at.getTime() + hours * 3_600_000)
+
+/** Deletes a shift as if the dialog had been opened just now */
+export async function deleteShiftNow(member: Member, { eventId, shiftId }: { eventId: string; shiftId: string }) {
+  const [shift, crewThen] = await withCompany(member.companyId, null, async (tx) => [
+    (await tx.select().from(eventShifts).where(eq(eventShifts.id, shiftId)))[0], await tx.select().from(shiftAssignments).where(eq(shiftAssignments.shiftId, shiftId)),
+  ] as const)
+  const { name, startsAt, endsAt } = shift ?? { name: '', startsAt: new Date(), endsAt: new Date() }
+  return crew.deleteShift(member, { eventId, shiftId, was: { name, startsAt, endsAt, crew: crewNow(crewThen) } })
+}
 
 /** Steps the crew tests share, in the words of the requirements */
 export function crewSteps(a: World) {

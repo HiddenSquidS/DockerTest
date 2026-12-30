@@ -2,24 +2,25 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { employees, eventShifts, eventTeams, shiftAssignments } from '@/db/schema'
 import { requirePerson, seesPerson } from '@/db/scope'
-import type { Tx } from '@/db/with-company'
+import { rows, type Tx } from '@/db/with-company'
 import { editEvent } from '@/features/events/edit-event'
+import { planningNames } from '@/features/people/namesakes'
 import { teamChoices } from '@/features/teams/queries'
 import { AppError } from '@/lib/errors'
-import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { isManager, type Member } from '@/lib/permissions'
+import { requireUnchanged } from '@/lib/unchanged'
 import { allowPair, settleOverlaps } from './overlaps'
 import type * as schemas from './schemas'
+import { readShiftTimes } from './shift-times'
+import { crewNow } from './time-change'
 
 type Input<K extends keyof typeof schemas> = z.output<(typeof schemas)[K]>
 type Place = { eventId: string; shiftId: string; employeeId: string }
 
 export async function addShift(member: Member, input: Input<'addShiftSchema'>) {
   const { result, told } = await editEvent(member, input.eventId, async (tx, event) => {
-    const startsAt = readLocalTime(input.start, event.time_zone)
-    const endsAt = readLocalTime(input.end, event.time_zone)
-    if (endsAt <= startsAt) throw new AppError('shift_times_order')
-    const [shift] = await tx.insert(eventShifts).values({ companyId: member.companyId, eventId: event.id, name: input.name, startsAt, endsAt }).returning({ id: eventShifts.id })
+    const times = requireTimes(input, event.time_zone)
+    const [shift] = await tx.insert(eventShifts).values({ companyId: member.companyId, eventId: event.id, name: input.name, ...times }).returning({ id: eventShifts.id })
     return shift!.id
   })
   return { shiftId: result, told }
@@ -28,21 +29,22 @@ export async function addShift(member: Member, input: Input<'addShiftSchema'>) {
 export async function changeShift(member: Member, input: Input<'changeShiftSchema'>) {
   const { told } = await editEvent(member, input.eventId, async (tx, event) => {
     const shift = await findShift(tx, input)
-    if (shift.name !== input.was.name || !sameTimes(shift, input.was)) throw new AppError('reload')
-    const startsAt = moment(input.start, shift.startsAt, event.time_zone)
-    const endsAt = moment(input.end, shift.endsAt, event.time_zone)
-    if (endsAt <= startsAt) throw new AppError('shift_times_order')
-    await tx.update(eventShifts).set({ name: input.name, startsAt, endsAt }).where(eq(eventShifts.id, shift.id))
-    if (sameTimes(shift, { startsAt, endsAt })) return
+    requireUnchanged(input.was, { name: shift.name, startsAt: shift.startsAt, endsAt: shift.endsAt })
+    const times = requireTimes(input, event.time_zone, shift)
+    await tx.update(eventShifts).set({ name: input.name, ...times }).where(eq(eventShifts.id, shift.id))
+    if (sameTimes(shift, times)) return
     const crew = await tx.select({ shiftId: shiftAssignments.shiftId, employeeId: shiftAssignments.employeeId }).from(shiftAssignments).where(eq(shiftAssignments.shiftId, shift.id))
     await settleOverlaps(tx, member, crew, input.allowed)
   })
   return { told }
 }
 
-export async function deleteShift(member: Member, input: Input<'shiftSchema'>) {
+/** Refused if the shift or its crew is no longer as shown: somebody else would hear of it than the dialog said. */
+export async function deleteShift(member: Member, input: Input<'deleteShiftSchema'>) {
   const { told } = await editEvent(member, input.eventId, async (tx) => {
     const shift = await findShift(tx, input)
+    const crew = await tx.select().from(shiftAssignments).where(eq(shiftAssignments.shiftId, shift.id))
+    requireUnchanged(input.was, { name: shift.name, startsAt: shift.startsAt, endsAt: shift.endsAt, crew: crewNow(crew) })
     await tx.delete(eventShifts).where(eq(eventShifts.id, shift.id))
   })
   return { told }
@@ -63,7 +65,10 @@ export async function assign(member: Member, input: Input<'assignSchema'>) {
       .innerJoin(employees, eq(employees.id, shiftAssignments.employeeId))
       .where(eq(shiftAssignments.eventId, input.eventId))
     const twice = already.filter((a) => input.places.some((p) => p.shiftId === a.shiftId && p.employeeId === a.employeeId))
-    if (twice.length) throw new AppError('already_on_shift', { people: twice.map((a) => a.name) })
+    if (twice.length) {
+      const nameOf = await planningNames(tx, member)
+      throw new AppError('already_on_shift', { people: twice.map((a) => nameOf(a.employeeId, a.name)) })
+    }
 
     await tx.insert(shiftAssignments).values(input.places.map((p) => ({ ...p, companyId: member.companyId, eventId: input.eventId, assignedBy: member.employeeId })))
     await settleOverlaps(tx, member, input.places, input.allowed)
@@ -128,7 +133,12 @@ export async function allowOverlap(member: Member, input: Input<'allowOverlapSch
 const at = (p: Place) => and(eq(shiftAssignments.eventId, p.eventId), eq(shiftAssignments.shiftId, p.shiftId), eq(shiftAssignments.employeeId, p.employeeId))
 
 async function findShift(tx: Tx, { eventId, shiftId }: Pick<Place, 'eventId' | 'shiftId'>) {
-  const [shift] = await tx.select().from(eventShifts).where(and(eq(eventShifts.id, shiftId), eq(eventShifts.eventId, eventId)))
+  // Read as the page reads it: the typed select misreads the years before 100 that old shifts can have.
+  const [shift] = await rows<{ id: string; name: string } & Times>(
+    tx,
+    sql`select id, name, starts_at as "startsAt", ends_at as "endsAt" from event_shifts where id = ${shiftId} and event_id = ${eventId}`,
+    ['startsAt', 'endsAt'],
+  )
   if (!shift) throw new AppError('not_found')
   return shift
 }
@@ -163,8 +173,8 @@ async function requireActive(tx: Tx, member: Member, employeeIds: string[]) {
 type Times = { startsAt: Date; endsAt: Date }
 const sameTimes = (a: Times, b: Times) => a.startsAt.getTime() === b.startsAt.getTime() && a.endsAt.getTime() === b.endsAt.getTime()
 
-/** Forms have whole minutes: a time that was not touched keeps its exact moment. */
-function moment(typed: LocalTime, before: Date, timeZone: string) {
-  const shown = writeLocalTime(before, timeZone)
-  return typed.local === shown.local && typed.which === shown.which ? before : readLocalTime(typed, timeZone)
+function requireTimes(typed: Pick<Input<'addShiftSchema'>, 'start' | 'end'>, timeZone: string, was?: Times): Times {
+  const { times, problems } = readShiftTimes(typed, timeZone, was)
+  if (!times) throw new AppError(problems[0]!.code)
+  return times
 }

@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { Toaster } from 'sonner'
+import { LeaveQuestion } from '@/components/leave-question'
 import { OpenFromPush } from '@/features/me/open-from-push'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </SerwistProvider>
           <OpenFromPush />
+          <LeaveQuestion />
           <Toaster position="bottom-right" offset={{ bottom: 'var(--toast-bottom)' }} mobileOffset={{ bottom: 'var(--toast-bottom)' }} toastOptions={{ className: 'font-sans! text-sm! text-ink! border-line! rounded-panel! shadow-float! pointer-events-auto' }} />
         </NextIntlClientProvider>
       </body>

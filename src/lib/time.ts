@@ -12,17 +12,20 @@ export type Occurrence = 'earlier' | 'later'
  * times that occur twice unless `which` says which one (`local_time_twice`).
  */
 export function toInstant(local: string, timeZone: string, which?: Occurrence): Date {
-  let plain: Temporal.PlainDateTime
-  try {
-    plain = Temporal.PlainDateTime.from(local)
-  } catch {
-    throw new AppError('invalid')
-  }
-  const earlier = plain.toZonedDateTime(timeZone, { disambiguation: 'earlier' })
-  const later = plain.toZonedDateTime(timeZone, { disambiguation: 'later' })
+  const { plain, earlier, later } = readClock(local, timeZone)
   if (!earlier.toPlainDateTime().equals(plain)) throw new AppError('local_time_missing', { local })
   if (earlier.epochMilliseconds !== later.epochMilliseconds && !which) throw new AppError('local_time_twice', { local })
   return new Date((which === 'later' ? later : earlier).epochMilliseconds)
+}
+
+/** Both moments a local time can mean. A date or a zone that does not exist is `invalid`. */
+function readClock(local: string, timeZone: string) {
+  try {
+    const plain = Temporal.PlainDateTime.from(local)
+    return { plain, earlier: plain.toZonedDateTime(timeZone, { disambiguation: 'earlier' }), later: plain.toZonedDateTime(timeZone, { disambiguation: 'later' }) }
+  } catch {
+    throw new AppError('invalid')
+  }
 }
 
 /** Moment to the local clock of a zone, "2027-03-12T18:00", as date and time inputs want it. */

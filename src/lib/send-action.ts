@@ -6,8 +6,12 @@ const PATIENCE_MS = 25_000
 export const giveUp = () => AbortSignal.timeout(PATIENCE_MS)
 
 export const KEY_HEADER = 'idempotency-key'
-/** Which build a page is from. An older page may send what the app no longer understands. */
+/** Which build a page is from, and which one answers. An older page may send what the app no longer understands. */
 export const BUILD_HEADER = 'x-build'
+
+let updated = false
+/** Whether the server has another build by now. Next.js then loads the whole page again instead of refreshing it. */
+export const isUpdated = () => updated
 
 /** Requests that wait for an answer or never got one, by what they are about. `button`: what was pressed */
 const unanswered = new Map<string, { wish: string; key: string; button: Element | null }>()
@@ -49,6 +53,7 @@ async function send(path: string, input: unknown): Promise<ActionResult<unknown>
   try {
     const headers = { 'content-type': 'application/json', [KEY_HEADER]: mine.key, [BUILD_HEADER]: process.env.BUILD! }
     const response = await fetch(path, { method: 'POST', headers, body, signal: giveUp() })
+    updated = (response.headers.get(BUILD_HEADER) ?? process.env.BUILD) !== process.env.BUILD
     if (response.status !== 200) throw new Error(`action ${response.status}`)
     const result = fromJson(await response.text()) as ActionResult<unknown>
     if (typeof result.ok !== 'boolean') throw new Error('not our answer')

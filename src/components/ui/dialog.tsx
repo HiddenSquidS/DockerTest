@@ -2,15 +2,17 @@
 import { X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Dialog as Radix } from 'radix-ui'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { cn } from '@/lib/cn'
 import { focusNearest, placesAround } from '../focus'
+import { askToClose, isUnsaved, Window } from '../leave'
 import { Button } from './button'
 
 /**
  * Slides up from the bottom on phones, centred on larger screens. Focus and Escape are handled by Radix. Once something
  * was typed or chosen, a tap beside it no longer closes it. Not counted: search fields, filters (role="search") and
- * lists whose rows are saved one by one (data-rows).
+ * lists whose rows are saved one by one (data-rows). Back on an Android phone closes it.
+ * Escape, the cross and Back ask first while a form in it with useLeaveQuestion() holds something unsaved.
  */
 export function Dialog({ open, onOpenChange, trigger, title, description, children, className }: {
   open?: boolean
@@ -24,14 +26,17 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
   const t = useTranslations('common')
   const opener = useRef<{ element: Element | null; places: Element[] }>({ element: null, places: [] })
   const changed = useRef(false)
+  const closer = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const change = (next: boolean) => (!next && isUnsaved(id) ? askToClose(() => onOpenChange?.(false)) : onOpenChange?.(next))
   return (
-    <Radix.Root open={open} onOpenChange={onOpenChange}>
+    <Radix.Root open={open} onOpenChange={change}>
       {trigger && <Radix.Trigger asChild>{trigger}</Radix.Trigger>}
       <Radix.Portal>
         <Radix.Overlay className="fixed inset-0 z-40 bg-ink/25 backdrop-blur-xs" />
         <Radix.Content
           // Focus starts on the field marked data-autofocus, else on the dialog itself, and goes back to where it was.
-          // (With React's autoFocus, Radix cannot tell where it was unless the dialog has a trigger.)
+          // (Never React's autoFocus for what a dialog opens with: it moves the focus before this can see where it was.)
           onOpenAutoFocus={(e) => {
             const element = document.activeElement
             opener.current = { element, places: element ? placesAround(element) : [] }
@@ -64,15 +69,37 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
               <Radix.Title>{title}</Radix.Title>
               {description && <Radix.Description className="mt-0.5 text-soft">{description}</Radix.Description>}
             </div>
-            <Radix.Close className="-mt-1.5 -mr-2 grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink" aria-label={t('close')}>
+            <Radix.Close ref={closer} className="-mt-1.5 -mr-2 grid tap-icon shrink-0 place-items-center rounded-control text-soft hover:bg-floor hover:text-ink" aria-label={t('close')}>
               <X aria-hidden className="size-4" />
             </Radix.Close>
           </div>
-          {children}
+          <Window value={id}>{children}</Window>
+          <CloseOnBack button={closer} />
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>
   )
+}
+
+/**
+ * The browser itself hands Back to the newest open CloseWatcher, without an entry in the history that could get in the way
+ * of other pages. iPhones have no Back button, and no CloseWatcher. Escape stays with Radix.
+ */
+function CloseOnBack({ button }: { button: RefObject<HTMLButtonElement | null> }) {
+  useEffect(() => {
+    if (!window.CloseWatcher) return
+    let watcher: CloseWatcher
+    const watch = () => {
+      watcher = new CloseWatcher()
+      watcher.onclose = () => {
+        watch() // each can be used once, and the dialog may stay open
+        button.current?.click()
+      }
+    }
+    watch()
+    return () => watcher.destroy()
+  }, [button])
+  return null
 }
 
 /** The row of buttons at the end of a form or dialog: the action first, then the way out. */

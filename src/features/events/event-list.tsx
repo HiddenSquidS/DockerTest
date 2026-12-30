@@ -2,9 +2,11 @@ import { TriangleAlert } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from '@/components/link'
 import { Tag } from '@/components/ui/feedback'
+import { ZoneName } from '@/components/zone-note'
 import { TeamTags } from '@/features/teams/team-fields'
 import { cn } from '@/lib/cn'
 import { formatDay, formatRange, toLocal } from '@/lib/time'
+import { rowId } from './month-day'
 import type { CalendarEvent, ListedEvent } from './queries'
 
 type Row = CalendarEvent & Partial<Omit<ListedEvent, keyof CalendarEvent>>
@@ -39,13 +41,13 @@ function EventRow({ event: e }: { event: Row }) {
   const range = formatRange(e.starts_at, e.ends_at, e.time_zone)
   const oneDay = toLocal(e.starts_at, e.time_zone).slice(0, 10) === toLocal(e.ends_at, e.time_zone).slice(0, 10)
   return (
-    <li className="relative flex items-center gap-4 p-3 first:rounded-t-panel last:rounded-b-panel focus-within:bg-floor/70 hover:bg-floor/70 sm:px-4">
+    <li id={rowId(e.id)} className="relative flex flex-wrap items-center gap-x-[min(1rem,5vw)] gap-y-2 p-3 first:rounded-t-panel last:rounded-b-panel focus-within:bg-floor/70 hover:bg-floor/70 sm:px-4">
       <div aria-hidden className={cn('grid h-15 w-13 shrink-0 content-center justify-items-center rounded-control border tabular-nums', tile[e.mark ?? e.status])}>
         <span className="text-xs">{weekday}</span>
         <span className="text-lg leading-5 font-medium">{day}</span>
         <span className="text-xs">{month}</span>
       </div>
-      <div className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] lg:items-center lg:gap-4">
+      <div className="min-w-[min(11rem,100%)] flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] lg:items-center lg:gap-4">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Link href={`/events/${e.id}`} className={cn('min-w-0 text-base leading-snug font-medium wrap-anywhere after:absolute after:inset-0', e.status === 'cancelled' && 'line-through')}>{e.name}</Link>
@@ -53,7 +55,7 @@ function EventRow({ event: e }: { event: Row }) {
             {running && <Tag look="go">{t('running')}</Tag>}
             {e.status !== 'confirmed' && <Tag look={e.status}>{e.closed && e.status === 'tentative' ? t('neverConfirmed') : status(e.status)}</Tag>}
           </p>
-          <p className="tabular-nums"><span className="sr-only">{oneDay ? `${range.split(' ').slice(0, -1).join(' ')} ` : ''}</span>{oneDay ? range.split(' ').at(-1) : range}</p>
+          <p className="tabular-nums"><span className="sr-only">{oneDay ? `${range.split(' ').slice(0, -1).join(' ')} ` : ''}</span>{oneDay ? range.split(' ').at(-1) : range}<ZoneName timeZone={e.time_zone} at={e.starts_at} /></p>
           <p className="leading-snug wrap-anywhere text-soft">{e.place}</p>
           {e.teams.length > 0 && <div className="mt-1.5"><TeamTags teams={e.teams} /></div>}
         </div>

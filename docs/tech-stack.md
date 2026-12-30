@@ -131,6 +131,7 @@ Serwist settings that matter:
 - **Every save is a plain request with a 25-second limit, not a Server Action.** Next.js runs those one after the other and cannot give one up: without an answer, one tap holds back all later ones and the menu [ran]. 25 seconds is longer than Caddy waits for an app that restarts.
 - **Every press of a button has a random key** (header `idempotency-key`). Chrome sends a request again by itself when the connection breaks before the answer, which made two events of one tap [ran]. The key is saved in the same transaction as the change (`saved_requests`), so the second one is refused as a whole. The app also remembers what it answered to a save for 10 minutes, in memory because some hold an invitation link, and gives the same one again, so that the page goes on as usual. After an attempt without an answer, the same press with the same input sends the same key. What the page merely knew (`asOf`, `allowed`) does not count as input here, because it can learn more between two presses. A new key is made once other input was sent about the same thing (yes, no, yes to one shift), or once something else was saved and the button is no longer on the screen: the page has then shown what is really saved.
 - The key is required. That alone keeps pages of other domains out: a browser does not send such a header without asking the server first.
+- **Back on Android closes a dialog through the browser's `CloseWatcher`**, not through an entry of our own in the history: Next.js drops a refresh that is under way when someone goes back, so a dialog that closes after saving would show old data (`app-router-instance.js`).
 - Set `reloadOnOnline={false}`. It is on by default and reloads the page when the signal returns, which would lose a half-filled form.
 - Set `useNativeEsbuild: true` so that only `esbuild` is needed.
 - `npm audit` shows moderate warnings with no fix yet through Serwist (`semver`) and drizzle-kit (old `esbuild`). Both are build tools here and do not process user input. Recheck at build start.
@@ -143,14 +144,14 @@ Nothing was tested on a real iPhone; do that in the first build week, including 
 
 One transaction per delivery. Each channel has its own loop, so a hanging mail server does not hold up an SMS [ran].
 
-1. For each company (`app.company_ids()`, then `withCompany`), take **one** due row of this channel with `FOR UPDATE SKIP LOCKED`. This is query 5.14 of the schema document. One row, not ten, so that a crash repeats at most one send per loop. If something fails, log its code and go on with the next company.
-2. Build the text from what is still true of the message (`app.live_changes`) and from what this person does not know yet about its shifts and the place (`app.untold`: the rule in FR-EVT-7). Both are worked out inside the query, just before each send. Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
+1. For each company (`app.company_ids()`, then `withCompany`), take **one** due row of this channel with `FOR UPDATE SKIP LOCKED`. This is query 5.14 of the schema document. One row, not ten, so that a crash repeats at most one send per loop. An advisory lock on channel, person and event then makes sure that two workers do not write to the same person at once. If something fails, log its code and go on with the next company.
+2. Build the text from what is still true of the message (`app.live_changes`) and from what this person does not know yet about its shifts and the place (`app.untold`: the rule in FR-EVT-7). If another channel has already told it, this one says what it would have said without the others, unless it has said it itself in an earlier message. All this is worked out just before each send (`src/worker/read-message.ts`). Read the address, devices, place and current shift times now too. Old times and the names of deleted shifts come from the message itself. Text comes from the translation file.
 3. Send with a 10-second limit while the row stays locked, store the outcome, commit. With `sent`, store what the text said: `told_until`, `told_shifts` and `told_place`. An email lists every shift, a push or SMS names one, the place counts only if the text has it, and an SMS too short for the new place counts for nothing.
 
 | What happened | Row becomes |
 |---|---|
 | Accepted by the provider, or by at least one device | `sent` |
-| Nothing in the message is true any more, or the person's shift was moved back before they heard of it | `skipped`, `outdated` |
+| Nothing in the message is true any more, the person's shift was moved back before they heard of it, this channel has said it in an earlier message, or an SMS is no longer urgent | `skipped`, `outdated` |
 | Person deactivated | `skipped`, `inactive` |
 | The message is older than 24 hours, for example because the worker was stopped | `failed`, `expired`, without sending |
 | No email, phone or device | `skipped`, `no_address` or `no_device` |
@@ -158,6 +159,7 @@ One transaction per delivery. Each channel has its own loop, so a hanging mail s
 | **Sent, but no answer came** (timeout, connection cut): it may have been accepted | One more try. The second time in a row: `failed`, `<channel>_unknown` |
 | Any other HTTP 4xx or SMTP 5xx, for example an impossible number or address | `failed` at once |
 | An error in our own code while building or sending | `pending`, `<channel>_internal`, same retry times. The attempt must be counted, or this row blocks the channel for every company, for ever |
+| Any row above except the first and "no answer came", if an earlier try got no answer, so the person may have heard of it | The same, with `unknown_` before the code, for example `unknown_outdated` or `unknown_email_451`. A later message then does not take it as never told |
 
 - **A message can go out twice, but is not forgotten.** Killed between sending and saving, the worker sent that SMS again after the restart [ran]. A lost answer can repeat it once more. For urgent messages that is the better side to err on. Without the "no answer" row above, a test sent 29 copies of one SMS in 24 hours; with it, 2 [ran]. If the chosen provider drops duplicates by our own message id, use that.
 - On Android and computers a repeated push replaces the first one, because it reuses the message id as `topic` and `tag`. On iPhone it may appear twice (open WebKit reports [23]); check this in the first build week. Email reuses the same `Message-ID`.

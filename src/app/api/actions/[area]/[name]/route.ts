@@ -32,5 +32,5 @@ export const POST = forOwnPages(async (request, { params }: { params: Promise<{ 
     result = await handler(await request.text().then(fromJson).catch(() => null), key.data)
     if (!result.ok && result.error === 'invalid' && !sameBuild) result = { ok: false, error: 'app_updated' }
   }
-  return new Response(toJson(result), { headers: { 'content-type': 'application/json' } })
+  return new Response(toJson(result), { headers: { 'content-type': 'application/json', [BUILD_HEADER]: process.env.BUILD! } })
 })

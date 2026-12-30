@@ -1,7 +1,7 @@
 import { asc, inArray, sql, type SQL } from 'drizzle-orm'
 import { eventEquipment } from '@/db/schema'
 import { seesEvent } from '@/db/scope'
-import { rows, type Tx } from '@/db/with-company'
+import { parseTimestamp, rows, type Tx } from '@/db/with-company'
 import { hiddenNumber, ifSeen } from '@/features/events/hidden'
 import type { Member } from '@/lib/permissions'
 import { sameTimes } from './groups'
@@ -32,12 +32,13 @@ export type Clash = {
   otherQuantity: number | null
 }
 
+/** The item is looked up by the id of one table at a time: with coalesce() of the two, the row-level security would read all items. */
 const clashesOf = (tx: Tx, member: Member, events: SQL) =>
   rows<Clash>(
     tx,
     sql`with e as materialized (${events})
         select e.id as "eventId", c.line_id as "lineId", c.item_name as "itemName", c.asset_label as "assetLabel", c.problem,
-               case when i.archived_at is not null then 'archived' else coalesce(u.status, 'in_service') end as state,
+               case when exists (select from equipment_items i where i.id = p.item_id and i.archived_at is not null) or exists (select from equipment_items i where i.id = u.item_id and i.archived_at is not null) then 'archived' else coalesce(u.status, 'in_service') end as state,
                p.quantity as planned, case when p.id is not null then greatest(c.stock - (c.needed - p.quantity), 0) end as left, c.stock,
                (select sum(o.quantity)::int from event_bulk_items o
                  where o.item_id = p.item_id and o.event_id = c.other_event_id and o.booked_window = tstzrange(c.other_out_at, c.other_back_at)) as "otherQuantity",
@@ -47,7 +48,6 @@ const clashesOf = (tx: Tx, member: Member, events: SQL) =>
           left join event_bulk_items p on p.id = c.line_id
           left join event_units l on l.id = c.line_id
           left join equipment_units u on u.id = l.unit_id
-          join equipment_items i on i.id = coalesce(p.item_id, u.item_id)
          order by c.item_name, c.asset_label, c.other_out_at`,
     ['otherOutAt', 'otherBackAt'],
   )
@@ -140,7 +140,7 @@ const range = (w: Window): SQL => sql`tstzrange(${w.out}, ${w.back})`
 
 /** Plans the member may not see, as the database gives them: without what tells which event it is */
 type HiddenPlans = { outAt: string; backAt: string }[] | null
-const hiddenWindows = (plans: HiddenPlans): Window[] => (plans ?? []).map((p) => ({ out: new Date(p.outAt), back: new Date(p.backAt) })).sort((a, b) => +a.out - +b.out || +a.back - +b.back)
+const hiddenWindows = (plans: HiddenPlans): Window[] => (plans ?? []).map((p) => ({ out: parseTimestamp(p.outAt), back: parseTimestamp(p.backAt) })).sort((a, b) => +a.out - +b.out || +a.back - +b.back)
 /** One entry per event and window, from bookings `b` */
 const hiddenPlans = (member: Member) => sql`jsonb_agg(distinct jsonb_build_object('event', b.event_id, 'outAt', lower(b.booked_window), 'backAt', upper(b.booked_window))) filter (where not ${seesEvent(member, sql`b.event_id`)})`
 

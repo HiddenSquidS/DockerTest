@@ -7,12 +7,11 @@ import { editEvent, tryEdit } from '@/features/events/edit-event'
 import { cancelEvent, saveNotes, tryCancel } from '@/features/events/service'
 import { invitePerson, revokeInvitation } from '@/features/people/invitations'
 import { setCount } from '@/features/inventory/service'
-import { createPerson, deactivatePerson, editPerson, reactivatePerson } from '@/features/people/service'
-import { saveSettings } from '@/features/settings/service'
+import { createPerson, deactivatePerson, reactivatePerson } from '@/features/people/service'
 import { addMembers, createTeam, deleteTeam, removeMember, renameTeam, setLeader } from '@/features/teams/service'
 import { toAppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
-import { makeCompany } from './world'
+import { editNow, makeCompany, saveSettingsNow } from './world'
 
 // Rights are read when a request comes in. These requests then wait for the company's turn, while an owner who has it
 // changes the rights of whoever sent them.
@@ -77,7 +76,7 @@ const actions: Record<string, Action> = {
   addShift: (by) => addShift(by, { eventId: w.event.id, name: 'Night', start: { local: '2031-06-11T20:00' }, end: { local: '2031-06-11T23:00' } }),
   assign: (by) => assign(by, { eventId: w.event.id, places: [{ shiftId: w.shift.id, employeeId: w.sara.id, duty: null }], allowed: [] }),
   createPerson: (by) => createPerson(by, person),
-  editPerson: (by) => editPerson(by, { id: w.dino.id, ...person }),
+  editPerson: (by) => editNow(by, { id: w.dino.id, ...person }),
   invitePerson: (by) => invitePerson(by, { id: w.dino.id, by: 'link' }),
   revokeInvitation: (by) => revokeInvitation(by, { id: w.dino.id }),
   deactivatePerson: (by) => deactivatePerson(by, { id: w.dino.id, shiftIds: [] }),
@@ -103,7 +102,7 @@ describe('an owner takes rights away while an action waits', () => {
   test.each<[string, (w: World) => [person: { id: string }, change: (tx: Tx) => Promise<unknown>, action: Action]]>([
     ['a manager becomes an employee', () => [w.manager, set(w.manager, { role: 'employee' }), actions.saveNotes!]],
     ['an owner becomes a manager', () => [{ id: w.a.owner.employeeId }, ownerBecomesManager, actions.editPerson!]],
-    ['an owner becomes a manager: settings', () => [{ id: w.a.owner.employeeId }, ownerBecomesManager, (by) => saveSettings(by, settings)]],
+    ['an owner becomes a manager: settings', () => [{ id: w.a.owner.employeeId }, ownerBecomesManager, (by) => saveSettingsNow(by, settings)]],
     ['a manager is deactivated', () => [w.manager, set(w.manager, { deactivatedAt: new Date() }), actions.createPerson!]],
     ['a limited manager loses the team of the event', () => [w.limited, leave(w.limited, w.drivers), actions.saveNotes!]],
     ['a limited manager loses the team of a person', () => [w.limited, leave(w.limited, w.drivers), actions.editPerson!]],
@@ -149,9 +148,9 @@ describe('every change of rights waits for the same turn, or the check above wou
   let c: World
   beforeAll(async () => { c = await world() })
   test.each<[string, () => Promise<unknown>]>([
-    ['role', () => editPerson(c.a.owner, { id: c.manager.id, ...person, role: 'employee' })],
-    ['limit', () => editPerson(c.a.owner, { id: c.manager.id, ...person, role: 'manager', seesOnlyTeams: true })],
-    ['teams in the form', () => editPerson(c.a.owner, { id: c.dino.id, ...person, teams: { shown: [c.drivers.id], chosen: [] } })],
+    ['role', () => editNow(c.a.owner, { id: c.manager.id, ...person, role: 'employee' })],
+    ['limit', () => editNow(c.a.owner, { id: c.manager.id, ...person, role: 'manager', seesOnlyTeams: true })],
+    ['teams in the form', () => editNow(c.a.owner, { id: c.dino.id, ...person, teams: { shown: [c.drivers.id], chosen: [] } })],
     ['deactivated', () => deactivatePerson(c.a.owner, { id: c.sara.id, shiftIds: [] })],
     ['added', () => addMembers(c.a.owner, { id: c.sound.id, employeeIds: [c.leader.id] })],
     ['taken out', () => removeMember(c.a.owner, { id: c.sound.id, employeeId: c.limited.id })],
