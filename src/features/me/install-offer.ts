@@ -8,7 +8,10 @@ const set = (next: InstallOffer | null) => {
   listeners.forEach((changed) => changed())
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => set(e as InstallOffer))
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    set(e as InstallOffer)
+  })
   window.addEventListener('appinstalled', () => set(null))
 }
 
@@ -18,6 +21,11 @@ export const listenForOffer = (changed: () => void) => {
 }
 export const hasOffer = () => offer !== null
 export const install = async () => {
-  await offer?.prompt()
-  set(null) // Chrome allows one use
+  try {
+    await offer?.prompt()
+  } catch {
+    // Already consumed or blocked; fall back to manual steps.
+  } finally {
+    set(null) // Chrome allows one use
+  }
 }

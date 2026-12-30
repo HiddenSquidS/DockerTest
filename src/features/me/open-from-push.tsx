@@ -12,7 +12,8 @@ export function OpenFromPush() {
     const onMessage = ({ data }: MessageEvent) => {
       if (typeof data?.open !== 'string') return
       const { pathname, search } = new URL(data.open)
-      const open = () => startOpening(() => router.push(pathname + search))
+      const target = pathname + search
+      const open = () => startOpening(() => (target === location.pathname + location.search ? router.refresh() : router.push(target)))
       if (somethingTyped()) askToLeave(open)
       else open()
     }

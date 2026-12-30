@@ -81,6 +81,8 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
   )
 }
 
+let handledBack = false
+
 /**
  * The browser itself hands Back to the newest open CloseWatcher, without an entry in the history that could get in the way
  * of other pages. iPhones have no Back button, and no CloseWatcher. Escape stays with Radix.
@@ -93,6 +95,16 @@ function CloseOnBack({ button }: { button: RefObject<HTMLButtonElement | null> }
       watcher = new CloseWatcher()
       watcher.onclose = () => {
         watch() // each can be used once, and the dialog may stay open
+        // Watchers created without user activation (e.g. a confirmation dialog opened by Back) are grouped and fire
+        // together on the next Back press; only the topmost open dialog should handle it.
+        if (handledBack) return
+        const dialogs = document.querySelectorAll('[role="dialog"]')
+        const ours = button.current?.closest('[role="dialog"]')
+        if (!ours || dialogs[dialogs.length - 1] !== ours) return
+        handledBack = true
+        queueMicrotask(() => {
+          handledBack = false
+        })
         button.current?.click()
       }
     }

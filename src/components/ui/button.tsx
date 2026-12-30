@@ -13,7 +13,7 @@ type Look = { variant?: keyof typeof variants; size?: 'normal' | 'small' }
 /** For what looks like a button and is something else. 44 px high on touch screens in both sizes (NFR-8). */
 export const look = ({ variant = 'primary', size = 'normal' }: Look, className?: string) =>
   cn(
-    'inline-flex items-center justify-center gap-2 rounded-control py-1 text-center text-sm font-medium transition-all sm:whitespace-nowrap print:hidden',
+    'inline-flex items-center justify-center gap-2 rounded-control py-1 text-center text-sm font-medium transition-[color,background-color,border-color,box-shadow] sm:whitespace-nowrap print:hidden',
     'disabled:opacity-50 disabled:pointer-events-none aria-busy:opacity-70 [&_svg]:size-4 [&_svg]:shrink-0 pointer-coarse:min-h-11 pointer-coarse:text-base',
     size === 'small' ? 'min-h-8 px-[min(0.75rem,5vw)]' : 'min-h-10 px-[min(1rem,5vw)]',
     variants[variant],

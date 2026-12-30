@@ -49,10 +49,13 @@ export const Tag = ({ look = 'plain', children, className }: { look?: keyof type
 )
 
 /** Nothing here yet: says what belongs here and how to add it. */
-export const Empty = ({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) => (
-  <div className="rounded-panel bg-floor/60 px-6 py-8">
-    <p className="text-lg font-medium">{title}</p>
-    {children && <p className="mt-1 max-w-prose text-soft">{children}</p>}
-    {action && <div className="mt-4 flex flex-wrap gap-2">{action}</div>}
-  </div>
-)
+export const Empty = ({ title, children, action, heading = false }: { title: ReactNode; children?: ReactNode; action?: ReactNode; heading?: boolean }) => {
+  const Title = heading ? 'h1' : 'p'
+  return (
+    <div className="rounded-panel bg-floor/60 px-6 py-8">
+      <Title className="text-lg font-medium">{title}</Title>
+      {children && <p className="mt-1 max-w-prose text-soft">{children}</p>}
+      {action && <div className="mt-4 flex flex-wrap gap-2">{action}</div>}
+    </div>
+  )
+}

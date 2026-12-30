@@ -18,17 +18,26 @@ class WholePage extends Strategy {
     let page: Response | undefined
     let reader: ReadableStreamDefaultReader | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
+    let gaveUp = false
     const patience = (giveUp: (reason: Error) => void) => {
       clearTimeout(timer)
-      timer = setTimeout(() => giveUp(new Error('no answer in time')), PATIENCE_MS)
+      timer = setTimeout(() => {
+        gaveUp = true
+        giveUp(new Error('no answer in time'))
+      }, PATIENCE_MS)
     }
     const read = async (giveUp: (reason: Error) => void) => {
       patience(giveUp)
       page = await handler.fetch(request)
+      if (gaveUp) {
+        void page.body?.cancel().catch(() => {})
+        return page
+      }
       // The proxy answers, but not the app behind it. With 500 the app itself has failed: its own page says so where nothing is saved.
       if (page.status > 500 || (page.status === 500 && saved)) throw new Error(`no app: ${page.status}`)
       reader = page.clone().body?.getReader() // none in a redirect, which the browser follows itself
       while (reader && !(await reader.read()).done) {
+        if (gaveUp) break
         if (!saved || pathname === '/') patience(giveUp) // without a copy to show instead, slow is better than nothing; / is a manager's page
       }
       return page
@@ -60,7 +69,10 @@ const serwist = new Serwist({
             cacheWillUpdate: async ({ response }) => {
               // Read in full, because a hotel network can answer everything with its own page, with any status.
               const answer = await response.clone().json().catch(() => null)
-              if (answer?.signedOut) await caches.delete(COPY_CACHE) // or access removed
+              if (answer?.signedOut) {
+                await caches.delete(COPY_CACHE) // or access removed
+                await self.registration.getNotifications().then((shown) => shown.forEach((m) => m.close())).catch(() => {})
+              }
               return answer?.events ? response : null
             },
           },

@@ -1,7 +1,6 @@
 'use client'
 import { useFormatter, useTranslations } from 'next-intl'
 import { useId, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
 import { useLeaveQuestion } from '@/components/leave'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
@@ -48,16 +47,16 @@ function PeopleForm({ event, shift, candidates, teams, newPeople, onClose }: Peo
   const [search, setSearch] = useState('')
   const [onlyTeam, setOnlyTeam] = useState('')
   const [people, setPeople] = useState(nobody)
-  const own = useOwnCalendars(event.id, [shift], candidates)
   const others = candidates.filter((c) => !shift.crew.some((p) => p.employeeId === c.id))
+  const own = useOwnCalendars(event.id, [shift], others)
   const offered = (chosen: string[]) => teams.filter((team) => chosen.includes(team.id) || others.some((c) => c.teams.includes(team.id)))
   const [atFirst, setAtFirst] = useState(() => firstTeams(offered([]), []))
   const [everyTeam, setEveryTeam] = useState(false)
   const { picked } = people
   const count = Object.keys(picked).length
-  const save = useCrewAction(assign, ({ told }) => {
-    toast.success(`${t('done', { count })} ${crew('told', { count: told })}`.trim())
-    onClose()
+  const save = useCrewAction(assign, {
+    done: ({ told }) => `${t('done', { count })} ${crew('told', { count: told })}`.trim(),
+    onDone: onClose,
   })
   useLeaveQuestion(people, save.busy)
   if (save.overlaps) return <OverlapConfirm overlaps={save.overlaps} busy={save.busy} onAllow={save.allow} onBack={save.clear} />
@@ -171,9 +170,9 @@ function ShiftsForm({ event, shifts, candidates, onClose }: { event: CrewEvent; 
   const own = useOwnCalendars(event.id, shifts, candidates)
   const person = candidates.find((c) => c.id === personId)
   const count = Object.keys(picked).length
-  const save = useCrewAction(assign, ({ told }) => {
-    toast.success(`${t('doneShifts', { count, name: person?.name ?? '' })} ${crew('told', { count: told })}`.trim())
-    onClose()
+  const save = useCrewAction(assign, {
+    done: ({ told }) => `${t('doneShifts', { count, name: person?.name ?? '' })} ${crew('told', { count: told })}`.trim(),
+    onDone: onClose,
   })
   useLeaveQuestion([personId, picked], save.busy)
   if (save.overlaps) return <OverlapConfirm overlaps={save.overlaps} busy={save.busy} onAllow={save.allow} onBack={save.clear} />

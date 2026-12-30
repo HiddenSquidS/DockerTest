@@ -14,7 +14,8 @@ let updated = false
 export const isUpdated = () => updated
 
 /** Requests that wait for an answer or never got one, by what they are about. `button`: what was pressed */
-const unanswered = new Map<string, { wish: string; key: string; button: Element | null }>()
+const unanswered = new Map<string, { wish: string; key: string; button: Element | null; page: string }>()
+const currentPage = () => (typeof location === 'undefined' ? '' : location.pathname)
 
 /**
  * What the person wants. Without what the page knew at that moment (its time, the overlaps it showed): it can learn
@@ -27,7 +28,8 @@ const wishOf = (input: unknown) => toJson({ ...(input as object), asOf: undefine
  * again. Not if the button is still there, because the message beside it says that pressing it again is safe.
  */
 export function forgetUnanswered() {
-  for (const [about, { button }] of unanswered) if (!button?.isConnected) unanswered.delete(about)
+  const now = currentPage()
+  for (const [about, { button, page }] of unanswered) if (!button?.isConnected || page !== now) unanswered.delete(about)
 }
 
 type Actions<H> = { [K in keyof H]: H[K] extends (input: infer I, key: string) => infer R ? (input: I) => R : never }
@@ -46,14 +48,18 @@ async function send(path: string, input: unknown): Promise<ActionResult<unknown>
   // One per action and the ids in it. Yes, no and yes again to one shift, all without an answer: the last yes is new.
   const about = `${path} ${wish.match(/[0-9a-f-]{36}/g)}`
   const before = unanswered.get(about)?.wish === wish ? unanswered.get(about) : undefined
-  const mine = { wish, key: before?.key ?? crypto.randomUUID(), button: document.activeElement }
+  const active = document.activeElement
+  // On Safari clicking a button leaves activeElement on document.body, which stays connected across dialog closes and navigations.
+  const button = active && active !== document.body && active !== document.documentElement ? active : null
+  const mine = { wish, key: before?.key ?? crypto.randomUUID(), button, page: currentPage() }
   const offline = !navigator.onLine
   unanswered.set(about, mine)
   const answered = () => unanswered.get(about) === mine && unanswered.delete(about)
   try {
     const headers = { 'content-type': 'application/json', [KEY_HEADER]: mine.key, [BUILD_HEADER]: process.env.BUILD! }
     const response = await fetch(path, { method: 'POST', headers, body, signal: giveUp() })
-    updated = (response.headers.get(BUILD_HEADER) ?? process.env.BUILD) !== process.env.BUILD
+    const build = response.headers.get(BUILD_HEADER)
+    if (build) updated = build !== process.env.BUILD
     if (response.status !== 200) throw new Error(`action ${response.status}`)
     const result = fromJson(await response.text()) as ActionResult<unknown>
     if (typeof result.ok !== 'boolean') throw new Error('not our answer')

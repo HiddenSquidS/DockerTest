@@ -1,8 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useRef, useState, type ReactNode } from 'react'
 import { DateTimeInput } from '@/components/date-time-input'
 import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
@@ -31,11 +30,15 @@ const refOf = (e: EventRef) => ({ eventId: e.id, version: e.version })
 function useLook<T>(run: () => Promise<ActionResult<T>>) {
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<ActionResult<T> | null>(null)
+  const latest = useRef(0)
   const change = (next: boolean) => {
     setOpen(next)
+    const mine = ++latest.current
     if (!next) return
     setSeen(null)
-    void loaded(run()).then(setSeen)
+    void loaded(run()).then((result) => {
+      if (mine === latest.current) setSeen(result)
+    })
   }
   return { open, change, seen, look: seen?.ok ? seen.data : null, error: seen && !seen.ok ? seen.error : null }
 }
@@ -50,10 +53,8 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
   const router = useRouter()
   const [late, setLate] = useState<Overlap[] | null>(null) // appeared between looking and confirming
   const save = useAction(confirmEventAction, {
-    onDone: ({ told }) => {
-      view.change(false)
-      toast.success(t('confirm.done', { count: told }))
-    },
+    done: ({ told }) => t('confirm.done', { count: told }),
+    onDone: () => view.change(false),
     onFail: ({ error }) => {
       if (error === 'gear_conflicts') router.refresh() // the page behind still says that it is ready
     },
@@ -111,10 +112,8 @@ export function CancelEvent({ event }: { event: EventRef }) {
   const common = useTranslations('common')
   const view = useLook<CancelPreview>(() => tryCancelAction(refOf(event)))
   const cancelled = useAction(cancelEventAction, {
-    onDone: ({ told }) => {
-      view.change(false)
-      toast.success(t('cancel.done', { count: told }))
-    },
+    done: ({ told }) => t('cancel.done', { count: told }),
+    onDone: () => view.change(false),
   })
   const refusal = useIntoView(cancelled.failure)
   const cancel = (gearIsHere: boolean) => cancelled.submit({ ...refOf(event), gearIsHere })
@@ -189,11 +188,10 @@ function CallOff({ event, gearBack, onDone }: { event: EventRef; gearBack: Cance
   const t = useTranslations('events')
   const [back, setBack] = useState(gearBack)
   const { submit, busy, failure, message } = useAction(callOffAction, {
-    onDone: ({ told }) => {
-      onDone()
-      toast.success(event.calledOff ? t('cancel.laterDone') : t('cancel.callOffDone', { count: told }))
-    },
+    done: ({ told }) => (event.calledOff ? t('cancel.laterDone') : t('cancel.callOffDone', { count: told })),
+    onDone,
   })
+  useLeaveQuestion(back, busy)
   const clashes = failure?.error === 'gear_conflicts' ? (failure.details?.clashes as ConfirmPreview['clashes']) : null
   const refusal = useIntoView(failure)
   return (

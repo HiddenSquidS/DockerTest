@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { FormProvider, useForm, useWatch, type Resolver } from 'react-hook-form'
-import { toast } from 'sonner'
 import type { z } from 'zod'
 import { allSaved, useLeaveQuestion } from '@/components/leave'
 import Link from '@/components/link'
@@ -38,9 +37,9 @@ export function NewItemForm({ categories }: { categories: { id: string; name: st
   const create = useAction(async ({ another, ...item }: NewItem & { another: boolean }) => {
     const result = await createItem(item)
     if (!result.ok) return result
-    toast.success(t('created', { name: cleanText(item.name) }))
-    return { ok: true, data: { ...result.data, another } }
+    return { ...result, data: { ...result.data, another, name: cleanText(item.name) } }
   }, {
+    done: ({ name }) => t('created', { name }),
     onDone: ({ id, another }) => {
       if (!another) {
         allSaved()
