@@ -34,6 +34,7 @@ async function finish(flow: Flow, request: Request): Promise<Outcome> {
     if (error instanceof GoogleError) log.warn({ code: `google_${error.code}`, for: flow.for }, 'Google refused or did not answer')
     if (code === 'unexpected') log.error(errorFields(error), 'coming back from Google failed')
     if (code === 'not_signed_in') return { path: pageOf({ for: 'signin', next: pageOf(flow) }, code) }
+    if (code === 'forbidden' && flow.for === 'company') return { path: pageOf({ for: 'link' }, code) }
     return { path: pageOf(flow, code === 'unexpected' ? 'google_failed' : code) }
   }
 }
@@ -56,7 +57,7 @@ async function answer(flow: Flow, request: Request): Promise<Outcome> {
     if (flow.for === 'company' && member!.role !== 'owner') throw new AppError('forbidden')
     if (!calendarScopes[flow.for].every((scope) => scopes.includes(scope))) throw new AppError('google_calendar_refused') // the person can untick them at Google
     if (!refreshToken) throw new AppError('google_failed')
-    await connectCalendar(member!, { for: flow.for, sub: person.sub, email: person.email, refreshToken, scopes })
+    await connectCalendar(member!, { for: flow.for, sub: person.sub, email: person.email, refreshToken, scopes }, request.headers)
     return { path: pageOf(flow, flow.for) }
   }
   if (flow.for === 'link') {

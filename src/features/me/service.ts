@@ -72,8 +72,9 @@ const tellWhoAssigned = (tx: Tx, member: Member, shiftId: string) =>
 export function updateProfile(member: Member, { was, fullName, phone }: ProfileInput): Promise<ProfileInput['was']> {
   return withCompany(member.companyId, member.userId, async (tx) => {
     const saved = { fullName: employees.fullName, phone: employees.phone }
-    const [me] = await tx.select(saved).from(employees).where(eq(employees.id, member.employeeId)).for('update')
-    requireUnchanged(was, me!)
+    const [me] = await tx.select({ ...saved, deactivatedAt: employees.deactivatedAt }).from(employees).where(eq(employees.id, member.employeeId)).for('update')
+    if (!me || me.deactivatedAt) throw new AppError('not_signed_in')
+    requireUnchanged(was, { fullName: me.fullName, phone: me.phone })
     const [company] = await tx.select({ country: companies.country }).from(companies).where(eq(companies.id, member.companyId))
     const [now] = await tx.update(employees).set({ fullName, phone: normalizePhone(phone, company!.country) }).where(eq(employees.id, member.employeeId)).returning(saved)
     return now!
@@ -86,7 +87,9 @@ export function updateProfile(member: Member, { was, fullName, phone }: ProfileI
  * Wrong tries count like failed sign-ins. `headers` carry the login cookie of this request.
  */
 export async function changePassword(member: Member, { current, next }: PasswordInput, headers: Headers): Promise<void> {
-  const email = (await auth.api.getSession({ headers }))!.user.email
+  const session = await auth.api.getSession({ headers, query: { disableRefresh: true } })
+  if (!session) throw new AppError('not_signed_in')
+  const email = session.user.email
   if (!(await countAttempt(email))) throw new AppError('too_many_attempts')
   try {
     await auth.api.changePassword({ headers, body: { currentPassword: current, newPassword: next } })

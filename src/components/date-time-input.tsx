@@ -38,12 +38,12 @@ export function DateTimeInput({ label, value, onChange, timeZone, hint, error, d
   const [date = '', time = ''] = value.local.split('T')
   const set = (d: string, tm: string) => onChange({ local: d || tm ? `${d}T${tm}` : '' })
   const special = check(value.local, timeZone)
-  const problem = error ?? (special === 'missing' ? t('missing') : null)
+  const problem = error || (special === 'missing' ? t('missing') : null)
   const words = typedInWords(value.local)
   const described = [words && `${id}-words`, hint && `${id}-hint`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined
   const shared = { disabled, 'aria-invalid': problem ? (true as const) : undefined, 'aria-describedby': described }
   return (
-    <fieldset className={cn('grid min-w-0 content-start gap-1.5', className)}>
+    <fieldset disabled={disabled} className={cn('grid min-w-0 content-start gap-1.5', className)}>
       <legend className="mb-1.5 font-medium">{label}</legend>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-2 max-sm:[&_input]:px-2">
         <Input type="date" aria-label={t('date')} value={date} onChange={(e) => set(e.target.value, time)} {...shared} />

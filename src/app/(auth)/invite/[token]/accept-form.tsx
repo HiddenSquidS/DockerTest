@@ -24,7 +24,8 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
     // Also after "invalid": an earlier click may have worked although its answer never arrived. The password tells.
     const answer = await postAuth('sign-in/email', { email, password })
     if (answer === 'ok') return null
-    if (answer === 'offline') return t('failed')
+    if (answer === 'offline' || answer.status >= 500) return t('failed')
+    if (answer.status === 429) return t('tooMany')
     router.refresh() // the page now says that the invitation was used, and leads to signing in
     return errors('invitation_invalid')
   }

@@ -17,13 +17,14 @@ export function TeamTags({ teams }: { teams: Team[] }) {
   )
 }
 
-export function TeamCheckboxes({ legend, hint, teams, value, onChange, error }: {
+export function TeamCheckboxes({ legend, hint, teams, value, onChange, error, disabled }: {
   legend: ReactNode
   hint?: ReactNode
   teams: Team[]
   value: string[]
   onChange: (ids: string[]) => void
   error?: ReactNode
+  disabled?: (teamId: string) => boolean
 }) {
   const id = useId()
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
@@ -37,6 +38,7 @@ export function TeamCheckboxes({ legend, hint, teams, value, onChange, error }: 
             key={team.id}
             label={<span className="wrap-anywhere">{team.name}</span>}
             checked={value.includes(team.id)}
+            disabled={disabled?.(team.id)}
             onChange={(e) => onChange(e.target.checked ? [...value, team.id] : value.filter((v) => v !== team.id))}
           />
         ))}

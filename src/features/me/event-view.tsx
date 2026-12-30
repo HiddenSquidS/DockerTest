@@ -98,7 +98,7 @@ export function EventView({ event, company, now, saved = false }: { event: MyEve
           {event.gear.length ? (
             <ul className="mt-1 divide-y divide-line">
               {event.gear.map((g, i) => (
-                <li key={i} className="grid grid-cols-[3rem_1fr] gap-x-2 py-2.5 last:pb-0">
+                <li key={i} className="grid grid-cols-[minmax(3rem,auto)_1fr] gap-x-2 py-2.5 last:pb-0">
                   <span className="num font-semibold">{t('event.quantity', { count: g.quantity })}</span>
                   <span className="min-w-0 wrap-anywhere">
                     {g.item}

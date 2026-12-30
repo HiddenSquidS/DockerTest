@@ -46,8 +46,8 @@ export function AnswerButtons({ shift, answer, event, saved, onAnswered }: {
     void saveCopy() // also if they have gone to another page meanwhile, or are told that the shift changed
     return result
   }, {
-    onDone: (given) => {
-      toast.success(t(`answer.${given}`, { shift: shift.name, day: formatDay(new Date(shift.startsAt), timeZone) }))
+    done: (given) => t(`answer.${given}`, { shift: shift.name, day: formatDay(new Date(shift.startsAt), timeZone) }),
+    onDone: () => {
       toFocus.current = true
       onAnswered?.()
     },

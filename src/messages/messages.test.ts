@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { NotificationKind } from '@/db/schema'
 import type { Role } from '@/lib/permissions'
 import { eventMail } from './mail'
-import { namedIn, type Change, type Message } from './message'
+import { headline, namedIn, type Change, type Message } from './message'
 import { pushPayload } from './push'
 import { namedInSms, smsText } from './sms'
 import { plain, smsParts } from './sms-length'
@@ -247,4 +247,12 @@ Times are local time at the event (Europe/Skopje).
     expect(html).toContain('&#60;img')
     expect(subject).toBe('New shift: A Bcc: x@example.com <b>&"')
   })
+})
+
+test('backticks normalize to GSM-7 and asked_again shares priority tier with assigned', () => {
+  expect(plain('Rock `n` Roll')).toBe("Rock 'n' Roll")
+  expect(smsParts(plain('Rock `n` Roll')).basic).toBe(true)
+  const sooner = change('asked_again', { shiftId: 's1', now: skopje('12', '10:00', '12:00') })
+  const later = change('assigned', { shiftId: 's2', now: skopje('20', '10:00', '12:00') })
+  expect(headline(message([sooner, later])).first.shiftId).toBe('s1')
 })

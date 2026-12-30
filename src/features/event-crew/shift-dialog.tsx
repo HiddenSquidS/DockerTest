@@ -2,7 +2,6 @@
 import { useFormatter, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
 import { useState, type SubmitEvent } from 'react'
-import { toast } from 'sonner'
 import { DateTimeInput } from '@/components/date-time-input'
 import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
@@ -74,12 +73,9 @@ function ShiftForm({ event, shift, first = false, onClose, onDelete }: { event: 
   const [tried, setTried] = useState(false)
   const [opened] = useState(shift) // what was on screen when editing began; the page may refresh underneath
 
-  const done = (key: 'added' | 'saved') => ({ told }: { told: number }) => {
-    toast.success(`${t(key, { name: cleanText(name) })} ${crew('told', { count: told })}`.trim())
-    onClose()
-  }
-  const add = useAction(addShift, { onDone: done('added') })
-  const edit = useCrewAction(changeShift, done('saved'))
+  const done = (key: 'added' | 'saved') => ({ told }: { told: number }) => `${t(key, { name: cleanText(name) })} ${crew('told', { count: told })}`.trim()
+  const add = useAction(addShift, { done: done('added'), onDone: onClose })
+  const edit = useCrewAction(changeShift, { done: done('saved'), onDone: onClose })
   const { busy, failure } = opened ? edit : add
   const message = opened ? edit.message : add.message
   useLeaveQuestion([name, start, end], busy)
@@ -144,10 +140,8 @@ function DeleteShift({ event, shift, onClose, onBack }: { event: CrewEvent; shif
   const names = useNames()
   const router = useRouter()
   const { submit, busy, message, failure } = useAction(deleteShift, {
-    onDone: ({ told }) => {
-      toast.success(`${t('deleted', { name: shift.name })} ${crew('told', { count: told })}`.trim())
-      onClose()
-    },
+    done: ({ told }) => `${t('deleted', { name: shift.name })} ${crew('told', { count: told })}`.trim(),
+    onDone: onClose,
     onFail: ({ error }) => error === 'reload' && router.refresh(), // then the text below names who is told now
   })
   const expected = event.status === 'confirmed' && !shift.over ? shift.crew.filter((p) => p.active && isExpected(p)) : []

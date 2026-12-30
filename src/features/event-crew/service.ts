@@ -19,6 +19,7 @@ type Place = { eventId: string; shiftId: string; employeeId: string }
 
 export async function addShift(member: Member, input: Input<'addShiftSchema'>) {
   const { result, told } = await editEvent(member, input.eventId, async (tx, event) => {
+    if (event.called_off_at) throw new AppError('event_called_off')
     const times = requireTimes(input, event.time_zone)
     const [shift] = await tx.insert(eventShifts).values({ companyId: member.companyId, eventId: event.id, name: input.name, ...times }).returning({ id: eventShifts.id })
     return shift!.id

@@ -10,7 +10,7 @@ import { memberOf } from '@/lib/session'
 export const GET = forOwnPages(async (request) => {
   const { response: session, headers } = await auth.api.getSession({ headers: request.headers, returnHeaders: true })
   const member = session && (await memberOf(session.user.id))
-  if (!member) return Response.json({ signedOut: true }, { status: 401 })
+  if (!member) return Response.json({ signedOut: true }, { status: 401, headers: { 'cache-control': 'no-store' } })
   const answer = Response.json(await myEvents(member), { headers: { 'cache-control': 'no-store' } })
   for (const cookie of headers.getSetCookie()) answer.headers.append('set-cookie', cookie)
   return answer

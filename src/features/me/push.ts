@@ -39,6 +39,14 @@ const send = async (method: 'POST' | 'DELETE', body: unknown) => {
 
 const keyOf = (s: PushSubscription) => btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey ?? new ArrayBuffer()))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
+function decodeKey(vapidKey: string): Uint8Array<ArrayBuffer> {
+  const padded = vapidKey.replaceAll('-', '+').replaceAll('_', '/').padEnd(Math.ceil(vapidKey.length / 4) * 4, '=')
+  const binary = atob(padded)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
 /** `ready` waits for ever if the service worker could not be installed, for example on a bad signal. */
 const ready = () =>
   Promise.race([navigator.serviceWorker.ready, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('no service worker')), 10_000))])
@@ -50,7 +58,7 @@ async function subscribe(vapidKey: string) {
     await current.unsubscribe() // made with an earlier key of ours
     current = null
   }
-  await send('POST', current ?? (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey })))
+  await send('POST', current ?? (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(vapidKey) })))
 }
 
 /** Asks the browser. Call it only after a tap: a refusal is hard to undo. */
@@ -63,8 +71,8 @@ export async function turnOnPush(vapidKey: string): Promise<PushState> {
 }
 
 export async function turnOffPush() {
-  stored.set(OFF_KEY, '1')
   await dropSubscription()
+  stored.set(OFF_KEY, '1')
 }
 
 /** At each start: repairs a subscription that ended or was made with an old key, and hands the device to who is signed in. */

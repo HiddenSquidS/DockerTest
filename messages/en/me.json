@@ -74,6 +74,7 @@
     "turnedOn": "Notifications are on",
     "turnedOff": "Notifications are off on this device",
     "failed": "Notifications could not be turned on. Check your connection and try again.",
+    "failedOff": "Notifications could not be turned off. Check your connection and try again.",
     "on": "On. Messages about your shifts reach this device.",
     "off": "Off on this device. Emails still reach you.",
     "unsupported": "This browser cannot show notifications. Emails still reach you.",

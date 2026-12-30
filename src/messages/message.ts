@@ -1,5 +1,4 @@
 import type { NotificationKind } from '@/db/schema'
-import { notificationKinds } from '@/db/schema'
 import type { Role } from '@/lib/permissions'
 import { formatRange, formatRangeWithZone } from '@/lib/time'
 
@@ -48,11 +47,14 @@ export type Message = {
   company: { name: string; phone: string; contactEmail: string | null; timeZone: string }
 }
 
+/** Priority order for the headline; assigned and asked_again share one tier so an urgent sooner shift wins. */
+const tiers: readonly (readonly NotificationKind[])[] = [['cancelled'], ['times_changed'], ['assigned', 'asked_again'], ['removed'], ['location_changed'], ['declined']]
+
 /** The most important thing that changed gives the title. The first shift it concerns stands for the others. */
 export function headline(message: Message) {
-  const kind = notificationKinds.find((k) => message.changes.some((c) => c.kind === k))!
-  const first = message.changes.find((c) => c.kind === kind)!
-  return { kind, first, needsAnswer: message.changes.some((c) => c.needsAnswer) }
+  const tier = tiers.find((kinds) => message.changes.some((c) => kinds.includes(c.kind)))!
+  const first = message.changes.find((c) => tier.includes(c.kind))!
+  return { kind: first.kind, first, needsAnswer: message.changes.some((c) => c.needsAnswer) }
 }
 
 /** What push and SMS add to the first shift: how many others there are, and the place if it is new to the person. */

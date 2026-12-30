@@ -3,8 +3,20 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+value() {
+  local raw
+  raw=$(sed -n "s/^$1=//p" .env | head -n 1 | tr -d '\r')
+  raw="${raw#\'}"
+  raw="${raw%\'}"
+  raw="${raw#\"}"
+  raw="${raw%\"}"
+  printf '%s\n' "$raw"
+}
+
 update() {
-  image=$(sed -n 's/^IMAGE=//p' .env):$(sed -n 's/^TAG=//p' .env)
+  local tag
+  tag=$(value TAG)
+  image="$(value IMAGE):${tag:-latest}"
   echo "1/4 Backup, so that this update can be undone"
   docker compose run --rm -T backup
   echo "2/4 Download"

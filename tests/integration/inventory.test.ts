@@ -56,7 +56,7 @@ describe('who may do it', () => {
     const calls = (item: string, bulk: string, unit: string, category: string): [string, (m: Member) => Promise<unknown>][] => [
       ['updateItem', (m) => service.updateItem(m, { id: item, was: savedItem, ...details })],
       ['changeTracking', (m) => service.changeTracking(m, { id: item, tracking: 'bulk', quantity: 3 })],
-      ['setCount', (m) => service.setCount(m, { id: bulk, quantity: 3 })],
+      ['setCount', (m) => service.setCount(m, { id: bulk, quantity: 3, oldQuantity: 10 })],
       ['archiveItem', (m) => service.archiveItem(m, { id: item })],
       ['restoreItem', (m) => service.restoreItem(m, { id: item })],
       ['addUnits', (m) => service.addUnits(m, { itemId: item, units: [{ assetLabel: label(), serialNumber: null }] })],
@@ -91,7 +91,7 @@ describe('who may do it', () => {
 
     const manager = (await a.person({ role: 'manager' })).member
     const { id } = await createItem(manager, { ...details, tracking: 'bulk', quantity: 4 })
-    await service.setCount(manager, { id, quantity: 5 })
+    await service.setCount(manager, { id, quantity: 5, oldQuantity: 4 })
     expect((await getItem(manager, id))!.bulkQuantity).toBe(5)
   })
 })
@@ -102,8 +102,8 @@ describe('items', () => {
     expect(newItemSchema.parse({ ...form, tracking: 'individual' })).toEqual({ ...details, name: 'SM58', tracking: 'individual' })
     const wrong = newItemSchema.safeParse({ ...form, name: ' ', tracking: 'bulk' })
     expect(wrong.error!.issues.map((i) => [i.path.join('.'), i.message])).toEqual([['name', 'nameMissing'], ['quantity', 'count']])
-    for (const quantity of ['-1', '1.5', '100001', 'ten']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity }).success).toBe(false)
-    for (const quantity of ['0', '100000']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity }).success).toBe(true)
+    for (const quantity of ['-1', '1.5', '100001', 'ten']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity, oldQuantity: 10 }).success).toBe(false)
+    for (const quantity of ['0', '100000']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity, oldQuantity: 10 }).success).toBe(true)
   })
 
   test('a name that nobody can see is no name, and a text that is too long says how long it may be', () => {
@@ -336,24 +336,25 @@ describe('counts (BR-10)', () => {
     await book(a, (await a.event({ inHours: 100, name: 'Tentative' })).id, [item.id, 40])
 
     const names = async (quantity: number) => {
-      const e = await refusal(service.setCount(owner, { id: item.id, quantity }))
+      const e = await refusal(service.setCount(owner, { id: item.id, quantity, oldQuantity: 50 }))
       return [e.code, e.details!.minimum, (e.details!.bookings as BookingLine[]).map((b) => b.eventName)]
     }
     expect(await names(44)).toEqual(['bulk_not_enough', 45, ['Friday', 'Overlaps Friday']])
     expect(await names(29)).toEqual(['bulk_not_enough', 45, ['Friday', 'Overlaps Friday', 'Alone']])
     expect((await getItem(owner, item.id))!).toMatchObject({ bulkQuantity: 50, peak: { firm: 45, everyone: 65 } })
-    await service.setCount(owner, { id: item.id, quantity: 45 })
-    await service.setCount(owner, { id: item.id, quantity: 100_000 })
+    await service.setCount(owner, { id: item.id, quantity: 45, oldQuantity: 50 })
+    expect((await refusal(service.setCount(owner, { id: item.id, quantity: 46, oldQuantity: 50 }))).code).toBe('reload')
+    await service.setCount(owner, { id: item.id, quantity: 100_000, oldQuantity: 45 })
     expect((await itemNow(item.id))!.bulkQuantity).toBe(100_000)
-    expect((await refusal(service.setCount(owner, { id: (await a.unitItem()).id, quantity: 1 }))).code).toBe('invalid')
+    expect((await refusal(service.setCount(owner, { id: (await a.unitItem()).id, quantity: 1, oldQuantity: 0 }))).code).toBe('invalid')
   })
 
   test('a booking that is running counts, one that is over does not', async () => {
     const item = await a.bulkItem('Deck', 10)
     await bookedEvent(a, [item.id, 6], { inHours: -20, hours: 40, own: [-20, -2] })
     await bookedEvent(a, [item.id, 4], { inHours: -3, hours: 5 })
-    expect(await refusal(service.setCount(owner, { id: item.id, quantity: 3 }))).toMatchObject({ details: { minimum: 4 } })
-    await service.setCount(owner, { id: item.id, quantity: 4 })
+    expect(await refusal(service.setCount(owner, { id: item.id, quantity: 3, oldQuantity: 10 }))).toMatchObject({ details: { minimum: 4 } })
+    await service.setCount(owner, { id: item.id, quantity: 4, oldQuantity: 10 })
   })
 
   test('reducing while events are being confirmed: never fewer than booked', async () => {
@@ -364,7 +365,7 @@ describe('counts (BR-10)', () => {
         await book(a, event.id, [item.id, quantity])
         return event.id
       }))
-      await Promise.allSettled([service.setCount(owner, { id: item.id, quantity: 5 }), ...wanted.map((id) => setStatus(a, id, 'confirmed'))])
+      await Promise.allSettled([service.setCount(owner, { id: item.id, quantity: 5, oldQuantity: 10 }), ...wanted.map((id) => setStatus(a, id, 'confirmed'))])
       const now = (await getItem(owner, item.id))!
       expect(now.peak.firm).toBeLessThanOrEqual(now.bulkQuantity!)
     }

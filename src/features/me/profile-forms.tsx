@@ -115,6 +115,7 @@ export function SignOut() {
   const [failed, setFailed] = useState(false)
   const leave = () => {
     setBusy(true)
+    setFailed(false)
     signOut().catch(() => {
       setFailed(true)
       setBusy(false)

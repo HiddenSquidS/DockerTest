@@ -3,8 +3,8 @@ import { expect, test } from 'vitest'
 
 test('every route handler that uses the login cookie refuses pages of other addresses', () => {
   const withoutLogin = ['health', 'health/messages', 'serwist/[path]', 'api/sms/report']
-  // The login library's, see tests/e2e/origin.desktop.ts; and the way back from Google, which checks a sealed cookie, see google.test.ts
-  const ownCheck = ['api/auth/[...all]', 'api/google/callback']
+  // The way back from Google checks a sealed cookie, see google.test.ts
+  const ownCheck = ['api/google/callback']
   const routes = globSync('src/app/**/route.ts').map((file) => file.slice('src/app/'.length, -'/route.ts'.length))
   expect(routes).toEqual(expect.arrayContaining([...withoutLogin, ...ownCheck]))
   for (const route of routes) {

@@ -2,7 +2,6 @@
 import { UserPlus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { useLeaveQuestion } from '@/components/leave'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
@@ -30,9 +29,8 @@ function PeopleForm({ team, onClose }: { team: TeamDetails; onClose: () => void 
   const [picked, setPicked] = useState<string[]>([])
   const add = useAction(async (employeeIds: string[]) => {
     const result = await addMembers({ id: team.id, employeeIds })
-    if (result.ok) toast.success(t('added', { count: employeeIds.length }))
-    return result
-  }, { onDone: onClose })
+    return result.ok ? { ...result, data: { count: employeeIds.length } } : result
+  }, { done: ({ count }) => t('added', { count }), onDone: onClose })
   useLeaveQuestion(picked, add.busy)
   if (!team.others.length)
     return (

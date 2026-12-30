@@ -8,17 +8,27 @@ umask 077
 [ -f .env ] || cp server.env.example .env
 chmod 600 .env
 
-value() { sed -n "s/^$1=//p" .env; }
+value() {
+  local raw
+  raw=$(sed -n "s/^$1=//p" .env | head -n 1 | tr -d '\r')
+  raw="${raw#\'}"
+  raw="${raw%\'}"
+  raw="${raw#\"}"
+  raw="${raw%\"}"
+  printf '%s\n' "$raw"
+}
 fill() { [ -n "$(value "$1")" ] || sed -i "s|^$1=.*|$1=$2|" .env; }
 
 [ $# -eq 0 ] || fill IMAGE "$1"
 image=$(value IMAGE)
 [ -n "$image" ] || { echo "Usage: bash setup.sh ghcr.io/your-account/backline" >&2; exit 1; }
+tag=$(value TAG)
+tag=${tag:-latest}
 for name in POSTGRES_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD BETTER_AUTH_SECRET RESTIC_PASSWORD; do
   fill "$name" "$(openssl rand -hex 32)"
 done
 if [ -z "$(value VAPID_PRIVATE_KEY)" ]; then
-  keys=$(docker run --rm "$image:$(value TAG)" node create-vapid-keys.mjs)
+  keys=$(docker run --rm "$image:$tag" node create-vapid-keys.mjs)
   fill VAPID_PUBLIC_KEY "$(sed -n 's/^VAPID_PUBLIC_KEY=//p' <<<"$keys")"
   fill VAPID_PRIVATE_KEY "$(sed -n 's/^VAPID_PRIVATE_KEY=//p' <<<"$keys")"
 fi

@@ -13,25 +13,25 @@ function usePush(vapidKey: string) {
   const t = useTranslations('me.push')
   const [state, setState] = useState<PushState | null>(null) // null until the browser has been looked at
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'failed' | 'failedOff' | null>(null)
   useEffect(() => void pushState().then(setState), [])
 
-  const run = async (change: () => Promise<PushState>, done: string) => {
+  const run = async (change: () => Promise<PushState>, done: string, onFail: 'failed' | 'failedOff') => {
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     try {
       const next = await change()
       setState(next)
       if (next === 'on' || next === 'off') toast.success(done)
     } catch {
-      setFailed(true)
+      setFailed(onFail)
     }
     setBusy(false)
   }
   return {
     state, busy, failed,
-    turnOn: () => run(() => turnOnPush(vapidKey), t('turnedOn')),
-    turnOff: () => run(async () => (await turnOffPush(), 'off'), t('turnedOff')),
+    turnOn: () => run(() => turnOnPush(vapidKey), t('turnedOn'), 'failed'),
+    turnOff: () => run(async () => (await turnOffPush(), 'off'), t('turnedOff'), 'failedOff'),
   }
 }
 
@@ -44,7 +44,7 @@ export function PushSettings({ vapidKey, appName }: { vapidKey: string; appName:
       <h2>{t('title')}</h2>
       <p className="mt-1 text-soft">{t('why')}</p>
       <div className="mt-4 grid justify-items-start gap-3" aria-live="polite">
-        {push.failed && <Notice tone="error">{t('failed')}</Notice>}
+        {push.failed && <Notice tone="error">{t(push.failed)}</Notice>}
         {(push.state === 'ask' || push.state === 'off') && (
           <>
             {push.state === 'off' && <p>{t('off')}</p>}

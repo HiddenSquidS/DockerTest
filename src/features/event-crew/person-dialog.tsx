@@ -1,8 +1,7 @@
 'use client'
 import { Mail, Phone } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useRef, useState, type ReactNode } from 'react'
 import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -43,18 +42,15 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
   const crew = useTranslations('crew')
   const place = { eventId: event.id, shiftId: shift.id, employeeId: person.employeeId }
   const confirmed = event.status === 'confirmed'
-  const finish = (text: string) => {
-    toast.success(text)
-    onClose()
-  }
   const [duty, setDuty] = useState(person.duty ?? '')
-  const [answered, setAnswered] = useState<'accepted' | 'declined'>('accepted')
-  const answer = useCrewAction(recordAnswer, () => finish(t(answered === 'accepted' ? 'recordedYes' : 'recordedNo', { name: person.name })))
-  const again = useCrewAction(askAgain, ({ told }) => finish(t(!confirmed ? 'askedLater' : told ? 'askedAgainDone' : 'askedAgainMissed', { name: person.name })))
-  const job = useAction(changeDuty, { onDone: () => finish(t('dutySaved')) })
+  const answered = useRef<'accepted' | 'declined'>('accepted')
+  const answer = useCrewAction(recordAnswer, { done: () => t(answered.current === 'accepted' ? 'recordedYes' : 'recordedNo', { name: person.name }), onDone: onClose })
+  const again = useCrewAction(askAgain, { done: ({ told }) => t(!confirmed ? 'askedLater' : told ? 'askedAgainDone' : 'askedAgainMissed', { name: person.name }), onDone: onClose })
+  const job = useAction(changeDuty, { done: t('dutySaved'), onDone: onClose })
   useLeaveQuestion(duty, job.busy)
   const off = useAction(takeOff, {
-    onDone: ({ told }) => finish(`${t('takenOff', { name: person.name, shift: shift.name })} ${crew('told', { count: told })}`.trim()),
+    done: ({ told }) => `${t('takenOff', { name: person.name, shift: shift.name })} ${crew('told', { count: told })}`.trim(),
+    onDone: onClose,
   })
 
   const asking = [answer, again].find((a) => a.overlaps)
@@ -63,7 +59,7 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
   const busy = answer.busy || again.busy || job.busy || off.busy
   const message = answer.message ?? again.message ?? job.message ?? off.message
   const record = (response: 'accepted' | 'declined') => {
-    setAnswered(response)
+    answered.current = response
     answer.submit({ ...place, response, was: { startsAt: shift.startsAt, endsAt: shift.endsAt } })
   }
   /** Taking someone off is never urgent, so no SMS goes out (BR-17). */

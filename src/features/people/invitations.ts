@@ -61,7 +61,10 @@ export async function invitePerson(member: Member, input: z.infer<typeof inviteS
 }
 
 export async function revokeInvitation(member: Member, input: z.infer<typeof personSchema>): Promise<void> {
-  await changePerson(member, input.id, (tx, person) => revokeOpen(tx, person.id))
+  await changePerson(member, input.id, async (tx, person) => {
+    await requireSignInIsOurs(tx, member, person.id)
+    await revokeOpen(tx, person.id)
+  })
 }
 
 type Invitation = { company_name: string; full_name: string; email: string; login_id: string | null; login_is_linked: boolean }

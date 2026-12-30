@@ -68,6 +68,16 @@ test('after something else was saved, only a button that is still there sends th
   expect(key(4)).not.toBe(key(2))
 })
 
+test('on Safari where clicking a button leaves focus on document.body, saving something else forgets old unanswered keys', async () => {
+  const body = { isConnected: true }
+  ask.mockImplementationOnce(breaks).mockImplementationOnce(done).mockImplementationOnce(done)
+  vi.stubGlobal('document', { activeElement: body, body })
+  await saveFor({ id: one, answer: 'yes' })
+  if ((await saveFor({ id: two, answer: 'yes' })).ok) forgetUnanswered()
+  await saveFor({ id: one, answer: 'yes' })
+  expect(key(2)).not.toBe(key(0))
+})
+
 test('says that something was saved before only if the person pressed again', async () => {
   const repeated = says({ ok: true, data: 'done', repeated: true })
   ask.mockImplementationOnce(repeated).mockImplementationOnce(breaks).mockImplementationOnce(repeated)
@@ -95,7 +105,7 @@ test('texts about saving are not for what is only looked up', async () => {
 test('an answer tells whether the server has another build by now; one without a word about it does not', async () => {
   vi.stubEnv('BUILD', 'one')
   const from = (build: string) => () => Promise.resolve(new Response(JSON.stringify({ ok: true, data: 'done' }), { headers: { [BUILD_HEADER]: build } }))
-  for (const [answer, updated] of [[done, false], [from('one'), false], [from('two'), true], [from('one'), false]] as const) {
+  for (const [answer, updated] of [[done, false], [from('one'), false], [from('two'), true], [done, true], [from('one'), false]] as const) {
     ask.mockImplementationOnce(answer)
     await save({ n: 1 })
     expect(isUpdated()).toBe(updated)

@@ -166,14 +166,21 @@ class Rejected extends Error {
 async function bring(c: Connection, goOn: () => boolean): Promise<Result> {
   const { accessToken } = await accessWith(c.sealed)
   for (let isFresh = false; ; isFresh = true) {
-    c.calendar_id ??= await makeOne(c, accessToken)
+    if (!c.calendar_id) {
+      const created = await makeOne(c, accessToken)
+      if (!created) return 'gone'
+      c.calendar_id = created
+      isFresh = true
+    }
     try {
-      return await send(c, accessToken, goOn, await rename(c, accessToken))
+      const renamed = await rename(c, accessToken)
+      if (renamed === 'gone') return 'gone'
+      return await send(c, accessToken, goOn, renamed)
     } catch (error) {
       // Deleted by the person at Google. Not twice in one round: Google can take a moment to know a new calendar.
       if (!(error instanceof CalendarGone)) throw error
       if (isFresh) throw new GoogleError('notFound', 404)
-      await forgetCalendar(c)
+      if (!(await forgetCalendar(c))) return 'gone'
     }
   }
 }
@@ -182,13 +189,18 @@ async function bring(c: Connection, goOn: () => boolean): Promise<Result> {
  * Calendars that were made, until their id is stored. If only the database failed, the next round uses the same one. If the
  * worker dies in between, the person gets a second one, and the first stays empty: Google does not let us look for it.
  */
+const MAX_MADE = 500
 const made = new Map<string, { id: string; label: string }>()
 
-async function makeOne(c: Connection, accessToken: string): Promise<string> {
-  const one = made.get(c.id) ?? { id: await makeCalendar(accessToken, textOf(c)), label: c.label }
-  made.set(c.id, one)
-  await withCompany(c.companyId, null, (tx) => tx.execute(sql`update calendar_connections set calendar_id = ${one.id}, calendar_label = ${one.label} where id = ${c.id}`))
-  made.delete(c.id)
+async function makeOne(c: Connection, accessToken: string): Promise<string | null> {
+  const key = `${c.id}:${c.sealed}`
+  const one = made.get(key) ?? { id: await makeCalendar(accessToken, textOf(c)), label: c.label }
+  if (!made.has(key) && made.size >= MAX_MADE) made.delete(made.keys().next().value!)
+  made.set(key, one)
+  const [saved] = await withCompany(c.companyId, null, (tx) =>
+    rows(tx, sql`update calendar_connections set calendar_id = ${one.id}, calendar_label = ${one.label} where ${same(c)} and calendar_id is null returning 1`))
+  made.delete(key)
+  if (!saved) return null
   c.calendar_label = one.label
   return one.id
 }
@@ -196,27 +208,31 @@ async function makeOne(c: Connection, accessToken: string): Promise<string> {
 const textOf = (c: Connection) => ({ ...calendarText(c.kind, c.company), timeZone: c.time_zone })
 
 /** After the company has got another name or time zone. If Google does not take it, the entries go ahead: the error is given back. */
-async function rename(c: Connection, accessToken: string): Promise<GoogleError | undefined> {
+async function rename(c: Connection, accessToken: string): Promise<GoogleError | 'gone' | undefined> {
   if (c.calendar_label === c.label) return
-  const store = (label: string | null) =>
-    withCompany(c.companyId, null, (tx) => tx.execute(sql`update calendar_connections set calendar_label = ${label} where id = ${c.id} and calendar_id = ${c.calendar_id}`))
-  await store(null) // begun
+  const store = async (label: string | null) =>
+    (await withCompany(c.companyId, null, (tx) =>
+      rows(tx, sql`update calendar_connections set calendar_label = ${label} where ${same(c)} and calendar_id = ${c.calendar_id} returning 1`))).length > 0
+  if (!(await store(null))) return 'gone' // begun
   try {
     await renameCalendar(accessToken, c.calendar_id!, textOf(c))
   } catch (error) {
     if (isAboutOne(error) || (error instanceof GoogleError && error.status === undefined)) return error
     throw error
   }
-  await store(c.label)
+  if (!(await store(c.label))) return 'gone'
   c.calendar_label = c.label
 }
 
-async function forgetCalendar(c: Connection) {
-  await withCompany(c.companyId, null, async (tx) => {
-    await tx.execute(sql`update calendar_connections set calendar_id = null, calendar_label = null where id = ${c.id}`)
+async function forgetCalendar(c: Connection): Promise<boolean> {
+  const cleared = await withCompany(c.companyId, null, async (tx) => {
+    const [updated] = await rows(tx, sql`update calendar_connections set calendar_id = null, calendar_label = null where ${same(c)} and calendar_id = ${c.calendar_id} returning 1`)
+    if (!updated) return false
     await tx.execute(sql`delete from calendar_entries where connection_id = ${c.id}`)
+    return true
   })
-  c.calendar_id = null
+  if (cleared) c.calendar_id = null
+  return cleared
 }
 
 /** Sends what is missing, one after the other. `first`: an error from before that did not end the round */

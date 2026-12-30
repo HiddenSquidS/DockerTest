@@ -1,10 +1,13 @@
 import type { Client } from 'pg'
+import { z } from 'zod'
 import { WrongAnswer } from './ask'
+
+const emailSchema = z.email().max(254)
 
 /** The address as it is saved, if this login can have it */
 export async function newLoginEmail(db: Client, userId: string, email: string): Promise<string> {
   const address = email.trim().toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new WrongAnswer('This is not an email address.')
+  if (!emailSchema.safeParse(address).success) throw new WrongAnswer('This is not an email address.')
   const taken = await db.query('select from auth.users where lower(email) = $1 and id <> $2', [address, userId])
   if (taken.rowCount) throw new WrongAnswer('Another login already uses this address.')
   return address

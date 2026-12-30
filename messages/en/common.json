@@ -10,7 +10,6 @@
   "edit": "Edit",
   "remove": "Remove",
   "optional": "optional",
-  "search": "Search",
   "reload": "Reload",
   "more": "More",
   "loading": "Loading",
@@ -29,8 +28,7 @@
     "settings": "Settings",
     "me": "My shifts",
     "team": "My team",
-    "profile": "Profile",
-    "signOut": "Sign out"
+    "profile": "Profile"
   },
   "status": {
     "tentative": "Tentative",
@@ -82,6 +80,7 @@
     "earlier": "The first one, before the clocks go back",
     "later": "The second one, after the clocks go back",
     "zone": "All times are local times in {zone}.",
-    "zoneOthers": "Times are local times in {zone}, except where another place is named."
+    "zoneOthers": "Times are local times in {zone}, except where another place is named.",
+    "zoneClock": "{city} time"
   }
 }

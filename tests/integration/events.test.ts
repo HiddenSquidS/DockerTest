@@ -332,8 +332,10 @@ describe('call off, gear still out', () => {
     const { e, pa } = await concert(a)
     await callOffEvent(a.owner, { ...(await ref(a, e.id)), gearBack: local(hoursFromNow(4)) })
     const [start, end] = [hoursFromNow(26), hoursFromNow(29)].map(local) as [LocalTime, LocalTime]
+    const [pastStart, pastEnd] = [hoursFromNow(-5), hoursFromNow(-2)].map(local) as [LocalTime, LocalTime]
     await expect(saveMove(a.owner, moveInput(await planOf(a, e.id), start))).rejects.toMatchObject({ constraint: 'events_called_off' })
-    await expect(addShift(a.owner, { eventId: e.id, name: 'Load-out', start, end })).rejects.toMatchObject({ constraint: 'events_called_off' })
+    await expect(addShift(a.owner, { eventId: e.id, name: 'Load-out', start, end })).rejects.toMatchObject({ code: 'event_called_off' })
+    await expect(addShift(a.owner, { eventId: e.id, name: 'Past', start: pastStart, end: pastEnd })).rejects.toMatchObject({ code: 'event_called_off' })
 
     await cancelEvent(a.owner, { ...(await ref(a, e.id)), gearIsHere: true })
     const next = await a.event({ inHours: 1, hours: 2 })

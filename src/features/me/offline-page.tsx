@@ -62,7 +62,7 @@ export function OfflinePage({ withoutCopy }: { withoutCopy?: ReactNode }) {
               {shown.path !== '/me' && <Notice className="mb-4">{t('offline.noEvent')}</Notice>}
               <MyShifts events={copy.events} now={shown.now} saved />
             </>)}
-        {shown && !copy && <Empty title={t('offline.none.title')} action={<Button onClick={() => window.location.reload()}>{t('offline.retry')}</Button>}>{t('offline.none.text')}</Empty>}
+        {shown && !copy && <Empty heading title={t('offline.none.title')} action={<Button onClick={() => window.location.reload()}>{t('offline.retry')}</Button>}>{t('offline.none.text')}</Empty>}
       </main>
     </div>
   )

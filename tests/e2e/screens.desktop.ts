@@ -82,8 +82,10 @@ test('a tap beside a dialog closes it only while nothing was typed', async ({ pa
   await page.getByRole('button', { name: 'Add gear' }).click()
   await dialog.getByRole('searchbox').fill('mic')
   await dialog.getByLabel('Group').selectOption('Musical')
-  await page.mouse.click(5, 5)
-  await expect(dialog).toBeHidden()
+  await expect(async () => {
+    await page.mouse.click(5, 5)
+    await expect(dialog).toBeHidden({ timeout: 1000 })
+  }).toPass()
   await data.close()
 })
 

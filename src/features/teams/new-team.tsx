@@ -3,7 +3,6 @@ import { Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { useAction } from '@/components/use-action'
@@ -18,9 +17,9 @@ export function NewTeam() {
   const [open, setOpen] = useState(false)
   const create = useAction(async (input: { name: string }) => {
     const result = await createTeam(input)
-    if (result.ok) toast.success(t('form.created', { name: cleanText(input.name) }))
-    return result
+    return result.ok ? { ...result, data: { ...result.data, name: cleanText(input.name) } } : result
   }, {
+    done: ({ name }) => t('form.created', { name }),
     onDone: ({ id }) => {
       setOpen(false)
       router.push(`/people/teams/${id}`)

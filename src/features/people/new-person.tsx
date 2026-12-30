@@ -2,7 +2,6 @@
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { allSaved } from '@/components/leave'
 import { ButtonLink } from '@/components/ui/button'
 import { useAction } from '@/components/use-action'
@@ -22,9 +21,9 @@ export function NewPerson({ canSetRole, country, teams, limited }: { canSetRole:
   const create = useAction(async ({ another, ...input }: PersonInput & { another?: boolean }) => {
     const result = await createPerson(input)
     if (!result.ok) return result
-    toast.success(t('added', { name: input.fullName }))
-    return { ok: true, data: { ...result.data, next: another ? input : null } }
+    return { ...result, data: { ...result.data, name: input.fullName, next: another ? input : null } }
   }, {
+    done: ({ name }) => t('added', { name }),
     onDone: ({ id, next }) => {
       if (next) return setForm({ nr: form.nr + 1, role: next.role, seesOnlyTeams: next.seesOnlyTeams ?? false, teams: next.teams ?? form.teams })
       allSaved()

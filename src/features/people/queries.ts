@@ -93,14 +93,14 @@ export async function getPerson(member: Member, id: string): Promise<Person> {
           where a.employee_id = ${id} and s.ends_at > now() and ${seesEvent(member, sql`e.id`)} order by s.starts_at, s.id`,
       ['starts_at', 'ends_at'],
     )
-    const elsewhere = await rows<HiddenShift>(
+    const elsewhere = (await rows<{ starts_at: Date; ends_at: Date }>(
       tx,
-      sql`select s.starts_at, s.ends_at, e.time_zone
+      sql`select s.starts_at, s.ends_at
           from shift_assignments a join event_shifts s on s.id = a.shift_id join events e on e.id = s.event_id
           where a.employee_id = ${id} and s.ends_at > now() and not ${seesEvent(member, sql`e.id`)}
             and a.response <> 'declined' and e.status <> 'cancelled' order by s.starts_at, s.id`,
       ['starts_at', 'ends_at'],
-    )
+    )).map((s): HiddenShift => ({ ...s, time_zone: person.company_time_zone }))
     return { ...person, shifts, elsewhere }
   })
 }

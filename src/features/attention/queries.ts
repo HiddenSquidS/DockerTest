@@ -79,7 +79,7 @@ async function messages(tx: Tx, member: Member, eventId: string | null, nameOf: 
     select t.event_id, t.employee_id, p.full_name, ${seesPerson(member, sql`p.id`)} as mine, p.phone, u.message_ids, u.change, u.shift_id, coalesce(s.name, u.name) as name, s.starts_at, s.ends_at,
            u.old_starts_at, u.old_ends_at, u.old_time_zone, u.old_place,
            exists (select from notification_deliveries d where d.notification_id = any (u.message_ids) and d.status = 'pending') as retrying,
-           exists (select from overdue o where o.id = any (u.message_ids) and not (o.partly and a.response is not distinct from 'pending'))
+           exists (select from overdue o where o.id = any (u.message_ids) and not (o.partly and u.change in ('assigned', 'asked_again')))
              and not exists (select from notifications n join notification_deliveries d on d.notification_id = n.id and d.status = 'pending'
                               where n.employee_id = t.employee_id and n.event_id = t.event_id and n.kind <> 'declined' and n.created_at > now() - interval '10 minutes'
                                 and (u.shift_id is null or n.data @> jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('shift_id', u.shift_id))))) as overdue

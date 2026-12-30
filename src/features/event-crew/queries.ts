@@ -134,7 +134,7 @@ async function candidatesFor(tx: Tx, member: Member, eventId: string, nameOf: (i
   const people = await rows<Contact & { id: string; full_name: string; teams: string[]; shares_busy: boolean }>(tx, sql`
     select p.id, p.full_name, p.phone, p.email, exists (select from push_subscriptions x where x.employee_id = p.id) as has_push,
            array(select m.team_id from team_members m where m.employee_id = p.id and m.team_id = any (${sql.param(teams)}::uuid[])) as teams,
-           ${googleIsOn()} and exists (select from calendar_connections c where c.employee_id = p.id and c.shares_busy) as shares_busy
+           ${googleIsOn()} and exists (select from calendar_connections c where c.employee_id = p.id and c.shares_busy and c.ended_at is null) as shares_busy
       from employees p where p.deactivated_at is null and ${seesPerson(member, sql`p.id`)} order by p.full_name, p.id`)
   const busy = await rows<{ shift_id: string; employee_id: string; name: string; starts_at: Date; ends_at: Date; event_id: string; event_name: string; seen: boolean; status: string; time_zone: string; my_time_zone: string }>(tx, sql`
     select me.id as shift_id, a.employee_id, o.name, o.starts_at, o.ends_at, e.id as event_id, e.name as event_name, ${seesEvent(member, sql`e.id`)} as seen, e.status, e.time_zone, mine.time_zone as my_time_zone

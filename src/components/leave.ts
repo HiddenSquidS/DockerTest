@@ -6,11 +6,18 @@ const unsaved = new Map<string, { saving: boolean; window: string }>()
 /** Every form in which something was typed since it was last sent, also small ones and those in dialogs */
 const typed = new Set<Element>()
 
+const pruneTyped = () => {
+  for (const form of typed) if (!form.isConnected) typed.delete(form)
+}
+
 /** The window (Dialog) that a form is in, "" on the page itself */
 export const Window = createContext('')
 /** On the whole page, or only in one window */
 export const isUnsaved = (window?: string) => [...unsaved.values()].some((form) => !form.saving && (window === undefined || form.window === window))
-export const somethingTyped = () => isUnsaved() || [...typed].some((form) => form.isConnected)
+export const somethingTyped = () => {
+  pruneTyped()
+  return isUnsaved() || typed.size > 0
+}
 /** Before the next page is opened after saving */
 export const allSaved = () => unsaved.clear()
 
@@ -40,6 +47,7 @@ let ask = (leave: () => void) => leave()
 /** Shows the question. `leave` runs if the person wants to go. */
 export const askToLeave = (leave: () => void) => ask(() => {
   unsaved.clear()
+  pruneTyped()
   leave()
 })
 /** The same before a window is closed. What is typed on the page behind it stays. */

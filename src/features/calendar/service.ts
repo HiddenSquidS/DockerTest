@@ -1,9 +1,10 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { calendarConnections as connections, calendarEntries, companies, employees } from '@/db/schema'
-import { users } from '@/db/schema/auth'
+import { sessions, users } from '@/db/schema/auth'
 import { withCompany, type Tx } from '@/db/with-company'
 import { tellConnected } from '@/features/google/tell'
 import { BUSY_SCOPE } from '@/google/client'
+import { auth } from '@/lib/auth'
 import { AppError } from '@/lib/errors'
 import { requireOwner, type Member } from '@/lib/permissions'
 import { seal } from '@/lib/secret-box'
@@ -28,11 +29,16 @@ const ended = { endedAt: sql`now()`, sharesBusy: false, nextAttemptAt: sql`now()
  * If Google had refused the app this one calendar, a new permission does not open it: it may belong to someone else by now,
  * or to other settings of this server. So the app then makes another one and leaves the old one alone.
  */
-export async function connectCalendar(member: Member, grant: CalendarGrant): Promise<void> {
+export async function connectCalendar(member: Member, grant: CalendarGrant, headers: Headers | null): Promise<void> {
   const kind = grant.for === 'company' ? 'company' : 'personal'
   if (kind === 'company') requireOwner(member)
+  const session = headers ? await auth.api.getSession({ headers, query: { disableRefresh: true } }) : undefined
   const tell = await withCompany(member.companyId, member.userId, async (tx) => {
     await takeTurns(tx, member, kind)
+    if (headers) {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, member.userId)).for('update')
+      if (!session || !(await tx.$count(sessions, and(eq(sessions.id, session.session.id), eq(sessions.userId, member.userId))))) throw new AppError('not_signed_in')
+    }
     await tx.update(connections).set(ended).where(and(ofKind(member, kind), isNull(connections.endedAt), ne(connections.googleSub, grant.sub)))
     const [known] = await tx
       .select({ id: connections.id, sharesBusy: connections.sharesBusy, endedAt: connections.endedAt, lastError: connections.lastError })
@@ -72,10 +78,16 @@ async function takeTurns(tx: Tx, member: Member, kind: CalendarKind) {
 /** Everyone their own, and any owner that of the company */
 export async function disconnectCalendar(member: Member, { kind }: { kind: CalendarKind }): Promise<void> {
   if (kind === 'company') requireOwner(member)
-  await withCompany(member.companyId, member.userId, (tx) => tx.update(connections).set(ended).where(and(ofKind(member, kind), isNull(connections.endedAt))))
+  await withCompany(member.companyId, member.userId, async (tx) => {
+    await takeTurns(tx, member, kind)
+    await tx.update(connections).set(ended).where(and(ofKind(member, kind), isNull(connections.endedAt)))
+  })
 }
 
 /** Planners no longer see when this person is busy. Their shifts still go to the calendar. */
 export async function stopSharingBusy(member: Member): Promise<void> {
-  await withCompany(member.companyId, member.userId, (tx) => tx.update(connections).set({ sharesBusy: false }).where(and(ofKind(member, 'personal'), isNull(connections.endedAt))))
+  await withCompany(member.companyId, member.userId, async (tx) => {
+    await takeTurns(tx, member, 'personal')
+    await tx.update(connections).set({ sharesBusy: false }).where(and(ofKind(member, 'personal'), isNull(connections.endedAt)))
+  })
 }

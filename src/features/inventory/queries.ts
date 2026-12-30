@@ -1,6 +1,6 @@
 import { and, eq, exists, gt, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { equipmentCategories, equipmentItems, equipmentUnits, eventBulkItems, eventEquipment, events, eventUnits } from '@/db/schema'
+import { companies, equipmentCategories, equipmentItems, equipmentUnits, eventBulkItems, eventEquipment, events, eventUnits } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { hiddenNumber, ifSeen } from '@/features/events/hidden'
 import { requireManager, type Member } from '@/lib/permissions'
@@ -94,7 +94,7 @@ export function currentBookings(tx: Tx, member: Member, where: SQL | undefined):
     .innerJoin(equipmentItems, eq(equipmentItems.id, g.itemId))
     .leftJoin(equipmentUnits, eq(equipmentUnits.id, g.unitId))
     .where(and(gt(g.gearBackAt, sql`now()`), ne(events.status, 'cancelled'), where))
-    .orderBy(g.gearOutAt, events.name, events.id)
+    .orderBy(g.gearOutAt, g.gearBackAt, events.id)
 }
 
 /** Is this item, or any of its units, on any event: past, tentative or cancelled ones count too (FR-INV-7). */
@@ -113,9 +113,10 @@ export async function getItem(member: Member, id: string) {
       .select({
         id: equipmentItems.id, name: equipmentItems.name, itemGroup: equipmentItems.itemGroup, categoryId: equipmentItems.categoryId, category: equipmentCategories.name,
         brand: equipmentItems.brand, model: equipmentItems.model, notes: equipmentItems.notes, tracking: equipmentItems.tracking, bulkQuantity: equipmentItems.bulkQuantity,
-        archivedAt: equipmentItems.archivedAt,
+        archivedAt: equipmentItems.archivedAt, timeZone: companies.timeZone,
       })
       .from(equipmentItems)
+      .innerJoin(companies, eq(companies.id, equipmentItems.companyId))
       .leftJoin(equipmentCategories, eq(equipmentCategories.id, equipmentItems.categoryId))
       .where(eq(equipmentItems.id, id))
     if (!item) return null

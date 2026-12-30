@@ -49,8 +49,10 @@ export const infobip = (post: Post): SmsProvider => ({
   },
 
   readReport(headers, body) {
+    const raw = headers.get('x-hub-signature') ?? ''
+    if (!/^sha256=[0-9a-f]{64}$/i.test(raw)) return null
     const expected = createHmac('sha256', env('SMS_REPORT_SECRET')).update(body).digest()
-    const given = Buffer.from((headers.get('x-hub-signature') ?? '').replace(/^sha256=/, ''), 'hex')
+    const given = Buffer.from(raw.slice('sha256='.length), 'hex')
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
     const results = reportSchema.safeParse(parseJson(body)).data?.results ?? []
     return results

@@ -12,16 +12,14 @@ import type * as s from './schemas'
 
 type Id = z.output<typeof s.idSchema>
 
-async function save<T>(member: Member, fn: (tx: Tx) => Promise<T>): Promise<T> {
+/** Waits its turn first so concurrent changes to rights or stock cannot slip between checks and writes. */
+async function saveStock<T>(member: Member, fn: (tx: Tx) => Promise<T>): Promise<T> {
   requireManager(member)
-  return withCompany(member.companyId, member.userId, fn)
-}
-/** For changes to stock, and to what several people edit: waits its turn first, so that nothing slips in between the check and the change. */
-const saveStock = <T>(member: Member, fn: (tx: Tx) => Promise<T>) =>
-  save(member, async (tx) => {
+  return withCompany(member.companyId, member.userId, async (tx) => {
     await takeTurn(tx, member)
     return fn(tx)
   })
+}
 
 async function itemById(tx: Tx, id: string) {
   const [item] = await tx.select().from(equipmentItems).where(eq(equipmentItems.id, id))
@@ -54,7 +52,7 @@ async function categoryOf(tx: Tx, member: Member, input: { categoryId: string | 
  * has already is refused until `sameName` says that it is meant, because the stock would be split over two entries.
  */
 export const createItem = (member: Member, input: z.output<typeof s.newItemSchema>) =>
-  save(member, async (tx) => {
+  saveStock(member, async (tx) => {
     const { itemGroup, name, brand, model, notes, tracking } = input
     if (!input.sameName) {
       const i = equipmentItems
@@ -93,10 +91,11 @@ export const changeTracking = (member: Member, input: z.output<typeof s.changeTr
   })
 
 /** BR-10: never below what confirmed events need at any moment from now on. The refusal gives that minimum and the events. */
-export const setCount = (member: Member, { id, quantity }: z.output<typeof s.setCountSchema>) =>
+export const setCount = (member: Member, { id, quantity, oldQuantity }: z.output<typeof s.setCountSchema>) =>
   saveStock(member, async (tx) => {
     const item = await itemById(tx, id)
     if (item.tracking !== 'bulk') throw new AppError('invalid')
+    if (item.bulkQuantity !== oldQuantity) throw new AppError('reload')
     const [peak] = await rows<{ minimum: number }>(tx, sql`select app.bulk_peak(${id}, tstzrange(now(), null)) as minimum`)
     if (quantity < peak!.minimum) {
       // Only bookings during which more than the new number is out
@@ -149,7 +148,7 @@ async function insertUnits(tx: Tx, member: Member, itemId: string, units: { asse
 }
 
 export const addUnits = (member: Member, { itemId, units }: z.output<typeof s.addUnitsSchema>) =>
-  save(member, async (tx) => {
+  saveStock(member, async (tx) => {
     await itemById(tx, itemId)
     await insertUnits(tx, member, itemId, units)
     return { added: units.length }
@@ -195,11 +194,11 @@ export const deleteUnit = (member: Member, { id }: Id) =>
 // Categories
 
 export const createCategory = (member: Member, { name }: z.output<typeof s.newCategorySchema>) =>
-  save(member, async (tx) => (await tx.insert(equipmentCategories).values({ companyId: member.companyId, name }).returning({ id: equipmentCategories.id, name: equipmentCategories.name }))[0]!)
+  saveStock(member, async (tx) => (await tx.insert(equipmentCategories).values({ companyId: member.companyId, name }).returning({ id: equipmentCategories.id, name: equipmentCategories.name }))[0]!)
 
 export const renameCategory = (member: Member, { id, name }: z.output<typeof s.renameCategorySchema>) =>
-  save(member, async (tx) => changed(await tx.update(equipmentCategories).set({ name }).where(eq(equipmentCategories.id, id))))
+  saveStock(member, async (tx) => changed(await tx.update(equipmentCategories).set({ name }).where(eq(equipmentCategories.id, id))))
 
 /** Its items stay, without a category. */
 export const deleteCategory = (member: Member, { id }: Id) =>
-  save(member, async (tx) => changed(await tx.delete(equipmentCategories).where(eq(equipmentCategories.id, id))))
+  saveStock(member, async (tx) => changed(await tx.delete(equipmentCategories).where(eq(equipmentCategories.id, id))))

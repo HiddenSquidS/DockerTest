@@ -3,7 +3,7 @@ import { ArrowLeft, Clock } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Suspense, use, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -79,7 +79,7 @@ export function ItemDialog({ group, event: given, view, onView, trigger }: { gro
       {show === 'remove' && <Remove lines={chosen} event={event} onDone={finish} onClock={onClock} />}
       {view?.show === 'swap' && first && (
         <Suspense fallback={<p role="status" className="text-soft">{t('loading')}</p>}>
-          <Swap line={first} units={view.units} running={running} event={event} onDone={finish} onClock={onClock} />
+          <Swap line={first} units={view.units} running={running} event={event} onDone={finish} onClock={onClock} onReload={() => onView(swapView(event, first, view.only))} />
         </Suspense>
       )}
       {show !== 'lines' && !single && <Button variant="quiet" className="mt-2 -ml-5" onClick={() => onView({ show: 'lines' })}><ArrowLeft aria-hidden />{t('back')}</Button>}
@@ -167,6 +167,7 @@ function Quantity({ line, event }: { line: GearLine; event: EventInfo }) {
   const quantity = readQuantity(value)
   const wrong = value.trim() !== '' && !quantity
   const save = useAction(setQuantity, { done: t('quantitySaved') })
+  useLeaveQuestion(value, save.busy)
   return (
     <>
       <form
@@ -201,14 +202,18 @@ function Times({ lines, event, onDone, onClock }: { lines: GearLine[]; event: Ev
   )
 }
 
-function Swap({ line, units, running, event, onDone, onClock }: { line: GearLine; units: ReturnType<typeof loadReplacements>; running: boolean; event: EventInfo; onDone: () => void; onClock: OnClock }) {
+function Swap({ line, units, running, event, onDone, onClock, onReload }: { line: GearLine; units: ReturnType<typeof loadReplacements>; running: boolean; event: EventInfo; onDone: () => void; onClock: OnClock; onReload: () => void }) {
   const t = useTranslations('gear')
   const found = use(units)
   const [chosen, setChosen] = useState<string>()
   const unit = found.ok ? found.data.find((u) => u.id === chosen)?.label : undefined
   const save = useAction(replaceUnit, {
-    onDone: () => { toast.success(t('dialog.swapped', { old: line.label!, unit: unit! })); onDone() },
-    onFail: goBy(onClock),
+    done: () => t('dialog.swapped', { old: line.label!, unit: unit! }),
+    onDone,
+    onFail: (failure) => {
+      goBy(onClock)(failure)
+      if (failure.error === 'gear_just_left' || failure.error === 'gear_conflicts' || failure.error === 'unit_not_bookable') onReload()
+    },
   })
   const label = t(running ? 'dialog.swapUnitNow' : 'dialog.swapUnit', { unit: line.label! })
   if (!found.ok) return <LoadError error={found.error} />

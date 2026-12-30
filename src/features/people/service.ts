@@ -92,7 +92,7 @@ export async function editPerson(member: Member, input: z.infer<typeof editPerso
     const now = await columns(tx, input, person)
     if (now.email !== person.email) await requireSignInIsOurs(tx, member, person.id)
     await tx.update(employees).set(now).where(eq(employees.id, person.id))
-    if (input.teams) await saveTeamsOf(tx, member, person.id, input.teams)
+    if (input.teams) await saveTeamsOf(tx, member, person.id, input.teams, !person.deactivatedAt)
     if (now.seesOnlyTeams && !sawNothing && !(await isInTeam(tx, person.id))) throw new AppError('team_needed')
     return { ...now, teams: input.teams?.chosen ?? input.was.teams }
   })

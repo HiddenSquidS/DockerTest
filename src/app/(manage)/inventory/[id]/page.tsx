@@ -35,7 +35,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       </PageHeader>
       {item.archivedAt && (
         <Notice title={t('item.archivedNotice')} action={<RestoreButton id={item.id} />} className="mb-6">
-          {t('item.archivedText', { date: formatDay(item.archivedAt, 'UTC') })}
+          {t('item.archivedText', { date: formatDay(item.archivedAt, item.timeZone) })}
         </Notice>
       )}
       {item.bookings.length > 0 && <a href="#bookings" className="mb-3 inline-flex tap items-center font-medium text-blue hover:underline xl:hidden">{t('bookings.jump', { count: groupBookings(item.bookings).length })}</a>}

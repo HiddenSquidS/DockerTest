@@ -15,7 +15,7 @@ import { personFormSchema, type PersonInput, type PersonValues } from './schemas
 import { useProblems } from './use-problems'
 
 /** For a new person and for changing one. `emailHint` says what a new address does to their invitation or login, or with `emailLocked` why it cannot change. `another` saves and starts the next. */
-export function PersonForm({ values, teams, limited, country, canSetRole, emailHint, emailLocked, submitLabel, action, another, autoFocus, cancel }: {
+export function PersonForm({ values, teams, limited, country, canSetRole, inactive, emailHint, emailLocked, submitLabel, action, another, autoFocus, cancel }: {
   values: PersonValues
   /** The teams to choose from */
   teams: Team[]
@@ -24,6 +24,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
   /** Of the company, for phone numbers without a country code */
   country: string
   canSetRole: boolean
+  inactive?: boolean
   emailHint?: React.ReactNode
   emailLocked?: boolean
   submitLabel: string
@@ -88,6 +89,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
                 hint={limited ? t(another ? 'teamsLimitedNew' : 'teamsLimited') : role === 'manager' && seesOnlyTeams ? t('teamsSeen') : undefined}
                 teams={teams}
                 value={field.value.chosen}
+                disabled={inactive ? (teamId) => !values.teams.chosen.includes(teamId) : undefined}
                 onChange={(chosen) => field.onChange({ shown: offered, chosen })}
                 error={errors.teams && errorText('team_needed')}
               />

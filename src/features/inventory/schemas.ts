@@ -44,7 +44,7 @@ export const editItemSchema = itemDetails.extend({
   ...idSchema.shape,
   was: z.object({ name: z.string(), itemGroup: z.enum(itemGroups), categoryId: saved, brand: saved, model: saved, notes: saved }),
 })
-export const setCountSchema = idSchema.extend({ quantity: count })
+export const setCountSchema = idSchema.extend({ quantity: count, oldQuantity: z.number().int().min(0).max(100_000) })
 export const changeTrackingSchema = z.discriminatedUnion('tracking', [
   idSchema.extend({ tracking: z.literal('individual') }),
   idSchema.extend({ tracking: z.literal('bulk'), quantity: count }),

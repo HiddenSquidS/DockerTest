@@ -101,9 +101,18 @@ describe('sign-in', () => {
 
   test('nobody can sign up, and other addresses of the login library are closed', async () => {
     for (const path of ['sign-up/email', 'update-user', 'change-email', 'delete-user', 'list-sessions']) {
-      const r = await POST(new Request(`http://localhost:3000/api/auth/${path}`, { method: 'POST', body: '{}' }))
+      const r = await POST(new Request(`http://localhost:3000/api/auth/${path}`, { method: 'POST', headers: { origin: 'http://localhost:3000' }, body: '{}' }))
       expect([path, r.status]).toEqual([path, 404])
     }
+  })
+
+  test('foreign pages cannot lock out an account by calling sign-in', async () => {
+    const a = await makeCompany()
+    for (let i = 0; i < 12; i++) {
+      const r = await POST(new Request('http://localhost:3000/api/auth/sign-in/email', { method: 'POST', headers: { origin: 'https://evil.example' }, body: JSON.stringify({ email: a.email, password: 'wrong' }) }))
+      expect(r.status).toBe(403)
+    }
+    expect((await signIn(a.email, a.password)).status).toBe(200)
   })
 
   test('a deactivated person has no membership', async () => {

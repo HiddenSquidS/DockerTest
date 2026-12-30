@@ -870,7 +870,7 @@ describe('permission for calendars', () => {
       expect([asked.get('scope'), asked.get('access_type'), asked.get('prompt'), asked.get('include_granted_scopes')]).toEqual([['openid', 'email', ...scopes].join(' '), 'offline', 'consent select_account', null])
       connected.mockClear()
       expect(await b.back(visitGoogle(address, who))).toBe(`${page}?google=${purpose}`)
-      expect(connected).toHaveBeenCalledExactlyOnceWith(member, { for: purpose, sub: who.sub, email: who.email, refreshToken: expect.stringMatching(/^refresh\./), scopes: expect.arrayContaining([...scopes]) })
+      expect(connected).toHaveBeenCalledExactlyOnceWith(member, { for: purpose, sub: who.sub, email: who.email, refreshToken: expect.stringMatching(/^refresh\./), scopes: expect.arrayContaining([...scopes]) }, expect.any(Headers))
       expect(await b.go(`for=${purpose}`, who, { scopes: ['openid', 'email', ...scopes.slice(1)] })).toBe(`${page}?google=google_calendar_refused`)
     }
     expect(await employee.go('for=busy', who, { scopes: ['openid', 'email', CALENDAR_SCOPE] })).toBe('/profile?google=google_calendar_refused')
@@ -886,28 +886,28 @@ describe('permission for calendars', () => {
     const personal = () => told('Google Calendar connected to your profile')
     const grant = (who: FakePerson, purpose: 'calendar' | 'busy' | 'company' = 'calendar') => ({ for: purpose, sub: who.sub, email: who.email, refreshToken: 'refresh.x', scopes: purpose === 'busy' ? [CALENDAR_SCOPE, BUSY_SCOPE] : [CALENDAR_SCOPE] })
     const [first, second] = [someone(), someone()]
-    await connect(p.member, grant(first))
+    await connect(p.member, grant(first), null)
     expect(personal()).toEqual([p.email])
     const { text } = mail.mock.calls[0]![0]
     for (const part of ['Your shifts now go into a calendar', `${app}/forgot-password`, '“Disconnect calendar”', `${app}/profile`]) expect(text).toContain(part)
     expect(text).not.toContain(first.email)
-    await connect(p.member, grant(first))
-    await connect(p.member, grant(first, 'busy'))
+    await connect(p.member, grant(first), null)
+    await connect(p.member, grant(first, 'busy'), null)
     expect(personal()).toHaveLength(1)
-    await connect(p.member, grant(second))
+    await connect(p.member, grant(second), null)
     expect(personal()).toHaveLength(2)
-    await connect(p.member, grant(first)) // had been replaced, so this is not a renewal
+    await connect(p.member, grant(first), null) // had been replaced, so this is not a renewal
     expect(personal()).toHaveLength(3)
 
-    await connect(a.owner, grant(someone(), 'company'))
+    await connect(a.owner, grant(someone(), 'company'), null)
     expect(told('Google account connected for the company calendar')).toEqual([a.email])
     expect(mail.mock.lastCall![0].text).toContain(`${app}/settings`)
-    expect(await codeOf(connect(p.member, grant(someone(), 'company')))).toBe('forbidden')
+    expect(await codeOf(connect(p.member, grant(someone(), 'company'), null))).toBe('forbidden')
     expect(mail).toHaveBeenCalledTimes(4)
 
     const logged = vi.spyOn(log, 'error').mockImplementation(() => {})
     mail.mockRejectedValueOnce(Object.assign(new Error(p.email), { responseCode: 535 }))
-    await connect(p.member, grant(someone()))
+    await connect(p.member, grant(someone()), null)
     await vi.waitFor(() => expect(logged.mock.calls).toEqual([[{ code: 'email_535' }, 'email about a connected Google account not sent']]))
   })
 
@@ -917,8 +917,25 @@ describe('permission for calendars', () => {
     const b = await signedInAs(p.email)
     const address = visitGoogle(await b.start('for=company'), someone())
     await a.run((tx) => tx.update(employees).set({ role: 'manager' }).where(eq(employees.id, p.id)))
-    expect(await b.back(address)).toBe('/settings?google=forbidden')
+    expect(await b.back(address)).toBe('/profile?google=forbidden')
     expect(connected).not.toHaveBeenCalled()
+  })
+
+  test('a revoked session cannot connect a calendar while Google answers', async () => {
+    const { connectCalendar: connect } = await vi.importActual<typeof import('@/features/calendar/service')>('@/features/calendar/service')
+    const p = await signedUp(await makeCompany())
+    const token = await resetToken(p.email)
+    const thief = await signedInAs(p.email)
+    const address = visitGoogle(await thief.start('for=calendar'), someone())
+    connected.mockImplementationOnce(connect)
+    const forward = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('/token')) {
+        expect((await post('reset-password', { token, newPassword: 'a new long password' })).status).toBe(200)
+      }
+      return forward(...args)
+    })
+    expect(await thief.back(address)).toBe('/sign-in?next=%2Fprofile&google=not_signed_in')
   })
 
   test('a permission gives access keys until it is given back or withdrawn', async () => {

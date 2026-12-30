@@ -12,9 +12,10 @@ export function useLoad<I, T>(run: (input: I) => Promise<ActionResult<T>>) {
   const latest = useRef(0)
   const load = (input: I) =>
     start(async () => {
-      latest.current++
+      const mine = ++latest.current
       setError(null)
       const result = await loaded(run(input))
+      if (mine !== latest.current) return
       if (result.ok) setData(result.data)
       else setError(result.error)
     })
