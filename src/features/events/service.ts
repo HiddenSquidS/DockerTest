@@ -3,13 +3,14 @@ import { companies, eventBulkItems, events, eventShifts, eventUnits } from '@/db
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { allowOverlaps, openOverlaps, type Overlap } from '@/features/event-crew/overlaps'
 import { stopsConfirming, stopsMoving } from '@/features/event-gear/groups'
+import { mergeEqualLines } from '@/features/event-gear/merge'
 import { gearClashes, type Clash } from '@/features/event-gear/queries'
 import { AppError } from '@/lib/errors'
-import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
+import { isTooLong, readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { requireManager, type Member } from '@/lib/permissions'
 import { translator } from '@/messages/translator'
 import { editEvent, tryEdit, type EventNow, type Told } from './edit-event'
-import type { CreateEvent } from './schemas'
+import { NAME_MAX, type CreateEvent } from './schemas'
 import { changeTeams } from './teams'
 import { readNewTimes } from './times'
 
@@ -107,6 +108,7 @@ export async function callOffEvent(member: Member, input: Ref & { gearBack: Loca
     const now = new Date()
     const back = readLocalTime(input.gearBack, event.time_zone)
     if (back <= now) throw new AppError('gear_back_in_past')
+    if (isTooLong(now, back)) throw new AppError('time_too_long')
 
     await tx.execute(sql`set constraints all deferred`)
     await tx.delete(eventShifts).where(and(eq(eventShifts.eventId, event.id), gt(eventShifts.endsAt, now)))
@@ -121,9 +123,8 @@ export async function callOffEvent(member: Member, input: Ref & { gearBack: Loca
     }
     await mergeEqualLines(tx, event.id)
     const [{ name }] = (await tx.select({ name: events.name }).from(events).where(eq(events.id, event.id))) as [{ name: string }]
-    const calledOff = translator('events')('calledOffName', { name: '' }).trim()
     await tx.update(events).set({
-      name: name.endsWith(calledOff) ? name : translator('events')('calledOffName', { name }),
+      name: calledOffName(name),
       startsAt: event.starts_at > now ? now : undefined,
       gearOutAt: event.gear_out_at > now ? now : undefined,
       endsAt: back, gearBackAt: back,
@@ -135,13 +136,16 @@ export async function callOffEvent(member: Member, input: Ref & { gearBack: Loca
   })
 }
 
-/** Two lines of one bulk item that now have the same times become one: the same line twice is refused. */
-const mergeEqualLines = (tx: Tx, eventId: string) =>
-  tx.execute(sql`
-    with g as (select min(id::text)::uuid as keep, array_agg(id) as ids, sum(quantity) as total from event_bulk_items
-                where event_id = ${eventId} and own_gear_out_at is not null group by item_id, own_gear_out_at, own_gear_back_at having count(*) > 1),
-         merged as (delete from event_bulk_items b using g where b.id = any (g.ids) and b.id <> g.keep)
-    update event_bulk_items b set quantity = g.total from g where b.id = g.keep`)
+/** "Jazz night (called off)". A long name is cut, so that the edit form still takes it. */
+export function calledOffName(name: string): string {
+  const t = translator('events')
+  if (name.endsWith(t('calledOffName', { name: '' }).trim())) return name
+  const whole = t('calledOffName', { name })
+  const over = whole.length - NAME_MAX
+  if (over <= 0) return whole
+  const start = name.slice(0, name.length - over - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() // no half of a letter
+  return t('calledOffName', { name: `${start}…` })
+}
 
 /** Restore as tentative (BR-8), until the event would have closed. Never one that was called off (BR-7). */
 export async function restoreEvent(member: Member, input: Ref) {

@@ -45,7 +45,7 @@
     "seesTeams": "Only their teams",
     "seesHint": {
       "all": "All events and people of the company.",
-      "teams": "Only the events and people of the teams ticked below, and all equipment. They cannot deactivate people or change teams."
+      "teams": "Only the events and people of the teams ticked below, and all gear. They cannot deactivate people or change teams."
     },
     "seesNoTeams": "To limit this manager to teams, make a team first, under People.",
     "teams": "Teams",
@@ -68,7 +68,7 @@
   "problems": {
     "name": "Enter a name.",
     "email": "Enter an email address like name@example.com, or leave this empty.",
-    "tooLong": "This is too long.",
+    "tooLong": "Use at most {max} characters.",
     "companyName": "Enter the name of your company.",
     "contactPhone": "Enter a phone number: crew without a login are asked to call it.",
     "minutes": "Enter 0 to 10080 minutes (7 days).",
@@ -132,8 +132,8 @@
     "text": "They are signed out everywhere at once, get no more messages and cannot be put on a shift.",
     "self": "This is you. You are signed out right away, and only another owner can let you back in.",
     "noShifts": "They have no shifts ahead.",
-    "shifts": "{count, plural, one {This shift will be declined for them, so you need someone else:} other {These # shifts will be declined for them, so you need someone else:}}",
-    "tellThem": "They get no message about these shifts, so tell them yourself that they do not have to come.",
+    "shifts": "{count, plural, one {This shift will be declined for them. If it still takes place, you need someone else:} other {These # shifts will be declined for them. For those that still take place, you need someone else:}}",
+    "tellThem": "They get no message about {count, plural, one {this shift} other {these shifts}}, so tell them yourself that they do not have to come.",
     "call": "Call {phone}",
     "button": "Deactivate",
     "done": "{name} deactivated",
@@ -154,9 +154,9 @@
     "eventsText": "Every new event starts with these. You can change them on each event, and events you already have stay as they are.",
     "timeZone": "Time zone",
     "prep": "Preparation time in minutes",
-    "prepHint": "How long before the start the equipment leaves.",
+    "prepHint": "How long before the start the gear leaves.",
     "return": "Return time in minutes",
-    "returnHint": "How long after the end the equipment is back.",
+    "returnHint": "How long after the end the gear is back.",
     "sms": "SMS",
     "smsOff": "SMS is not set up yet, so nothing goes out by SMS. Once it is, this decides when one is sent.",
     "smsText": "Every message goes by email and to the person’s phone app. SMS costs money, so it is only added when it is urgent. Cancelled shifts and changed times always go by SMS too.",
@@ -170,6 +170,7 @@
     "passwordHint": "At least 12 characters. A few words in a row are easy to remember.",
     "passwordShort": "Use at least 12 characters.",
     "passwordLong": "Use at most 128 characters.",
+    "passwordBlank": "A password cannot be only spaces.",
     "show": "Show",
     "hide": "Hide",
     "toSignIn": "Go to sign in",

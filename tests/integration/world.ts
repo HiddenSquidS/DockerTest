@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { withCompany, type Tx } from '@/db/with-company'
-import { employees, equipmentItems, equipmentUnits, events, eventShifts, eventTeams, teamMembers, teams } from '@/db/schema'
+import { companies, employees, equipmentItems, equipmentUnits, events, eventShifts, eventTeams, teamMembers, teams } from '@/db/schema'
+import { editPerson } from '@/features/people/service'
+import { saveSettings, settingsOf } from '@/features/settings/service'
 import type { Member, Role } from '@/lib/permissions'
 import { memberOf } from '@/lib/session'
 import { newCompany } from '../../scripts/lib/new-company'
@@ -63,6 +65,20 @@ export async function makeCompany(name = 'Test company') {
       return run(async (tx) => (await tx.insert(eventShifts).values({ companyId, eventId: event.id, name: 'Set-up', startsAt: event.startsAt, endsAt: event.endsAt, ...over }).returning())[0]!)
     },
   }
+}
+
+/** Saves the form of a person as if it had been opened just now */
+export async function editNow(member: Member, input: Omit<Parameters<typeof editPerson>[1], 'was'>) {
+  const [person, teams] = await withCompany(member.companyId, null, async (tx) => [
+    (await tx.select().from(employees).where(eq(employees.id, input.id)))[0], await tx.select().from(teamMembers).where(eq(teamMembers.employeeId, input.id)),
+  ] as const)
+  const { fullName, role, email, phone, notes, seesOnlyTeams } = person ?? { fullName: '', role: 'employee', email: null, phone: null, notes: null, seesOnlyTeams: false }
+  return editPerson(member, { was: { fullName, role, email, phone, notes, seesOnlyTeams, teams: teams.map((m) => m.teamId) }, ...input })
+}
+/** The same for the settings of the company */
+export async function saveSettingsNow(member: Member, settings: Parameters<typeof saveSettings>[1]['settings']) {
+  const [company] = await withCompany(member.companyId, null, (tx) => tx.select().from(companies))
+  return saveSettings(member, { was: settingsOf(company!), settings })
 }
 
 /** Whole minutes, as forms give them */

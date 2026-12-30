@@ -9,14 +9,16 @@ import { acceptInvitation, findInvitation, invitePerson, revokeInvitation } from
 import { getPerson, listPeople } from '@/features/people/queries'
 import { newPersonSchema, personFormSchema } from '@/features/people/schemas'
 import { createPerson, deactivatePerson, editPerson, reactivatePerson } from '@/features/people/service'
-import { setLeader } from '@/features/teams/service'
+import { updateProfile } from '@/features/me/service'
+import { deleteTeam, setLeader } from '@/features/teams/service'
+import { resetLinkWorks } from '@/lib/auth'
 import { createLogin } from '@/lib/create-login'
 import { toAppError } from '@/lib/errors'
 import { log } from '@/lib/log'
 import { sendMail } from '@/lib/mail'
 import type { Role } from '@/lib/permissions'
 import { memberOf } from '@/lib/session'
-import { makeCompany } from './world'
+import { editNow, makeCompany } from './world'
 
 vi.mock('@/lib/mail', async (original) => ({ ...(await original<typeof import('@/lib/mail')>()), sendMail: vi.fn(async () => ({})) }))
 const mail = vi.mocked(sendMail)
@@ -59,15 +61,15 @@ describe('who may change whom', () => {
 
     const actions = (who: typeof manager, p: Awaited<ReturnType<Company['person']>>) =>
       Promise.all([
-        codeOf(editPerson(who, editInput(p))), codeOf(invitePerson(who, { id: p.id, by: 'link' })), codeOf(revokeInvitation(who, { id: p.id })),
+        codeOf(editNow(who, editInput(p))), codeOf(invitePerson(who, { id: p.id, by: 'link' })), codeOf(revokeInvitation(who, { id: p.id })),
         codeOf(deactivatePerson(who, { id: p.id, shiftIds: [] })), codeOf(reactivatePerson(who, { id: p.id })),
       ])
     const [colleague, worker] = [await a.person({ role: 'manager' }), await a.person()]
     expect(await actions(manager, colleague)).toEqual(Array(5).fill('forbidden'))
     expect(await actions(employee, worker)).toEqual(Array(5).fill('forbidden'))
-    expect(await codeOf(editPerson(manager, editInput(worker, { fullName: 'Renamed' })))).toBe('ok')
-    expect(await codeOf(editPerson(manager, editInput(worker, { role: 'manager' })))).toBe('forbidden')
-    expect(await codeOf(editPerson(a.owner, editInput(worker, { role: 'manager' })))).toBe('ok')
+    expect(await codeOf(editNow(manager, editInput(worker, { fullName: 'Renamed' })))).toBe('ok')
+    expect(await codeOf(editNow(manager, editInput(worker, { role: 'manager' })))).toBe('forbidden')
+    expect(await codeOf(editNow(a.owner, editInput(worker, { role: 'manager' })))).toBe('ok')
     expect([await codeOf(listPeople(employee)), await codeOf(getPerson(employee, employee.employeeId))]).toEqual(['forbidden', 'forbidden'])
   })
 
@@ -75,7 +77,7 @@ describe('who may change whom', () => {
     const [a, b] = [await makeCompany('A'), await makeCompany('B')]
     const theirs = await b.person({ fullName: 'Only in B' })
     const all = [
-      editPerson(a.owner, editInput(theirs)), invitePerson(a.owner, { id: theirs.id, by: 'link' }), revokeInvitation(a.owner, { id: theirs.id }),
+      editNow(a.owner, editInput(theirs)), invitePerson(a.owner, { id: theirs.id, by: 'link' }), revokeInvitation(a.owner, { id: theirs.id }),
       deactivatePerson(a.owner, { id: theirs.id, shiftIds: [] }), reactivatePerson(a.owner, { id: theirs.id }), getPerson(a.owner, theirs.id), getPerson(a.owner, 'not-an-id'),
     ]
     expect(await Promise.all(all.map(codeOf))).toEqual(Array(all.length).fill('not_found'))
@@ -89,7 +91,7 @@ describe('details', () => {
     const { id } = await createPerson(a.owner, input({ phone: '070 123 456', email: 'Nina@Example.com ' .trim(), notes: 'Drives the van' }))
     expect(await getPerson(a.owner, id)).toMatchObject({ phone: '+38970123456', email: 'nina@example.com', notes: 'Drives the van', login: 'none', inactive: false })
     expect(await codeOf(createPerson(a.owner, input({ phone: '12' })))).toBe('phone_invalid')
-    await editPerson(a.owner, { id, ...input() })
+    await editNow(a.owner, { id, ...input() })
     expect(await getPerson(a.owner, id)).toMatchObject({ phone: null, email: null, notes: null })
   })
 
@@ -113,6 +115,57 @@ describe('details', () => {
     expect((await getPerson(a.owner, p.id)).shifts).toMatchObject([{ name: 'Show', event_id: soon.id, event_status: 'tentative', answer: 'notAsked' }])
     await setStatus(a, soon.id, 'confirmed')
     expect((await getPerson(a.owner, p.id)).shifts).toMatchObject([{ event_status: 'confirmed', answer: 'pending' }])
+  })
+})
+
+describe('a form that was open while something else happened', () => {
+  /** What a form holds that is opened now, and then is saved with only the note changed */
+  async function open(a: Company, person: { id: string }, teams: { id: string }[] = []) {
+    const p = await getPerson(a.owner, person.id)
+    const was = { fullName: p.name, role: p.role, email: p.email, phone: p.phone, notes: p.notes, seesOnlyTeams: p.sees_only_teams, teams: p.teams.map((t) => t.id) }
+    const save = (over = {}, from = was) => editPerson(a.owner, {
+      id: p.id, was: from, ...from, email: from.email ?? '', phone: from.phone ?? '', notes: 'Has a van', teams: { shown: teams.map((t) => t.id), chosen: from.teams }, ...over,
+    })
+    return { save, code: () => codeOf(save()) }
+  }
+
+  test('nothing that someone else saved meanwhile is put back: rights, contact details, teams', async () => {
+    const a = await makeCompany()
+    const team = await a.team('Sound')
+    const changes: ((p: Awaited<ReturnType<Company['person']>>) => Promise<unknown>)[] = [
+      (p) => editNow(a.owner, editInput(p, { role: 'employee' })),
+      (p) => editNow(a.owner, editInput(p, { email: `new-${p.id}@example.com` })),
+      (p) => editNow(a.owner, editInput(p, { fullName: 'Married Name' })),
+      (p) => editNow(a.owner, editInput(p, { notes: 'Allergic to nuts' })),
+      (p) => editNow(a.owner, editInput(p, { seesOnlyTeams: true, teams: { shown: [team.id], chosen: [team.id] } })),
+      (p) => editNow(a.owner, editInput(p, { teams: { shown: [team.id], chosen: [team.id] } })),
+      (p) => updateProfile(p.member, { was: { fullName: p.fullName, phone: p.phone }, fullName: p.fullName, phone: '070 400 400' }), // the person in their own profile
+    ]
+    for (const change of changes) {
+      const p = await a.person({ role: 'manager' })
+      const form = await open(a, p, [team])
+      await change(p)
+      const now = await getPerson(a.owner, p.id)
+      expect(await form.code()).toBe('reload')
+      expect(await getPerson(a.owner, p.id)).toEqual(now)
+    }
+  })
+
+  test('nobody is refused without need: saving twice, an invitation accepted, teams the form does not change', async () => {
+    const a = await makeCompany()
+    const [p, sound, gone] = [await a.person({ phone: '+38970300300' }), await a.team('Sound'), await a.team('Gone')]
+    await a.run((tx) => tx.insert(teamMembers).values([sound, gone].map((t) => ({ companyId: a.companyId, teamId: t.id, employeeId: p.id }))))
+    const token = tokenIn((await invitePerson(a.owner, { id: p.id, by: 'link' })).link)
+    const form = await open(a, p, [sound, gone])
+    await acceptInvitation({ token, password })
+    await setLeader(a.owner, { id: sound.id, employeeId: p.id, leader: true })
+    await a.team('Made meanwhile', [p])
+    await deleteTeam(a.owner, { id: gone.id })
+    expect(await codeOf(form.save())).toBe('not_found') // ticked, so it says that the team has gone, and offers those there are
+    const left = { shown: [sound.id], chosen: [sound.id] }
+    const saved = await form.save({ phone: '070 400 400', email: p.email!.toUpperCase(), teams: left })
+    expect(await codeOf(form.save({ phone: '070 500 500', teams: left }, saved))).toBe('ok')
+    expect(await getPerson(a.owner, p.id)).toMatchObject({ phone: '+38970500500', email: p.email, notes: 'Has a van', teams: [{ name: 'Made meanwhile' }, { name: 'Sound', leader: true }] })
   })
 })
 
@@ -147,21 +200,21 @@ describe('a manager limited to teams (BR-18)', () => {
     await a.run((tx) => tx.insert(teamMembers).values([colleague, vera].map((p) => ({ companyId: a.companyId, teamId: drivers.id, employeeId: p.id }))))
     const actions = (p: Awaited<ReturnType<Company['person']>>) =>
       Promise.all([
-        codeOf(editPerson(limited, editInput(p))), codeOf(invitePerson(limited, { id: p.id, by: 'link' })), codeOf(revokeInvitation(limited, { id: p.id })),
+        codeOf(editNow(limited, editInput(p))), codeOf(invitePerson(limited, { id: p.id, by: 'link' })), codeOf(revokeInvitation(limited, { id: p.id })),
         codeOf(deactivatePerson(limited, { id: p.id, shiftIds: [] })), codeOf(reactivatePerson(limited, { id: p.id })),
       ])
     expect(await actions(vera)).toEqual(['ok', 'ok', 'ok', 'forbidden', 'forbidden'])
     expect(await actions(sara)).toEqual(['not_found', 'not_found', 'not_found', 'forbidden', 'forbidden'])
     expect(await actions(colleague)).toEqual(Array(5).fill('forbidden'))
     expect(await actions(igor)).toEqual(Array(5).fill('forbidden')) // their own limit least of all
-    expect(await codeOf(editPerson(limited, editInput(dino, { role: 'manager' })))).toBe('forbidden')
+    expect(await codeOf(editNow(limited, editInput(dino, { role: 'manager' })))).toBe('forbidden')
     expect((await getPerson(a.owner, dino.id)).inactive).toBe(false)
   })
 
   test('someone who only leads a team manages no people', async () => {
     const { leader, sara } = await withTeams()
     const codes = [
-      listPeople(leader), getPerson(leader, sara.id), createPerson(leader, input()), editPerson(leader, editInput(sara)), invitePerson(leader, { id: sara.id, by: 'link' }),
+      listPeople(leader), getPerson(leader, sara.id), createPerson(leader, input()), editNow(leader, editInput(sara)), invitePerson(leader, { id: sara.id, by: 'link' }),
       revokeInvitation(leader, { id: sara.id }), deactivatePerson(leader, { id: sara.id, shiftIds: [] }), reactivatePerson(leader, { id: sara.id }),
     ]
     expect(await Promise.all(codes.map(codeOf))).toEqual(Array(codes.length).fill('forbidden'))
@@ -204,7 +257,7 @@ describe('a manager limited to teams (BR-18)', () => {
     const { a, igor, dino, drivers, sound } = await withTeams()
     const vans = await a.team('Vans', [igor])
     const limited = await a.memberNow(igor)
-    const move = (teams: ReturnType<typeof pick>, over = {}) => codeOf(editPerson(limited, editInput(dino, { teams, ...over })))
+    const move = (teams: ReturnType<typeof pick>, over = {}) => codeOf(editNow(limited, editInput(dino, { teams, ...over })))
     expect(await move(pick([drivers, vans], []), { fullName: 'Gone' })).toBe('team_needed')
     expect(await move(pick([drivers, vans, sound], [vans]))).toBe('not_found')
     expect((await getPerson(a.owner, dino.id)).name).toBe('Dino Driver') // refused as a whole
@@ -235,7 +288,7 @@ describe('the sign-in of someone who leads a team outside those of a limited man
     mail.mockClear()
     const tries = [
       invitePerson(limited, { id: dino.id, by: 'link' }), invitePerson(limited, { id: dino.id, by: 'email' }),
-      editPerson(limited, editInput(dino, { email: `mine-${dino.id}@example.com` })), editPerson(limited, editInput(dino, { email: '' })),
+      editNow(limited, editInput(dino, { email: `mine-${dino.id}@example.com` })), editNow(limited, editInput(dino, { email: '' })),
     ]
     const refusals = await Promise.all(tries.map((t) => t.then(() => 'ok', (e: unknown) => toAppError(e))))
     expect(refusals).toEqual(Array(4).fill(expect.objectContaining({ code: 'sign_in_by_others', details: undefined })))
@@ -245,12 +298,12 @@ describe('the sign-in of someone who leads a team outside those of a limited man
     const seen = await getPerson(limited, dino.id)
     expect(seen).toMatchObject({ sign_in_by_others: true, email: dino.email })
     expect(JSON.stringify(seen)).not.toMatch(new RegExp(`Sound|${sound.id}`))
-    expect(await codeOf(editPerson(limited, editInput(dino, { phone: '070 999 111', email: dino.email!.toUpperCase() })))).toBe('ok') // the rest is theirs
+    expect(await codeOf(editNow(limited, editInput(dino, { phone: '070 999 111', email: dino.email!.toUpperCase() })))).toBe('ok') // the rest is theirs
   })
 
   test('it is theirs again without the hidden team, and always for a leader of their own team, or an unlimited manager', async () => {
     const { a, limited, manager, dino, drivers, sound } = await withTeams()
-    const both = async (who: typeof limited) => [await codeOf(invitePerson(who, { id: dino.id, by: 'link' })), await codeOf(editPerson(who, editInput(dino, { email: `${crypto.randomUUID()}@example.com` }))), (await getPerson(who, dino.id)).sign_in_by_others]
+    const both = async (who: typeof limited) => [await codeOf(invitePerson(who, { id: dino.id, by: 'link' })), await codeOf(editNow(who, editInput(dino, { email: `${crypto.randomUUID()}@example.com` }))), (await getPerson(who, dino.id)).sign_in_by_others]
     expect([await both(manager), await both(a.owner)]).toEqual([['ok', 'ok', false], ['ok', 'ok', false]])
     await setLeader(a.owner, { id: drivers.id, employeeId: dino.id, leader: true })
     expect(await both(limited)).toEqual(['sign_in_by_others', 'sign_in_by_others', true])
@@ -263,11 +316,11 @@ describe('teams in the form of a person', () => {
   test('ticked ones are added and unticked ones taken away; one the form did not know stays, and so does leading', async () => {
     const { a, manager, dino, sara, drivers, sound } = await withTeams()
     const meanwhile = await a.team('Meanwhile', [dino])
-    await editPerson(manager, editInput(dino, { teams: pick([drivers, sound], [sound]) }))
+    await editNow(manager, editInput(dino, { teams: pick([drivers, sound], [sound]) }))
     expect(await teamsOf(a, dino.id)).toEqual({ [sound.id]: true, [meanwhile.id]: false })
-    await editPerson(manager, editInput(dino)) // a form without teams
+    await editNow(manager, editInput(dino)) // a form without teams
     expect(await teamsOf(a, dino.id)).toEqual({ [sound.id]: true, [meanwhile.id]: false })
-    await editPerson(manager, editInput(sara, { teams: pick([drivers, sound], [drivers, drivers]) }))
+    await editNow(manager, editInput(sara, { teams: pick([drivers, sound], [drivers, drivers]) }))
     expect(await teamsOf(a, sara.id)).toEqual({ [drivers.id]: false })
     const { id } = await createPerson(manager, input({ teams: pick([drivers, sound], [drivers, sound]) }))
     expect((await getPerson(manager, id)).teams.map((t) => t.name)).toEqual(['Drivers', 'Sound'])
@@ -276,15 +329,15 @@ describe('teams in the form of a person', () => {
   test('a team that was deleted meanwhile: refused as a whole if ticked, no matter if not', async () => {
     const { a, dino, drivers } = await withTeams()
     const gone = { id: crypto.randomUUID() }
-    expect(await codeOf(editPerson(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers, gone]) })))).toBe('not_found')
+    expect(await codeOf(editNow(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers, gone]) })))).toBe('not_found')
     expect((await getPerson(a.owner, dino.id)).name).toBe('Dino Driver')
-    expect(await codeOf(editPerson(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers]) })))).toBe('ok')
+    expect(await codeOf(editNow(a.owner, editInput(dino, { fullName: 'New name', teams: pick([drivers, gone], [drivers]) })))).toBe('ok')
   })
 
   test('only an owner limits a manager, and the limit needs a team', async () => {
     const { a, manager, dino, drivers } = await withTeams()
     const other = await a.person({ role: 'manager' })
-    const set = (who: typeof manager, over: object) => codeOf(editPerson(who, editInput(other, over)))
+    const set = (who: typeof manager, over: object) => codeOf(editNow(who, editInput(other, over)))
     expect(await set(manager, { seesOnlyTeams: true, teams: pick([drivers], [drivers]) })).toBe('forbidden')
     expect(await set(a.owner, { seesOnlyTeams: true })).toBe('team_needed')
     expect(await set(a.owner, { seesOnlyTeams: true, teams: pick([drivers], []) })).toBe('team_needed')
@@ -300,18 +353,18 @@ describe('teams in the form of a person', () => {
     expect(await codeOf(createPerson(a.owner, input({ role: 'manager', seesOnlyTeams: true })))).toBe('team_needed')
     const { id } = await createPerson(a.owner, input({ role: 'manager', seesOnlyTeams: true, teams: pick([drivers], [drivers]) }))
     expect(await getPerson(a.owner, id)).toMatchObject({ role: 'manager', sees_only_teams: true })
-    expect(await codeOf(editPerson(manager, editInput(dino, { seesOnlyTeams: true })))).toBe('ok') // means nothing for an employee
+    expect(await codeOf(editNow(manager, editInput(dino, { seesOnlyTeams: true })))).toBe('ok') // means nothing for an employee
     expect((await getPerson(a.owner, dino.id)).sees_only_teams).toBe(false)
   })
 
   test('the limit ends with the role and does not come back with it', async () => {
     const { a, igor, drivers } = await withTeams()
     for (const role of ['employee', 'owner'] as const) {
-      await editPerson(a.owner, editInput(igor, { role, seesOnlyTeams: true }))
+      await editNow(a.owner, editInput(igor, { role, seesOnlyTeams: true }))
       expect(await getPerson(a.owner, igor.id)).toMatchObject({ role, sees_only_teams: false })
-      await editPerson(a.owner, editInput(igor, { role: 'manager' }))
+      await editNow(a.owner, editInput(igor, { role: 'manager' }))
       expect((await a.memberNow(igor)).onlyTeams).toBeNull()
-      await editPerson(a.owner, editInput(igor, { role: 'manager', seesOnlyTeams: true }))
+      await editNow(a.owner, editInput(igor, { role: 'manager', seesOnlyTeams: true }))
       expect((await a.memberNow(igor)).onlyTeams).toEqual([drivers.id])
     }
   })
@@ -319,7 +372,7 @@ describe('teams in the form of a person', () => {
   test('someone whose last team has gone can still get a new phone number', async () => {
     const { a, igor, drivers } = await withTeams()
     await a.run((tx) => tx.delete(teamMembers).where(eq(teamMembers.employeeId, igor.id)))
-    expect(await codeOf(editPerson(a.owner, editInput(igor, { phone: '070 999 111', teams: pick([drivers], []) })))).toBe('ok')
+    expect(await codeOf(editNow(a.owner, editInput(igor, { phone: '070 999 111', teams: pick([drivers], []) })))).toBe('ok')
     expect(await getPerson(a.owner, igor.id)).toMatchObject({ phone: '+38970999111', sees_only_teams: true })
   })
 
@@ -383,6 +436,16 @@ describe('invitations', () => {
     expect(await Promise.all(codes)).toEqual(['email_needed', 'employee_inactive', 'reload'])
   })
 
+  test('an address that signs in someone else of the company cannot be invited; of another company nothing is said', async () => {
+    const [a, b] = [await makeCompany(), await makeCompany()]
+    const [colleague, theirs] = [await signedUp(a), await signedUp(b)]
+    mail.mockClear()
+    const [twice, elsewhere] = [await a.person({ email: colleague.email.toUpperCase() }), await a.person({ email: theirs.email })]
+    expect(await codeOf(invitePerson(a.owner, { id: twice.id, by: 'email' }))).toBe('email_of_colleague')
+    expect([mail.mock.calls.length, (await getPerson(a.owner, twice.id)).login]).toEqual([0, 'none'])
+    expect(await codeOf(invitePerson(a.owner, { id: elsewhere.id, by: 'link' }))).toBe('ok')
+  })
+
   test('accepting links the login to the person, once, and it can sign in', async () => {
     const a = await makeCompany()
     const p = await a.person()
@@ -406,13 +469,13 @@ describe('invitations', () => {
       await link((p) => invitePerson(a.owner, { id: p.id, by: 'link' })),
       await link((p) => revokeInvitation(a.owner, { id: p.id })),
       await link((p) => a.run((tx) => tx.execute(sql`update invitations set expires_at = now() where employee_id = ${p.id}`))),
-      await link((p) => editPerson(a.owner, editInput(p, { email: `new-${p.id}@example.com` }))),
-      await link((p) => editPerson(a.owner, editInput(p, { role: 'owner' }))),
+      await link((p) => editNow(a.owner, editInput(p, { email: `new-${p.id}@example.com` }))),
+      await link((p) => editNow(a.owner, editInput(p, { role: 'owner' }))),
       await link((p) => deactivatePerson(a.owner, { id: p.id, shiftIds: [] })),
       await codeOf(acceptInvitation({ token: 'made-up', password })),
     ]
     expect(results).toEqual(Array(7).fill('invitation_invalid'))
-    expect(await link((p) => editPerson(a.owner, editInput(p, { fullName: 'Same address' })))).toBe('ok')
+    expect(await link((p) => editNow(a.owner, editInput(p, { fullName: 'Same address' })))).toBe('ok')
   })
 
   test('links last 7 days', async () => {
@@ -524,9 +587,9 @@ describe('deactivating (BR-12)', () => {
     const me = { id: a.owner.employeeId, fullName: 'Olga Owner', role: 'owner' as Role, email: a.email, phone: null }
     expect(await getPerson(a.owner, me.id)).toMatchObject({ only_owner: true })
     expect(await codeOf(deactivatePerson(a.owner, { id: me.id, shiftIds: [] }))).toBe('last_owner')
-    expect(await codeOf(editPerson(a.owner, editInput(me, { role: 'manager' })))).toBe('last_owner')
+    expect(await codeOf(editNow(a.owner, editInput(me, { role: 'manager' })))).toBe('last_owner')
     await signedUp(a, { role: 'owner' })
-    expect(await codeOf(editPerson(a.owner, editInput(me, { role: 'manager' })))).toBe('ok')
+    expect(await codeOf(editNow(a.owner, editInput(me, { role: 'manager' })))).toBe('ok')
   })
 
   test('two owners remove each other at the same moment: one stays', async () => {
@@ -534,7 +597,7 @@ describe('deactivating (BR-12)', () => {
     const b = await signedUp(a, { role: 'owner' })
     const results = await Promise.all([
       codeOf(deactivatePerson(a.owner, { id: b.id, shiftIds: [] })),
-      codeOf(editPerson(b.member, { id: a.owner.employeeId, ...input({ fullName: 'Olga Owner', role: 'manager', email: a.email }) })),
+      codeOf(editNow(b.member, { id: a.owner.employeeId, ...input({ fullName: 'Olga Owner', role: 'manager', email: a.email }) })),
     ])
     expect(results.sort()).toEqual(['ok', 'reload']) // whoever comes second is no owner any more
   })
@@ -585,6 +648,7 @@ describe('forgotten password (FR-ACC-4)', () => {
 
     const token = await resetToken(p.email)
     expect((await reset(token, 'short')).status).toBe(400)
+    expect(await resetLinkWorks(token)).toBe(true)
     const both = await Promise.all([reset(token, 'my new password 1'), reset(token, 'my new password 1')])
     expect(both.map((r) => r.status).sort()).toEqual([200, 400])
     expect(await sessionsOf(p.userId)).toBe(0)
@@ -592,6 +656,7 @@ describe('forgotten password (FR-ACC-4)', () => {
     expect((await signIn(p.email, 'my new password 1')).status).toBe(200)
     expect((await signIn(p.email)).status).toBe(401)
     expect((await reset(token, 'another password 2')).status).toBe(400)
+    expect([await resetLinkWorks(token), await resetLinkWorks('made-up')]).toEqual([false, false]) // the page says so at once
   })
 
   test('a new password ends the other open links of this person, and nobody else\'s', async () => {
@@ -619,6 +684,7 @@ describe('forgotten password (FR-ACC-4)', () => {
     const [row] = await publicQuery((tx) => rows<{ minutes: number }>(tx, sql`select round(extract(epoch from expires_at - now()) / 60)::int as minutes from auth.verifications where ${id}`))
     expect(row!.minutes).toBe(60)
     await publicQuery((tx) => tx.execute(sql`update auth.verifications set expires_at = now() - interval '1 second' where ${id}`))
+    expect(await resetLinkWorks(token)).toBe(false)
     expect((await reset(token, 'my new password 1')).status).toBe(400)
     expect((await signIn(a.email, a.password)).status).toBe(200)
   })

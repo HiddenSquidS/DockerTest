@@ -64,7 +64,7 @@ test('events: view, cancelled, search and months add up', async ({ page }) => {
   await expect(loading(page)).toBeVisible()
   await page.getByRole('link', { name: 'Show cancelled events' }).click()
   await page.getByRole('searchbox').fill('hall ')
-  await page.getByRole('button', { name: 'Search' }).click()
+  await expect.poll(() => address(page).q, { timeout: 15_000 }).toBe('hall')
   await expect(loading(page)).toHaveCount(0, { timeout: 15_000 })
   expect(address(page)).toEqual({ view: 'past', cancelled: '1', q: 'hall' })
 

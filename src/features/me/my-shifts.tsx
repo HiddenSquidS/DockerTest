@@ -68,10 +68,11 @@ export function MyShifts({ events, now, saved = false }: { events: MyEvent[]; no
                   {inDay.map((s) => (
                     <li key={s.id} className={cn('border-l-4 not-first:border-t not-first:border-t-line', tape(s.mine, s.event.cancelled))}>
                       <Link href={`/me/events/${s.event.id}`} className="block py-3 pr-4 pl-3 sm:pr-6 sm:pl-4 hover:bg-floor">
-                        <span className="grid grid-cols-[1fr_auto] items-start gap-x-3">
-                          <span className={cn('num text-lg font-semibold', (s.event.cancelled || s.mine.answer === 'declined') && 'text-soft')}>{hours(s.startsAt, s.endsAt, s.event.timeZone)}</span>
+                        <span className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                          <span className={cn('num min-w-[min(8rem,100%)] flex-1 text-lg font-semibold', (s.event.cancelled || s.mine.answer === 'declined') && 'text-soft')}>{hours(s.startsAt, s.endsAt, s.event.timeZone)}</span>
                           <AnswerTag mine={s.mine} cancelled={s.event.cancelled} />
                         </span>
+                        <ZoneNote timeZone={s.event.timeZone} at={new Date(s.startsAt)} />
                         <span className="block wrap-anywhere"><NameAndDuty shift={s} /></span>
                         <span className="block text-soft wrap-anywhere">{s.event.name}, {s.event.place}</span>
                       </Link>

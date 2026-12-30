@@ -1,6 +1,18 @@
+.month-grid {
+  margin: -1px; /* its own edge under that of the card */
+  container-type: inline-size;
+}
+/*
+  FullCalendar gives the weeks their height only once it has measured the width: that divided by its aspectRatio and by 6.
+  The same height from the start, so that nothing jumps. On a phone a day is what is tapped (NFR-8).
+*/
+.month-view .week::before {
+  content: '';
+  min-height: max(2.75rem, calc(100cqw / 1.35 / 6));
+}
+
 /* FullCalendar's classic theme in our colours, instead of its own palette. */
 .month-view {
-  margin: -1px; /* its own edge under that of the card */
   --fc-classic-primary: var(--color-blue);
   --fc-classic-primary-foreground: #fff;
   --fc-classic-event: var(--color-blue);
@@ -33,7 +45,14 @@
 .month-view a.tentative-fill {
   border: 1px dashed var(--color-field);
 }
+/* The calendar's theme prints every event black on white. */
+@media print {
+  .month-view a.confirmed { background-color: var(--color-blue-pale); color: var(--color-blue-deep); }
+  .month-view a.still-out { background-color: var(--color-wait-pale); color: var(--color-wait-ink); }
+  .month-view a.off { background-color: var(--color-floor); color: var(--color-soft); }
+}
 @media (width < 40rem) {
+  .month-grid :is(a, .more) { pointer-events: none; } /* the day is tapped, not what is in it */
   .month-view a.confirmed { background: var(--color-blue); }
   .month-view a.still-out { background: var(--color-wait); }
   .month-view a.off { border: 1px solid var(--color-field); }
@@ -51,6 +70,24 @@
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
+.month-view .more {
+  align-items: center;
+}
+@media (width >= 40rem) {
+  .month-view .more { min-height: 1.5rem; }
+}
+@media (width >= 40rem) and (pointer: coarse) {
+  .month-view .more { min-height: 2.75rem; }
+}
+
+/* The window of "+N more" has room for whole names, and for a finger. */
+.more-window [data-event] {
+  display: block;
+}
+@media (pointer: coarse) {
+  .more-window [data-event] { padding-block: 0.75rem; }
+}
+
 .month-view a:focus-visible {
   outline-color: var(--color-ink);
 }

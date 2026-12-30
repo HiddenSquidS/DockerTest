@@ -14,7 +14,6 @@
   },
   "search": {
     "label": "Search by name or place",
-    "submit": "Search",
     "clear": "Clear search",
     "showCancelled": "Show cancelled events",
     "cancelledMatches": "{count, plural, one {# cancelled event matches.} other {# cancelled events match.}}",
@@ -73,7 +72,7 @@
     "timeZone": "Time zone",
     "nameMissing": "Give the event a name.",
     "placeMissing": "Say where it is.",
-    "tooLong": "This text is too long.",
+    "tooLong": "Use at most {max} characters.",
     "timeMissing": "Choose a date and a time.",
     "order": {
       "start": "Check this time.",
@@ -109,7 +108,7 @@
     "notesSaved": "Notes saved",
     "parts": "On this page",
     "crew": "Crew ({count, number})",
-    "gear": "Equipment ({count, number})",
+    "gear": "Gear ({count, number})",
     "gearTimes": "Gear out and back",
     "cancelledTitle": "This event is cancelled",
     "cancelledText": "Its gear is free for others. Everything below stays as it was, for reference.",
@@ -127,7 +126,7 @@
     "ready": "Ready to confirm",
     "readyText": "Nothing stands in the way. Confirming reserves the gear and asks the crew.",
     "empty": "Still a plan",
-    "emptyText": "Add gear and crew below, then confirm when the job is certain. Until then nothing is reserved and nobody is told.",
+    "emptyText": "Add gear and crew below, then confirm when the event is certain. Until then nothing is reserved and nobody is told.",
     "blocked": "Not ready to confirm",
     "blockedText": "{count, plural, one {One item is not available at these times. Swap or remove it} other {# items are not available at these times. Swap or remove them}}, or move the event.",
     "overlaps": "On two shifts at once",
@@ -135,7 +134,7 @@
     "wantedText": "The first event to be confirmed gets it."
   },
   "told": {
-    "message": "Gets a message: {names}.",
+    "message": "{count, plural, one {Gets} other {Get}} a message: {names}.",
     "sms": "An SMS goes out too.",
     "smsTo": "An SMS goes out too, to {names}.",
     "missed": "The app cannot reach these people. Call them yourself.",

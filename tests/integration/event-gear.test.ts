@@ -297,15 +297,44 @@ describe('own times', () => {
     expect((await linesOf(c, event.id))[0]!.ownTimes).toBe(false)
   })
 
-  test('two lines of one bulk item cannot end up with the same times', async () => {
+  test('lines of one bulk item that end up with the same times become one with all the pieces', async () => {
     const c = await makeCompany()
-    const cable = await c.bulkItem()
+    const cable = await c.bulkItem('Cable', 10)
+    const event = await confirmedEvent(c)
+    const times = [after(event.startsAt, -2), event.startsAt] as const
+    const add = (quantity: number, at: ReturnType<typeof own> | null) => gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity, times: at })
+    const lines = async () => (await linesOf(c, event.id)).map((l) => [l.quantity, l.ownTimes])
+    const setTimes = async (from: boolean, at: ReturnType<typeof own> | null) => {
+      const line = (await linesOf(c, event.id)).find((l) => l.ownTimes === from)!
+      return gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line.id, old: line.ownTimes ? { out: line.outAt, back: line.backAt } : null }], times: at, asOf: new Date() })
+    }
+    await add(4, null)
+    await add(3, own(...times))
+    await setTimes(true, null)
+    expect(await lines()).toEqual([[7, false]])
+    await add(8, own(...times))
+    // Never more than there are (BR-3): 8 before the event and 7 at it are fine, 15 at once are not.
+    expect(await refusal(setTimes(true, null))).toMatchObject({ code: 'gear_conflicts', clashes: [{ problem: 'too_few' }] })
+    expect(await code(setTimes(false, own(...times)))).toBe('gear_conflicts')
+    expect(await lines()).toEqual([[8, true], [7, false]])
+    // Two lines with own times, and both chosen at once
+    await gear.setQuantity(c.owner, { eventId: event.id, lineId: (await linesOf(c, event.id))[0]!.id, quantity: 3, oldQuantity: 8 })
+    const old = await linesOf(c, event.id)
+    const later = own(event.startsAt, after(event.startsAt, 1))
+    await gear.setTimes(c.owner, { eventId: event.id, lines: old.map((l) => ({ id: l.id, old: l.ownTimes ? { out: l.outAt, back: l.backAt } : null })), times: later, asOf: new Date() })
+    expect(await lines()).toEqual([[10, true]])
+  })
+
+  test('the pieces of lines that become one stay within the limit of a line', async () => {
+    const c = await makeCompany()
+    const cable = await c.bulkItem('Cable', 100_000)
     const event = await c.event()
     const times = [after(event.startsAt, -2), event.startsAt] as const
-    await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 1, times: null })
-    await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 2, times: own(...times) })
+    await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 60_000, times: null })
+    await gear.addGear(c.owner, { eventId: event.id, itemId: cable.id, quantity: 60_000, times: own(...times) })
     const line = (await linesOf(c, event.id)).find((l) => l.ownTimes)!
-    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line.id, old: { out: times[0], back: times[1] } }], times: null, asOf: new Date() }))).toBe('line_repeated')
+    expect(await code(gear.setTimes(c.owner, { eventId: event.id, lines: [{ id: line.id, old: { out: times[0], back: times[1] } }], times: null, asOf: new Date() }))).toBe('quantity_limit')
+    expect(await linesOf(c, event.id)).toHaveLength(2)
   })
 })
 

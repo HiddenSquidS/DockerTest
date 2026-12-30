@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import Link from '@/components/link'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Empty, Tag } from '@/components/ui/feedback'
-import { Checkbox, Input, Select } from '@/components/ui/form'
+import { Checkbox, SearchInput, Select } from '@/components/ui/form'
 import { Panel } from '@/components/ui/page'
 import { useFilter } from '@/components/use-filter'
 import type { Team } from '@/features/teams/queries'
@@ -36,8 +36,8 @@ export function PeopleList({ people, teams, me, limited }: { people: PersonRow[]
   const shown = inTeam.filter((p) => (filter.inactive || !p.inactive) && matches(p, filter.q))
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <Input type="search" aria-label={t('search')} placeholder={t('search')} value={filter.q} autoFocus={filter.q !== ''} onChange={(e) => choose({ q: e.target.value })} className="sm:max-w-sm" />
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 print:hidden">
+        <SearchInput aria-label={t('search')} placeholder={t('search')} value={filter.q} autoFocus={filter.q !== ''} onChange={(e) => choose({ q: e.target.value })} className="sm:max-w-sm" />
         {teams.length > (limited ? 1 : 0) && (
           <Select aria-label={t('team')} value={team?.id ?? ''} onChange={(e) => choose({ team: e.target.value })} className="max-sm:mt-1 sm:w-56">
             <option value="">{t('allTeams')}</option>
@@ -52,15 +52,15 @@ export function PeopleList({ people, teams, me, limited }: { people: PersonRow[]
         <Panel className="p-0 sm:p-0">
           <ul className="divide-y divide-line">
             {shown.map((p) => (
-              <li key={p.id} className="relative grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 hover:bg-floor sm:px-6 lg:grid-cols-[minmax(0,2fr)_11rem_12rem_minmax(0,2fr)]">
-                <div className="min-w-0">
+              <li key={p.id} className="relative flex flex-wrap items-center gap-x-4 px-4 py-3 hover:bg-floor sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6 xl:grid-cols-[minmax(0,2fr)_11rem_12rem_minmax(0,2fr)]">
+                <div className="min-w-[min(8rem,100%)] flex-1">
                   <Link href={`/people/${p.id}`} className={cn('font-medium wrap-anywhere after:absolute after:inset-0', p.inactive && 'text-soft')}>{p.name}</Link>
                   <p className="text-sm text-soft">{common(`role.${p.role}`)}{p.id === me && ` (${t('you')})`}</p>
                   {p.teams.length > 0 && <div className="mt-1.5"><TeamTags teams={p.teams} /></div>}
                 </div>
-                <div className="self-start pt-1 lg:self-center lg:pt-0">{p.inactive ? <Tag>{t('inactive')}</Tag> : <LoginTag login={p.login} />}</div>
-                <div className="col-span-2 flex min-w-0 gap-x-5 lg:contents">
-                  {p.phone ? <Contact href={`tel:${p.phone}`} icon={<Phone aria-hidden />} className="shrink-0">{formatPhone(p.phone)}</Contact> : <span className="hidden lg:block" />}
+                <div className="self-start pt-1 xl:self-center xl:pt-0">{p.inactive ? <Tag>{t('inactive')}</Tag> : <LoginTag login={p.login} />}</div>
+                <div className="col-span-2 flex w-full min-w-0 flex-wrap gap-x-5 xl:contents">
+                  {p.phone ? <Contact href={`tel:${p.phone}`} icon={<Phone aria-hidden />} className="shrink-0">{formatPhone(p.phone)}</Contact> : <span className="hidden xl:block" />}
                   {p.email && <Contact href={`mailto:${p.email}`} icon={<Mail aria-hidden />}>{p.email}</Contact>}
                 </div>
               </li>
@@ -86,6 +86,6 @@ export function PeopleList({ people, teams, me, limited }: { people: PersonRow[]
 const Contact = ({ href, icon, className, children }: { href: string; icon: ReactNode; className?: string; children: string }) => (
   <a href={href} className={cn('relative inline-flex max-w-full min-w-0 items-center gap-1.5 justify-self-start text-blue hover:underline pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0', className)}>
     {icon}
-    <span className="truncate">{children}</span>
+    <span className="min-w-0 wrap-anywhere">{children}</span>
   </a>
 )

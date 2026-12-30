@@ -1,4 +1,4 @@
-import { MapPin } from 'lucide-react'
+import { MapPin, Plus } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import Link from '@/components/link'
 import { ButtonLink } from '@/components/ui/button'
@@ -16,7 +16,7 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
   const events = await getNextEvents(member)
   const now = new Date()
   if (!events.length)
-    return <Empty title={t('home.nothingPlanned')} action={<ButtonLink href="/events/new">{t('home.plan')}</ButtonLink>}>{t('home.nothingPlannedText')}</Empty>
+    return <Empty title={t('home.nothingPlanned')} action={<ButtonLink href="/events/new"><Plus aria-hidden />{t('home.plan')}</ButtonLink>}>{t('home.nothingPlannedText')}</Empty>
 
   const nearDay = (e: NextEvent) => {
     if (e.mark) return null
@@ -29,7 +29,7 @@ export async function NextEvents({ member, timeZone }: { member: Member; timeZon
   return (
     <Panel aria-labelledby="next-title">
       <SectionHeader title={<span id="next-title">{t('home.next')}</span>} actions={<ButtonLink href="/events" size="small" variant="secondary">{t('home.all')}</ButtonLink>} />
-      <ZoneNote timeZone={timeZone} at={now} />
+      <ZoneNote timeZone={timeZone} at={now} others={events.some((e) => e.timeZone !== timeZone)} className="mb-3" />
       <ul>
         {events.map((e) => {
           const near = nearDay(e)

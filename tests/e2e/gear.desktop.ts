@@ -10,7 +10,7 @@ test.afterAll(() => data.close())
 const openEvent = async (page: Page, id: string) => {
   await signInAs(page, 'manager')
   await page.goto(`/events/${id}`)
-  return page.getByRole('region', { name: 'Equipment' })
+  return page.getByRole('region', { name: 'Gear' })
 }
 
 test('several items are added with the keyboard, and each is saved', async ({ page }) => {
@@ -20,9 +20,9 @@ test('several items are added with the keyboard, and each is saved', async ({ pa
   await data.book(other, mic.units[0]!)
   const gear = await openEvent(page, await data.event('Keyboard gig', 'confirmed', 501, 506))
 
-  await expect(gear.getByText('No equipment yet')).toBeVisible()
-  await gear.getByRole('button', { name: 'Add equipment' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add equipment' })
+  await expect(gear.getByText('No gear yet')).toBeVisible()
+  await gear.getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add gear' })
   await expect(dialog.getByRole('searchbox')).toBeFocused()
   await page.keyboard.type(mic.name)
   await expect(dialog.getByText('4 of 5 free')).toBeVisible()
@@ -51,7 +51,7 @@ test('a confirmed event: units that are taken cannot be chosen, and too many pie
   await data.book(holder, amp.units[0]!)
   await data.query("insert into event_bulk_items (company_id, event_id, item_id, quantity) select company_id, id, $2, 8 from events where id = $1", [holder, deck.item])
   const gear = await openEvent(page, await data.event('Refused gig', 'confirmed', 610, 615))
-  await gear.getByRole('button', { name: 'Add equipment' }).click()
+  await gear.getByRole('button', { name: 'Add gear' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('searchbox').fill(data.tag)
 
@@ -106,7 +106,7 @@ test('a refused item below the visible part of the list comes into view, and not
   const items = []
   for (let i = 10; i < 22; i++) items.push(await data.pieces(`Row ${i}`, 5))
   const gear = await openEvent(page, await data.event('Long list', 'confirmed', 1400, 1404))
-  await gear.getByRole('button', { name: 'Add equipment' }).click()
+  await gear.getByRole('button', { name: 'Add gear' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('searchbox').fill(`row ${data.tag}`)
   await dialog.getByRole('button', { name: `Add ${items[0]!.name}` }).click()
@@ -248,7 +248,7 @@ test('gear that leaves while the page is open is not freed without the warning',
   await signInAs(page, 'manager')
   const { rows: [row] } = await data.query("update events set gear_out_at = now() + interval '10 seconds' where id = $1 returning gear_out_at as leaves", [event])
   await page.goto(`/events/${event}`)
-  const gear = page.getByRole('region', { name: 'Equipment' })
+  const gear = page.getByRole('region', { name: 'Gear' })
   await gear.getByRole('button', { name: `Change ${amp.name}` }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: `Swap ${amp.label(1)}`, exact: true })).toBeVisible() // still here by the page's clock
@@ -268,8 +268,8 @@ test('gear that leaves while the page is open is not freed without the warning',
   await gear.getByRole('button', { name: `Change ${amp.name}` }).click()
   await dialog.getByRole('button', { name: `Times of ${amp.label(2)}` }).click()
   const [out, back] = [dialog.getByRole('group', { name: 'Gear out' }), dialog.getByRole('group', { name: 'Gear back' })]
-  await out.getByLabel('Date').fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10))
-  await back.getByLabel('Date').fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10))
+  await out.getByLabel('Date').fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)) // tomorrow in Greenwich can be today in Skopje
+  await back.getByLabel('Date').fill(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10))
   await expect(dialog.getByText('This gear may already be out.')).toHaveCount(0)
   await gone(again)
   await dialog.getByRole('button', { name: 'Save times' }).click()
@@ -337,7 +337,7 @@ test('after an update of the app the picker offers to reload, not to try again',
   const gear = await openEvent(page, event)
   // As if the new version no longer had this action
   await page.route('**/api/actions/event-gear/loadStock', (route) => route.continue({ url: `${route.request().url()}Before` }))
-  await gear.getByRole('button', { name: 'Add equipment' }).click()
+  await gear.getByRole('button', { name: 'Add gear' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('alert')).toContainText('The app was updated')
   await expect(dialog.getByRole('button', { name: 'Reload' })).toBeVisible()
@@ -351,4 +351,106 @@ test('a finished event is read-only', async ({ page }) => {
   const gear = await openEvent(page, event)
   await expect(gear.getByText(amp.label(1))).toBeVisible()
   await expect(gear.getByRole('button')).toHaveCount(0)
+})
+
+test('closing "Add gear" with the keyboard returns to its button', async ({ page }) => {
+  const gear = await openEvent(page, await data.event('Focus gig', 'tentative', 1500, 1504))
+  const add = gear.getByRole('button', { name: 'Add gear' })
+  await add.press('Enter')
+  await expect(page.getByRole('dialog').getByRole('searchbox')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})
+
+test('a number of pieces that is not whole is refused, not rounded', async ({ page }) => {
+  const rope = await data.pieces('Whole rope', 50)
+  const gear = await openEvent(page, await data.event('Whole gig', 'tentative', 1510, 1514))
+  await gear.getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog')
+  const message = dialog.getByText('Enter a whole number from 1 to 100,000.')
+  await dialog.getByRole('searchbox').fill(rope.name)
+  const [field, add] = [dialog.getByLabel(`How many ${rope.name}`), dialog.getByRole('button', { name: `Add ${rope.name}` })]
+  for (const typed of ['1.5', '1,5']) {
+    await field.fill(typed)
+    await expect(field).toHaveValue(typed)
+    await expect(message).toBeVisible()
+    await expect(add).toBeDisabled()
+  }
+  await field.fill('15')
+  await expect(message).toHaveCount(0)
+  await add.click()
+  await expect(dialog.getByText(`Added 15 × ${rope.name}`)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await gear.getByRole('button', { name: `Change ${rope.name}` }).click()
+  await dialog.getByLabel('Quantity').fill('1.5')
+  await expect(message).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+})
+
+test('pieces with and without own times: both lines say when, and "Remove all" counts pieces', async ({ page }) => {
+  const cable = await data.pieces('Split cable', 20)
+  const event = await data.event('Split gig', 'tentative', 1520, 1524)
+  await data.query('insert into event_bulk_items (company_id, event_id, item_id, quantity) select company_id, id, $2, 4 from events where id = $1', [event, cable.item])
+  await data.query(
+    `insert into event_bulk_items (company_id, event_id, item_id, quantity, own_gear_out_at, own_gear_back_at)
+     select company_id, id, $2, 3, gear_out_at - interval '3 hours', gear_back_at from events where id = $1`,
+    [event, cable.item],
+  )
+  const gear = await openEvent(page, event)
+  const row = gear.getByRole('listitem').filter({ hasText: cable.name })
+  await expect(row.getByText('Own times')).toBeVisible()
+  await expect(row.getByText('Event’s times', { exact: true })).toBeVisible()
+  await gear.getByRole('button', { name: `Change ${cable.name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Remove all 7' }).click()
+  await expect(dialog.getByText(`Remove 7 × ${cable.name}?`)).toBeVisible()
+})
+
+test('someone else was faster: the refused person sees fresh numbers, and the page names who has the gear', async ({ page }) => {
+  const amp = await data.units('Fast amp', 'FA', 1)
+  const rival = await data.event('Rival gig', 'confirmed', 1530, 1534)
+  const gear = await openEvent(page, await data.event('Slow gig', 'confirmed', 1530, 1534))
+  await gear.getByRole('button', { name: 'Add gear' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('searchbox').fill(amp.name)
+  await expect(dialog.getByText('1 of 1 free')).toBeVisible()
+  await data.book(rival, amp.units[0]!)
+  await dialog.getByRole('button', { name: `Add ${amp.name}` }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: 'none free at these times' })).toBeVisible()
+  await expect(dialog.getByText('None of 1 free')).toBeVisible()
+})
+
+test('a confirmation that is refused because gear was taken meanwhile says by which event', async ({ page }) => {
+  const amp = await data.units('Late amp', 'LT', 1)
+  const [mine, theirs] = [await data.event('Late plan', 'tentative', 1540, 1544), await data.event('Early plan', 'tentative', 1540, 1544)]
+  for (const event of [mine, theirs]) await data.book(event, amp.units[0]!)
+  await openEvent(page, mine)
+  await page.getByRole('button', { name: 'Confirm event' }).click()
+  const dialog = page.getByRole('dialog')
+  const confirm = dialog.getByRole('button', { name: 'Confirm event' })
+  await expect(confirm).toBeVisible()
+  await data.query("update events set status = 'confirmed' where id = $1", [theirs])
+  await confirm.click()
+  await expect(dialog).toContainText(amp.label(1))
+  await expect(dialog.getByRole('link', { name: `Early plan ${data.tag}` })).toBeVisible()
+  await expect(confirm).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Not ready to confirm')).toBeVisible()
+})
+
+test('many units of one item are folded', async ({ page }) => {
+  const mic = await data.units('Many mics', 'MM', 20)
+  const event = await data.event('Big gig', 'tentative', 1550, 1554)
+  for (const unit of mic.units) await data.book(event, unit)
+  const gear = await openEvent(page, event)
+  const last = gear.getByText(mic.label(20))
+  const all = gear.getByRole('button', { name: `Show all 20 of ${mic.name}` })
+  await expect(all).toBeVisible()
+  // Which twelve come first depends on the order of the labels; not all of them do.
+  await expect(gear.getByText(new RegExp(`^MM-${data.tag}-\\d+,?$`)).filter({ visible: true })).toHaveCount(12)
+  await all.click()
+  await expect(last).toBeVisible()
+  await expect(gear.getByText(new RegExp(`^MM-${data.tag}-\\d+,?$`)).filter({ visible: true })).toHaveCount(20)
+  await gear.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(all).toBeVisible()
 })

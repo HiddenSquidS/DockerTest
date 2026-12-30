@@ -4,7 +4,11 @@ import { useTranslations } from 'next-intl'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import type { ActionResult } from '@/lib/action'
-import { forgetUnanswered } from '@/lib/send-action'
+import { forgetUnanswered, isUpdated } from '@/lib/send-action'
+import { somethingTyped } from './leave'
+
+/** As long as it takes to read a short message */
+const READ_MS = 3000
 
 export type Failure = Extract<ActionResult<unknown>, { ok: false }>
 
@@ -22,7 +26,15 @@ export function useAction<I, T>(run: (input: I) => Promise<ActionResult<T>>, opt
   const [sending, setSending] = useState(false)
   const [refreshing, startRefresh] = useTransition()
   const [failure, setFailure] = useState<Failure | null>(null)
-  const refresh = () => startRefresh(() => router.refresh())
+  const refresh = () => {
+    if (!isUpdated()) return startRefresh(() => router.refresh())
+    // This would load the whole page again: what was typed in another form on it, or an open dialog, would be gone
+    // (FR-PWA-4). So a while later, when the message that something was saved has been read.
+    setTimeout(() => {
+      if (somethingTyped() || document.querySelector('[role=dialog], [aria-busy=true]')) toast(common('updated'), { id: 'updated', duration: 20_000, action: { label: common('reload'), onClick: () => location.reload() } })
+      else startRefresh(() => router.refresh())
+    }, READ_MS)
+  }
 
   const submit = async (input: I) => {
     const [page, pressed] = [location.pathname, document.activeElement]

@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslations } from 'next-intl'
 import { useMemo } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -11,8 +12,7 @@ import type { useAction } from '@/components/use-action'
 import type { Team } from '@/features/teams/queries'
 import { TeamCheckboxes } from '@/features/teams/team-fields'
 import { personFormSchema, type PersonInput, type PersonValues } from './schemas'
-
-type Problem = Parameters<ReturnType<typeof useTranslations<'people.problems'>>>[0]
+import { useProblems } from './use-problems'
 
 /** For a new person and for changing one. `emailHint` says what a new address does to their invitation or login, or with `emailLocked` why it cannot change. `another` saves and starts the next. */
 export function PersonForm({ values, teams, limited, country, canSetRole, emailHint, emailLocked, submitLabel, action, another, autoFocus, cancel }: {
@@ -24,7 +24,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
   /** Of the company, for phone numbers without a country code */
   country: string
   canSetRole: boolean
-  emailHint?: string
+  emailHint?: React.ReactNode
   emailLocked?: boolean
   submitLabel: string
   action: Pick<ReturnType<typeof useAction<PersonInput, unknown>>, 'submit' | 'busy' | 'message'>
@@ -34,14 +34,15 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
 }) {
   const t = useTranslations('people.form')
   const common = useTranslations('common')
-  const problems = useTranslations('people.problems')
+  const problems = useProblems()
   const errorText = useTranslations('errors')
   // Someone whose last team has gone sees nothing already; that must not stand in the way of a new phone number.
   const sawNothing = values.seesOnlyTeams && !values.teams.chosen.length
   const schema = useMemo(() => personFormSchema(country, (input) => limited || (input.role === 'manager' && input.seesOnlyTeams && !sawNothing)), [country, limited, sawNothing])
-  const { register, handleSubmit, control, formState: { errors } } = useForm<PersonValues>({ defaultValues: values, resolver: zodResolver(schema) })
+  const { register, handleSubmit, control, formState: { errors, isDirty } } = useForm<PersonValues>({ defaultValues: values, resolver: zodResolver(schema) })
+  useLeaveQuestion(isDirty, action.busy)
   const [role, seesOnlyTeams] = useWatch({ control, name: ['role', 'seesOnlyTeams'] })
-  const problem = (field: 'fullName' | 'email' | 'phone' | 'notes') => errors[field]?.message && problems(errors[field].message as Problem)
+  const problem = (field: 'fullName' | 'email' | 'phone' | 'notes') => problems(errors[field]?.message)
   // The teams offered now: one that has gone since the form was opened is no longer among them.
   const offered = teams.map((team) => team.id)
   const send = (submit: (input: PersonInput) => void) =>
@@ -94,7 +95,7 @@ export function PersonForm({ values, teams, limited, country, canSetRole, emailH
           )}
         />
       )}
-      <Field label={t('phone')} optional={common('optional')} hint={t('phoneHint')} error={errors.phone?.message === 'phone_invalid' ? errorText('phone_invalid') : problem('phone')}>
+      <Field label={t('phone')} optional={common('optional')} hint={t('phoneHint')} error={problem('phone')}>
         {(p) => <Input {...p} {...register('phone')} type="tel" autoComplete="off" />}
       </Field>
       <Field label={t('email')} optional={common('optional')} hint={emailHint ?? t('emailHint')} error={problem('email')}>

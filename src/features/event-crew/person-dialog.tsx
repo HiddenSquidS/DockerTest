@@ -3,6 +3,7 @@ import { Mail, Phone } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -13,6 +14,7 @@ import { allowOverlap, askAgain, changeDuty, recordAnswer, takeOff } from './act
 import { OverlapConfirm } from './overlap-confirm'
 import type { CrewMember, CrewShift } from './queries'
 import type { CrewEvent } from './shift-dialog'
+import { isExpected } from './time-change'
 import { useCrewAction } from './use-crew-action'
 import { useDialog } from './use-dialog'
 
@@ -48,8 +50,9 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
   const [duty, setDuty] = useState(person.duty ?? '')
   const [answered, setAnswered] = useState<'accepted' | 'declined'>('accepted')
   const answer = useCrewAction(recordAnswer, () => finish(t(answered === 'accepted' ? 'recordedYes' : 'recordedNo', { name: person.name })))
-  const again = useCrewAction(askAgain, () => finish(t(confirmed ? 'askedAgainDone' : 'askedLater', { name: person.name })))
+  const again = useCrewAction(askAgain, ({ told }) => finish(t(!confirmed ? 'askedLater' : told ? 'askedAgainDone' : 'askedAgainMissed', { name: person.name })))
   const job = useAction(changeDuty, { onDone: () => finish(t('dutySaved')) })
+  useLeaveQuestion(duty, job.busy)
   const off = useAction(takeOff, {
     onDone: ({ told }) => finish(`${t('takenOff', { name: person.name, shift: shift.name })} ${crew('told', { count: told })}`.trim()),
   })
@@ -63,6 +66,8 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
     setAnswered(response)
     answer.submit({ ...place, response, was: { startsAt: shift.startsAt, endsAt: shift.endsAt } })
   }
+  /** Taking someone off is never urgent, so no SMS goes out (BR-17). */
+  const hears = confirmed && !shift.over && person.active && isExpected(person) ? (person.reach === 'normal' ? 'takeOffTold' : 'takeOffMissed') : 'takeOffQuiet'
   return (
     <div className="divide-y divide-line [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
       {message && <div><Notice tone="error">{message}</Notice></div>}
@@ -90,12 +95,12 @@ function PersonActions({ event, shift, person, onClose }: Props & { onClose: () 
           job.submit({ ...place, duty })
         }}
       >
-        <Field label={t('duty')} className="min-w-48 flex-1">{(p) => <Input {...p} value={duty} maxLength={60} onChange={(e) => setDuty(e.target.value)} />}</Field>
+        <Field label={t('duty')} className="min-w-[min(12rem,100%)] flex-1">{(p) => <Input {...p} value={duty} maxLength={60} onChange={(e) => setDuty(e.target.value)} />}</Field>
         <Button type="submit" variant="secondary" busy={busy}>{t('saveDuty')}</Button>
       </form>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button variant="danger" busy={busy} onClick={() => off.submit(place)}>{t('takeOff')}</Button>
-        <p className="text-soft">{t(confirmed && !shift.over && person.askedAt && person.active && person.response !== 'declined' ? 'takeOffTold' : 'takeOffQuiet', { name: person.name })}</p>
+        <p className="text-soft">{t(hears, { name: person.name })}</p>
       </div>
     </div>
   )

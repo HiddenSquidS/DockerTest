@@ -12,9 +12,10 @@ import type { BookingLine } from './bookings'
 import { ToBulkButton } from './count'
 import type { ItemPage, Unit } from './queries'
 import { UnitDialogs, type UnitDialog } from './unit-dialogs'
+import { useLatest } from './use-latest'
 
 // Same columns in the header and in every row
-const columns = 'grid grid-cols-[1fr_auto] items-center gap-x-4 sm:grid-cols-[6rem_1fr_5.5rem_7.5rem_2.75rem]'
+const columns = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[6rem_1fr_5.5rem_7.5rem_2.75rem]'
 
 function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpen?: (dialog: UnitDialog) => void }) {
   const t = useTranslations('inventory')
@@ -48,9 +49,10 @@ function UnitRow({ unit, away, onOpen }: { unit: Unit; away?: BookingLine; onOpe
 }
 
 /** Every piece of an item (FR-INV-3): where it is now, its state, and what can be done with it. */
-export function UnitsPanel({ item, now }: { item: ItemPage; now: Date }) {
+export function UnitsPanel({ item: shown, now }: { item: ItemPage; now: Date }) {
   const t = useTranslations('inventory')
   const router = useRouter()
+  const [item, setSaved] = useLatest(shown)
   const [open, setOpen] = useState<{ id: string; dialog: UnitDialog } | null>(null)
   const current = item.units.filter((u) => u.status !== 'retired')
   const retired = item.units.filter((u) => u.status === 'retired')
@@ -94,7 +96,7 @@ export function UnitsPanel({ item, now }: { item: ItemPage; now: Date }) {
           <ul>{retired.map(row)}</ul>
         </details>
       )}
-      {open && unit && <UnitDialogs dialog={open.dialog} unit={unit} bookings={item.bookings.filter((b) => b.unitId === unit.id)} onClose={() => setOpen(null)} />}
+      {open && unit && <UnitDialogs dialog={open.dialog} unit={unit} bookings={item.bookings.filter((b) => b.unitId === unit.id)} onSaved={(saved) => setSaved({ units: item.units.map((u) => (u.id === unit.id ? { ...u, ...saved } : u)) })} onClose={() => setOpen(null)} />}
     </Panel>
   )
 }

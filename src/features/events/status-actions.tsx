@@ -1,8 +1,10 @@
 'use client'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { DateTimeInput } from '@/components/date-time-input'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -18,6 +20,7 @@ import type { ActionResult } from '@/lib/action'
 import { loaded } from '@/lib/send-action'
 import { formatDateTime } from '@/lib/time'
 import { callOffAction, cancelEventAction, confirmEventAction, restoreEventAction, saveNotesAction, tryCancelAction, tryConfirmAction } from './actions'
+import { useDetailError } from './form-parts'
 import type { CancelPreview, ConfirmPreview } from './service'
 import { TellNames } from './tell-names'
 
@@ -44,15 +47,22 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
   const common = useTranslations('common')
   const errors = useTranslations('errors')
   const view = useLook<ConfirmPreview>(() => tryConfirmAction(refOf(event)))
+  const router = useRouter()
   const [late, setLate] = useState<Overlap[] | null>(null) // appeared between looking and confirming
   const save = useAction(confirmEventAction, {
     onDone: ({ told }) => {
       view.change(false)
       toast.success(t('confirm.done', { count: told }))
     },
+    onFail: ({ error }) => {
+      if (error === 'gear_conflicts') router.refresh() // the page behind still says that it is ready
+    },
   })
+  // Gear that another event has: found while looking, or taken since then
+  const taken = save.failure?.error === 'gear_conflicts' ? (save.failure.details?.clashes as ConfirmPreview['clashes']) : null
+  const clashes = taken ?? view.look?.clashes ?? []
   const overlaps = late ?? view.look?.overlaps ?? []
-  const blocked = (view.look?.clashes.length ?? 0) > 0
+  const blocked = clashes.length > 0
   const submit = () => save.submit({ ...refOf(event), allowed: overlaps.map((o) => o.key) })
   // A refusal with new overlaps shows them; the next press goes ahead with exactly those.
   const refused = save.failure?.error === 'overlap_needs_confirmation' ? (save.failure.details?.overlaps as Overlap[]) : null
@@ -67,7 +77,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
         {view.look && blocked && (
           <div>
             <Notice tone="error" title={t('confirm.blockedTitle')}>{t('confirm.blockedText')}</Notice>
-            <ClashList clashes={groupClashes(view.look.clashes)} event={{ ...event, confirmed: false }} className="mt-2" />
+            <ClashList clashes={groupClashes(clashes)} event={{ ...event, confirmed: false }} className="mt-2" />
           </div>
         )}
         {view.look && !blocked && (
@@ -83,7 +93,7 @@ export function ConfirmEvent({ event, blocked: likely }: { event: EventRef; bloc
             <p className="text-soft">{t('confirm.noWayBack')}</p>
           </div>
         )}
-        {save.message && !refused && <Notice tone="error" className="mt-4">{save.message}</Notice>}
+        {save.message && !refused && !taken && <Notice tone="error" className="mt-4">{save.message}</Notice>}
         {view.look && !blocked && (
           <Actions>
             <Button busy={save.busy} onClick={submit}>{t(overlaps.length ? 'confirm.anyway' : 'confirm.button')}</Button>
@@ -219,25 +229,32 @@ export function RestoreEvent({ event }: { event: EventRef }) {
 
 export function EditNotes({ event, notes }: { event: EventRef; notes: string | null }) {
   const t = useTranslations('events')
-  const common = useTranslations('common')
   const [open, setOpen] = useState(false)
-  const [text, setText] = useState(notes ?? '')
-  const { submit, busy, failure, message } = useAction(saveNotesAction, { done: t('page.notesSaved'), onDone: () => setOpen(false) })
+  const title = t(notes ? 'page.editNotes' : 'page.addNotes')
   return (
-    <>
-      <Button variant="secondary" size="small" onClick={() => { setText(notes ?? ''); setOpen(true) }}>{t(notes ? 'page.editNotes' : 'page.addNotes')}</Button>
-      <Dialog open={open} onOpenChange={setOpen} title={t(notes ? 'page.editNotes' : 'page.addNotes')}>
-        <form onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), notes: text }) }}>
-          <Field label={t('fields.notes')} hint={t('fields.notesHint')} error={failure?.fields?.notes && t('fields.tooLong')}>
-            {(p) => <Textarea {...p} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}
-          </Field>
-          {message && <Notice tone="error" className="mt-4">{message}</Notice>}
-          <Actions>
-            <Button type="submit" busy={busy}>{common('save')}</Button>
-            <Button variant="quiet" onClick={() => setOpen(false)}>{common('keep')}</Button>
-          </Actions>
-        </form>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={setOpen} title={title} trigger={<Button variant="secondary" size="small">{title}</Button>}>
+      <NotesForm event={event} notes={notes ?? ''} onClose={() => setOpen(false)} />
+    </Dialog>
+  )
+}
+
+function NotesForm({ event, notes, onClose }: { event: EventRef; notes: string; onClose: () => void }) {
+  const t = useTranslations('events')
+  const common = useTranslations('common')
+  const problem = useDetailError()
+  const [text, setText] = useState(notes)
+  const { submit, busy, failure, message } = useAction(saveNotesAction, { done: t('page.notesSaved'), onDone: onClose })
+  useLeaveQuestion(text, busy)
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); submit({ ...refOf(event), notes: text }) }}>
+      <Field label={t('fields.notes')} hint={t('fields.notesHint')} error={problem(failure?.fields?.notes)}>
+        {(p) => <Textarea {...p} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}
+      </Field>
+      {message && <Notice tone="error" className="mt-4">{message}</Notice>}
+      <Actions>
+        <Button type="submit" busy={busy}>{common('save')}</Button>
+        <Button variant="quiet" onClick={onClose}>{common('keep')}</Button>
+      </Actions>
+    </form>
   )
 }

@@ -11,9 +11,9 @@ export const errorCodes = [
   'shift_changed', 'place_changed', 'already_on_shift', 'employee_inactive', 'overlap_needs_confirmation', 'gear_already_out', 'gear_just_left', 'local_time_missing',
   'local_time_twice', 'time_far_off', 'time_too_long', 'restore_too_late', 'event_called_off',
   // inventory
-  'label_taken', 'category_taken', 'tracking_locked', 'has_history',
+  'label_taken', 'category_taken', 'item_exists', 'tracking_locked', 'has_history',
   // people
-  'last_owner', 'email_needed', 'email_in_use', 'invitation_invalid', 'sign_in_by_others', 'phone_invalid', 'mail_not_sent', 'wrong_password', 'password_short', 'too_many_attempts',
+  'last_owner', 'email_needed', 'email_in_use', 'email_of_colleague', 'invitation_invalid', 'sign_in_by_others', 'phone_invalid', 'mail_not_sent', 'wrong_password', 'password_short', 'too_many_attempts',
   // teams
   'team_taken', 'team_needed',
   // Google
@@ -62,6 +62,9 @@ const byConstraint: Record<string, ErrorCode> = {
   accounts_provider_id_account_id_key: 'google_taken',
   saved_requests_pkey: 'already_saved',
 }
+
+/** For a page: what its address names does not exist, belongs to someone else, or can be no id at all. */
+export const isMissing = (error: unknown) => ['not_found', 'invalid'].includes(toAppError(error).code)
 
 /** Turns any error into a code the screens can show. */
 export function toAppError(error: unknown): AppError {

@@ -3,9 +3,9 @@
 PostgreSQL 16 or newer. Files in this folder:
 
 - `schema.sql`: the full schema, runs on an empty database
-- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 410 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
+- `run-tests.sh` with `tests-setup.sql`, `tests.sql` and `tests-load.sql`: 411 checks, including simultaneous sessions and random load. Six parts run side by side, each in its own throwaway database, in under a minute. `./run-tests.sh rules` runs one part. Needs a superuser connection
 
-Tested on PostgreSQL 18.7, the version planned for production, and on 16.16: all 410 checks pass on both.
+Tested on PostgreSQL 18.7, the version planned for production, and on 16.16: all checks pass on both.
 
 **In short:** 21 business tables and 1 small one against saving twice, plus 4 that belong to the login library and 1 small table for the sign-in limit. The database itself refuses to double-book the gear of confirmed events or to mix two companies' data, even if the application code has a bug.
 
@@ -451,8 +451,8 @@ SELECT d.notification_id, d.attempts, n.kind, n.is_urgent, n.employee_id, n.even
        n.created_at < now() - interval '24 hours' AS expired
 FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
 WHERE d.status = 'pending' AND d.channel = $channel AND d.next_attempt_at <= now()
-ORDER BY d.next_attempt_at LIMIT 1 FOR UPDATE OF d SKIP LOCKED;
---   changes is null: store 'skipped', 'outdated'. expired: store 'failed', 'expired'. Otherwise send what is in changes
+ORDER BY d.next_attempt_at, n.created_at LIMIT 1 FOR UPDATE OF d SKIP LOCKED;
+--   changes is null: store 'skipped', 'outdated' ('outdated_unknown' if a try got no answer). expired: store 'failed', 'expired'. Otherwise send what is in changes
 ```
 
 ## 6. Indexes and speed

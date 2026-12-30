@@ -15,8 +15,8 @@ export type PlanRow = {
   to: string
 }
 
-// Times as text, to the microsecond: they come back unchanged and are compared exactly.
-const exact = (column: string) => sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`)
+// Times as text, to the microsecond: they come back unchanged and are compared exactly. JavaScript reads the year 10000 as +010000.
+const exact = (column: string) => sql.raw(`case when ${column} >= '10000-01-01Z' then '+0' else '' end || to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`)
 
 /** Every shift and every gear line with own times, with their exact times. */
 export const planRows = (tx: Tx, eventId: string) =>

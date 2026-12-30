@@ -14,6 +14,12 @@ export async function expectTime(page: Page, group: string, date: string, clock:
   await expect(time(page, group).getByLabel('Time')).toHaveValue(clock)
 }
 
+/** Digit by digit: day, month, year. On the way the field is empty or says another day, or the year 0002. */
+export async function typeDate(page: Page, group: string, date: string) {
+  await time(page, group).getByLabel('Date').click({ position: { x: 14, y: 14 } })
+  await page.keyboard.type(date.split('-').reverse().join(''))
+}
+
 /** Creates an event from 20:00 to 23:00 and ends on its page. */
 export async function createEvent(page: Page, name: string, date: string) {
   await page.goto('/events/new')

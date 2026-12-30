@@ -16,6 +16,7 @@ import { loadReplacements, removeGear, replaceUnit, setQuantity, setTimes } from
 import { LoadError } from './load-error'
 import type { GearGroup, GearLine } from './queries'
 import { Refusal } from './refusal'
+import { readQuantity } from './schemas'
 import type { EventInfo } from './section'
 import { TimesForm } from './times-form'
 import { UnitOptions } from './unit-options'
@@ -40,6 +41,9 @@ export const swapView = (event: EventInfo, line: GearLine, only?: boolean): View
 /** It has left and is not back yet. */
 export const isOut = (line: GearLine, event: EventInfo) => line.outAt < event.now && line.backAt > event.now
 
+/** Units, or the pieces of all lines together */
+const piecesOf = (lines: GearLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0)
+
 /** Everything that can be changed about one item on the event: its lines, and for one or all of them the times. */
 export function ItemDialog({ group, event: given, view, onView, trigger }: { group: GearGroup; event: EventInfo; view: View | null; onView: (view: View | null) => void; trigger: ReactNode }) {
   const t = useTranslations('gear.dialog')
@@ -56,11 +60,10 @@ export function ItemDialog({ group, event: given, view, onView, trigger }: { gro
   const finish = () => onView(lines.length === 1 || single ? null : { show: 'lines' })
 
   const [first] = chosen
-  const name = chosen.length > 1 ? `${chosen.length} × ${itemName}` : (first?.label ?? itemName)
+  const name = chosen.length > 1 ? `${piecesOf(chosen)} × ${itemName}` : (first?.label ?? itemName)
   const running = first !== undefined && isOut(first, event)
-  const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const texts = {
-    lines: [itemName, t(lines[0]!.unitId ? 'units' : 'pieces', { count })],
+    lines: [itemName, t(lines[0]!.unitId ? 'units' : 'pieces', { count: piecesOf(lines) })],
     times: [t('timesOf', { unit: name }), chosen.length === 1 && first?.label && itemName],
     remove: [t('removeTitle', { what: name }), chosen.length === 1 && first?.label && itemName],
     swap: running
@@ -102,7 +105,7 @@ function Lines({ group: { itemName, lines }, event, onView, onClock }: { group: 
           const over = line.backAt <= event.now
           const name = line.label ?? itemName
           return (
-            <li key={line.id} className={cn('grid items-center gap-x-6 gap-y-1 py-2.5', line.unitId ? 'sm:grid-cols-[1fr_auto]' : 'sm:grid-cols-[1fr_auto_auto]')}>
+            <li key={line.id} className={cn('grid items-center gap-x-6 gap-y-1 py-2.5', line.unitId ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto_auto]')}>
               <div className="min-w-0">
                 {line.label && <p className="tabular-nums text-base font-medium">{line.label}</p>}
                 <p className="flex items-center gap-1.5 text-sm leading-6 text-soft">
@@ -136,7 +139,7 @@ function Lines({ group: { itemName, lines }, event, onView, onClock }: { group: 
       {lines.length > 1 && (
         <Actions className="mt-4">
           {retimed.length > 1 && <Button variant="secondary" onClick={() => onView({ show: 'times', ids: retimed })}>{t('dialog.setAllTimes', { count: retimed.length })}</Button>}
-          <Button variant="danger" onClick={() => onView({ show: 'remove', ids: lines.map((line) => line.id) })}>{t('dialog.removeAll', { count: lines.length })}</Button>
+          <Button variant="danger" onClick={() => onView({ show: 'remove', ids: lines.map((line) => line.id) })}>{t('dialog.removeAll', { count: piecesOf(lines) })}</Button>
         </Actions>
       )}
     </>
@@ -159,22 +162,26 @@ function Remove({ lines, event, onDone, onClock }: { lines: GearLine[]; event: E
 
 function Quantity({ line, event }: { line: GearLine; event: EventInfo }) {
   const t = useTranslations('gear.dialog')
+  const wrongText = useTranslations('gear')('wrongQuantity')
   const [value, setValue] = useState(String(line.quantity))
+  const quantity = readQuantity(value)
+  const wrong = value.trim() !== '' && !quantity
   const save = useAction(setQuantity, { done: t('quantitySaved') })
   return (
     <>
       <form
-        className="flex items-end gap-2"
+        className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          if (Number(value)) save.submit({ eventId: event.id, lineId: line.id, quantity: Number(value), oldQuantity: line.quantity })
+          if (quantity) save.submit({ eventId: event.id, lineId: line.id, quantity, oldQuantity: line.quantity })
         }}
       >
         <Field label={t('quantity')} className="grid-flow-col items-center gap-2">
-          {(p) => <Input {...p} inputMode="numeric" maxLength={6} className="num w-24 text-center" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))} />}
+          {(p) => <Input {...p} inputMode="numeric" aria-invalid={wrong || undefined} aria-describedby={wrong ? `${line.id}-wrong` : undefined} className="num w-24 max-w-full text-center" value={value} onChange={(e) => setValue(e.target.value)} />}
         </Field>
-        <Button type="submit" variant="secondary" busy={save.busy} disabled={!Number(value) || Number(value) === line.quantity}>{t('saveQuantity')}</Button>
+        <Button type="submit" variant="secondary" busy={save.busy} disabled={!quantity || quantity === line.quantity}>{t('saveQuantity')}</Button>
       </form>
+      {wrong && <p id={`${line.id}-wrong`} role="status" className="order-last text-sm font-medium text-stop-ink sm:col-span-full">{wrongText}</p>}
       <Refusal of={save} event={event} className="order-last sm:col-span-full" />
     </>
   )

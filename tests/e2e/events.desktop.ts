@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createEvent, expectTime, inDays, setTime, uniqueName } from './events'
+import { createEvent, expectTime, inDays, setTime, typeDate, uniqueName } from './events'
 import { gearData } from './gear-data'
 import { signInAs } from './sign-in'
 
@@ -30,6 +30,37 @@ test('a new event asks for what is missing and starts as tentative', async ({ pa
   await expect(page.getByText('Tentative', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Still a plan' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open City gallery in a map' })).toHaveAttribute('href', /google\.com\/maps/)
+})
+
+test('an end that is typed before the start stays as it was typed', async ({ page }) => {
+  await signInAs(page, 'manager')
+  await page.goto('/events/new')
+  await typeDate(page, 'End', inDays(42))
+  await typeDate(page, 'Start', inDays(40))
+  await expectTime(page, 'Start', inDays(40), '20:00')
+  await expectTime(page, 'End', inDays(42), '23:00')
+  await setTime(page, 'End', { date: '2722-03-14' })
+  await expect(page.getByText('Check the year.')).toBeVisible()
+})
+
+test('an emptied time says what is missing when it is saved', async ({ page }) => {
+  await signInAs(page, 'manager')
+  await createEvent(page, uniqueName('Emptied date'), inDays(41))
+  await page.getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.getByRole('group', { name: 'End', exact: true }).getByLabel('Date').fill('')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Choose a date and a time.')).toBeVisible()
+})
+
+test('an event with a wrong year from before opens at once, with few lines', async ({ page }) => {
+  const data = await gearData()
+  const event = await data.event('Endless', 'tentative', 24, 27)
+  await data.query("update events set ends_at = '9999-01-01', gear_back_at = '9999-01-01' where id = $1", [event])
+  await data.close()
+  await signInAs(page, 'manager')
+  await page.goto(`/events/${event}`, { timeout: 10_000 })
+  await expect(page.getByRole('heading', { name: 'Timeline' })).toBeVisible()
+  expect(await page.evaluate(() => document.querySelectorAll('main *').length)).toBeLessThan(1500)
 })
 
 test('changing the start takes gear out along, and shows it before saving', async ({ page }) => {
@@ -218,13 +249,64 @@ test('an event is in the list, in search and in the month', async ({ page }) => 
   await createEvent(page, name, inDays(44))
   await page.goto('/events')
   await page.getByRole('searchbox', { name: 'Search by name or place' }).fill(name)
-  await page.getByRole('button', { name: 'Search' }).click()
   await expect(page.getByRole('link', { name })).toHaveCount(1)
   await page.goto(`/events?view=month&month=${inDays(44).slice(0, 7)}`)
   const bar = page.getByRole('region', { name: /^Calendar of/ }).getByRole('link', { name })
   await expect(bar.getByTitle(name)).toBeVisible()
   await bar.click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+})
+
+test('an old link to a later page leads to the last one', async ({ page }) => {
+  const data = await gearData()
+  await data.event('Only one', 'tentative', 24, 27)
+  await data.close()
+  await signInAs(page, 'manager')
+  await page.goto(`/events?q=${data.tag}&page=9`)
+  await expect(page.getByRole('link', { name: `Only one ${data.tag}` })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/events\\?q=${data.tag}$`))
+  await page.goto('/events?q=%00')
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible()
+})
+
+test('the list and the month name the zone of an event on another clock', async ({ page }) => {
+  const data = await gearData()
+  const [far] = [await data.event('Abroad', 'tentative', 24, 27), await data.event('At home', 'tentative', 24, 27)]
+  const { rows: [row] } = await data.query("update events set time_zone = 'America/New_York' where id = $1 returning to_char(starts_at, 'YYYY-MM') as month", [far])
+  await data.close()
+  await signInAs(page, 'manager')
+  await page.goto(`/events?q=${data.tag}`)
+  const inList = page.getByRole('main').getByRole('listitem')
+  await expect(inList.filter({ hasText: 'Abroad' })).toContainText('America/New York')
+  await expect(inList.filter({ hasText: 'At home' })).not.toContainText('Europe/Skopje')
+  await page.goto(`/events?view=month&month=${(row as { month: string }).month}&q=${data.tag}`)
+  const grid = page.getByRole('region', { name: /^Calendar of/ })
+  await expect(grid.getByRole('link', { name: /America\/New York.*Abroad/ }).first()).toBeVisible()
+  await expect(grid.getByRole('link', { name: /Europe.*At home/ })).toHaveCount(0)
+})
+
+test('a month keeps its height while it loads, and shows the rest of a full day in a window', async ({ page, browser }) => {
+  const data = await gearData()
+  for (let i = 0; i < 6; i++) await data.event(`Busy ${i}`, 'tentative', 24 * 45, 24 * 45 + 1)
+  await data.close()
+  await signInAs(page, 'manager')
+  const heights = (on: typeof page) => on.getByRole('region', { name: /^Calendar of/ }).locator('.week').evaluateAll((weeks) => weeks.map((week) => Math.round(week.getBoundingClientRect().height)))
+  await page.goto('/events?view=month&month=2036-02')
+  await expect(page.locator('.week').first()).toHaveCSS('flex-basis', /^[1-9]/) // measured by now
+  const noScripts = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: page.viewportSize() })
+  const before = await noScripts.newPage()
+  await before.goto(page.url())
+  expect(await heights(before)).toEqual(await heights(page))
+  await noScripts.close()
+
+  await page.goto(`/events?view=month&month=${inDays(45).slice(0, 7)}&q=${data.tag}`)
+  const more = page.getByRole('button', { name: /more/ }).first()
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+  await more.click()
+  const rest = page.getByRole('dialog')
+  await expect(rest).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(rest.getByRole('link', { name: /Busy/ })).toHaveCount(6)
+  await expect(rest.getByRole('link', { name: /Busy/ }).first()).toHaveCSS('border-top-style', 'dashed')
 })
 
 test('notes can be changed on the event page', async ({ page }) => {

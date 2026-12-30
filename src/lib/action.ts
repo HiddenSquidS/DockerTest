@@ -30,14 +30,23 @@ export function publicAction<S extends z.ZodType, T>(schema: S, service: (input:
 async function run<S extends z.ZodType, M extends Member | null, T>(schema: S, input: z.input<S>, key: string, whoIs: () => Promise<M>, service: (who: M, input: z.output<S>) => Promise<T>): Promise<ActionResult<T>> {
   try {
     const who = await whoIs()
-    const parsed = schema.safeParse(input)
-    if (!parsed.success)
-      return { ok: false, error: 'invalid', fields: Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message])) }
+    const parsed = check(schema, input)
+    if (!parsed?.success)
+      return { ok: false, error: 'invalid', fields: Object.fromEntries((parsed?.error.issues ?? []).map((i) => [i.path.join('.'), i.message])) }
     return await once(`${who?.userId} ${key}`, key, () => service(who, parsed.data))
   } catch (error) {
     const e = toAppError(error)
     if (e.code === 'unexpected') log.error(errorFields(error), 'action failed')
     return { ok: false, error: e.code, details: e.details }
+  }
+}
+
+/** Nothing, if the input is so far from what a form sends that one of the schema's own rules stumbles over it */
+function check<S extends z.ZodType>(schema: S, input: unknown) {
+  try {
+    return schema.safeParse(input)
+  } catch {
+    return undefined
   }
 }
 

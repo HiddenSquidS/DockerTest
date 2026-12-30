@@ -4,7 +4,7 @@ import { cache } from 'react'
 import { EventView } from '@/features/me/event-view'
 import { Live } from '@/features/me/live'
 import { myEvent } from '@/features/me/queries'
-import { toAppError } from '@/lib/errors'
+import { isMissing } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
 import { memberPage } from '@/lib/session'
 
@@ -15,7 +15,7 @@ const load = cache(async (member: Member, id: string) => {
   try {
     return await myEvent(member, id)
   } catch (error) {
-    if (toAppError(error).code === 'not_found') redirect('/me?gone=1')
+    if (isMissing(error)) redirect('/me?gone=1')
     throw error
   }
 })

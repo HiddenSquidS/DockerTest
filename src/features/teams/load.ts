@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { rows, withCompany } from '@/db/with-company'
+import { planningNames } from '@/features/people/namesakes'
 import { AppError } from '@/lib/errors'
 import { requireManager, requireSeesAll, type Member, type Role } from '@/lib/permissions'
 import { teamChoices, type Team } from './queries'
@@ -62,9 +63,11 @@ export async function getTeam(member: Member, id: string): Promise<TeamDetails> 
        where p.deactivated_at is null and (${isOwner} or not p.sees_only_teams)
          and not exists (select from team_members m where m.employee_id = p.id and m.team_id = ${id})
        order by lower(p.full_name), p.id`)
+    const nameOf = await planningNames(tx, member)
+    const named = <P extends Contact>(people: P[]) => people.map((p) => ({ ...p, name: nameOf(p.id, p.name) }))
     const [open] = await rows<{ count: number }>(tx, sql`
       select count(*)::int as count from event_teams et join events e on e.id = et.event_id
        where et.team_id = ${id} and e.status <> 'cancelled' and e.id in (select app.open_events())`)
-    return { ...team, members, others, open_events: open!.count }
+    return { ...team, members: named(members), others: named(others), open_events: open!.count }
   })
 }

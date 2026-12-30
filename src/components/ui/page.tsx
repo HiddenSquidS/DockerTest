@@ -30,7 +30,7 @@ export function PageHeader({ title, back, children, actions }: {
 }
 
 /** A white card with a thin line around it. For lists and forms; do not nest. */
-export const Panel = ({ className, ...props }: ComponentProps<'section'>) => <section className={cn('rounded-panel border border-line bg-paper p-4 sm:p-5', className)} {...props} />
+export const Panel = ({ className, ...props }: ComponentProps<'section'>) => <section className={cn('rounded-panel border border-line bg-paper p-[min(1rem,5vw)] sm:p-5', className)} {...props} />
 
 export const SectionHeader = ({ title, children, actions, className }: { title: ReactNode; children?: ReactNode; actions?: ReactNode; className?: string }) => (
   <div className={cn('mb-4 flex flex-wrap items-center justify-between gap-3', className)}>

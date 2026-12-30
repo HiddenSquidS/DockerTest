@@ -42,7 +42,7 @@ export function DeactivatePerson({ person, isMe }: { person: Person; isMe: boole
           )}
           {expected && !isMe && (
             <div>
-              <p>{t('tellThem')}</p>
+              <p>{t('tellThem', { count: shifts.length })}</p>
               {person.phone && (
                 <a href={`tel:${person.phone}`} className="inline-flex tap items-center gap-2 font-medium text-blue hover:underline">
                   <Phone aria-hidden className="size-4" />

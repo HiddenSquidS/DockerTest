@@ -49,7 +49,7 @@ export function FirstPassword({ email }: { email: string }) {
   return (
     <Panel>
       <h2>{title('password')}</h2>
-      <p className="mt-1 text-soft">{t('text', { email })}</p>
+      <p className="mt-1 wrap-anywhere text-soft">{t('text', { email })}</p>
       {state === 'sent' && <Notice tone="success" className="mt-3">{t('sent', { email })}</Notice>}
       {(state === 'failed' || state === 'tooMany') && <Notice tone="error" className="mt-3">{texts(state)}</Notice>}
       <Button variant="secondary" className="mt-4" busy={state === 'busy'} onClick={send}>{t(state === 'sent' ? 'again' : 'send')}</Button>

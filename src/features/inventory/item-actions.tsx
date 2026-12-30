@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 import type { z } from 'zod'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -15,16 +16,23 @@ import { ItemFields } from './item-fields'
 import type { ItemPage } from './queries'
 import { RemovalDialog } from './removal-dialog'
 import { editItemSchema } from './schemas'
+import { useFollow, useLatest } from './use-latest'
 
 type Categories = { id: string; name: string }[]
 
-function EditForm({ item, categories, onClose }: { item: ItemPage; categories: Categories; onClose: () => void }) {
+type EditItem = z.input<typeof editItemSchema>
+
+const valuesOf = ({ id, name, itemGroup, categoryId, brand, model, notes }: ItemPage): EditItem => ({
+  id, name, itemGroup, categoryId: categoryId ?? '', newCategory: '', brand: brand ?? '', model: model ?? '', notes: notes ?? '',
+  was: { name, itemGroup, categoryId, brand, model, notes },
+})
+
+function EditForm({ item, categories, onSaved, onClose }: { item: ItemPage; categories: Categories; onSaved: (item: Partial<ItemPage>) => void; onClose: () => void }) {
   const common = useTranslations('common')
-  const save = useAction(updateItem, { done: common('saved'), onDone: onClose })
-  const form = useForm<z.input<typeof editItemSchema>>({
-    resolver: zodResolver(editItemSchema, undefined, { raw: true }),
-    defaultValues: { id: item.id, name: item.name, itemGroup: item.itemGroup, categoryId: item.categoryId ?? '', newCategory: '', brand: item.brand ?? '', model: item.model ?? '', notes: item.notes ?? '' },
-  })
+  const save = useAction(updateItem, { done: common('saved'), onDone: (saved) => { onSaved(saved); onClose() } })
+  const form = useForm<EditItem>({ resolver: zodResolver(editItemSchema, undefined, { raw: true }), defaultValues: valuesOf(item) })
+  useFollow(form, valuesOf(item))
+  useLeaveQuestion(form.formState.isDirty, save.busy)
   return (
     <FormProvider {...form}>
       <form onSubmit={form.handleSubmit((values) => save.submit(values))} noValidate className="grid gap-5">
@@ -40,9 +48,10 @@ function EditForm({ item, categories, onClose }: { item: ItemPage; categories: C
 }
 
 /** Edit, archive and delete, at the top of the item page. An item that was ever on an event cannot be deleted. */
-export function ItemActions({ item, categories }: { item: ItemPage; categories: Categories }) {
+export function ItemActions({ item: shown, categories }: { item: ItemPage; categories: Categories }) {
   const t = useTranslations('inventory')
   const router = useRouter()
+  const [item, setSaved] = useLatest(shown)
   const [open, setOpen] = useState<'edit' | 'archive' | 'delete' | null>(null)
   const close = () => setOpen(null)
   const remove = useAction(deleteItem, { done: t('item.deleted'), onDone: () => router.replace('/inventory'), toastErrors: true })
@@ -51,13 +60,13 @@ export function ItemActions({ item, categories }: { item: ItemPage; categories: 
     <>
       {!item.archivedAt && (
         <>
-          <Button variant="secondary" onClick={() => setOpen('edit')}><Pencil aria-hidden />{t('item.edit')}</Button>
+          <Button variant="secondary" onClick={() => { router.refresh(); setOpen('edit') }}><Pencil aria-hidden />{t('item.edit')}</Button>
           <Button variant="secondary" onClick={() => { router.refresh(); setOpen('archive') }}><Archive aria-hidden />{t('item.archive')}</Button>
         </>
       )}
       {!item.used && <Button variant="danger" onClick={() => setOpen('delete')}><Trash2 aria-hidden />{t('item.delete')}</Button>}
 
-      <Dialog open={open === 'edit'} onOpenChange={close} title={t('form.editTitle')}><EditForm item={item} categories={categories} onClose={close} /></Dialog>
+      <Dialog open={open === 'edit'} onOpenChange={close} title={t('form.editTitle')}><EditForm item={item} categories={categories} onSaved={setSaved} onClose={close} /></Dialog>
       {open === 'archive' && (
         <RemovalDialog
           id={item.id} bookings={item.bookings} run={archiveItem} onClose={close}

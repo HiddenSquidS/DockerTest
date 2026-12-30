@@ -263,7 +263,8 @@ describe('a message makes up for what the person missed', () => {
     mail.react = () => undefined
     await w.makeDue()
     await w.deliverAll()
-    expect((await w.states(person.id)).slice(1)).toMatchObject([{ kind: 'times_changed', email: 'sent:2' }, { kind: 'location_changed', email: 'sent:2' }])
+    expect((await w.states(person.id)).slice(1)).toMatchObject([{ kind: 'times_changed', email: 'sent:2' }, { kind: 'location_changed', email: 'skipped:outdated:1' }])
+    expect(mails().at(-1)).toMatch(/New: .*\s+Old: [^]*New place: Fort\s+Old place: City Park/) // both in one email
   })
 
   test('moved and moved back while it is unclear whether the first SMS arrived: they are told the times again', async () => {
@@ -279,7 +280,7 @@ describe('a message makes up for what the person missed', () => {
     provider.react = () => ({ status: 201 })
     await w.moveShift(event.id, shift.id, shift.startsAt, shift.endsAt)
     await w.deliverAll()
-    expect((await w.states(person.id)).slice(1)).toMatchObject([{ sms: 'skipped:outdated:1' }, { kind: 'times_changed', sms: 'sent:1' }])
+    expect((await w.states(person.id)).slice(1)).toMatchObject([{ sms: 'skipped:outdated_unknown:1' }, { kind: 'times_changed', sms: 'sent:1' }])
     expect(smsTexts().at(-1)).toMatch(/^Shift time changed/)
   })
 
@@ -296,6 +297,212 @@ describe('a message makes up for what the person missed', () => {
     await w.deliverAll()
     expect((await w.states(person.id)).at(-1)).toMatchObject({ kind: 'location_changed', email: 'sent:1' })
     expect(mails().at(-1)).toMatch(/New place: City Park\s+Old place: Fort/)
+  })
+})
+
+describe('several changes that waited: each channel tells them once, with what the person knew', () => {
+  const day = '2031-03-12T'
+  const at = (hour: string) => new Date(`${day}${hour}:00Z`) // Skopje is an hour ahead
+  /** Someone who was asked for 18:00–23:00 on every channel; then `then` happens, and `mails` and `texts` are what came of it. */
+  async function known({ told = true, ...over }: { told?: boolean; email?: string | null; phone?: string | null } = {}) {
+    const w = await world()
+    const person = await w.person(over)
+    await w.device(person.id)
+    const { event, shift } = await w.confirmed([person], { startsAt: at('17:00'), endsAt: at('22:00') })
+    if (told) await w.deliverAll()
+    mail.received.length = provider.received.length = 0
+    const move = (hour: string) => w.moveShift(event.id, shift.id, at(hour), at('22:00'))
+    const place = (locationName: string) => w.save(event.id, (tx) => tx.update(events).set({ locationName }).where(eq(events.id, event.id)))
+    const pushes = () => provider.received.length - smsTexts().length
+    return { w, person, event, shift, move, place, pushes }
+  }
+  const mailTexts = () => mails().map((m) => Buffer.from(m, 'latin1').toString())
+  const times = (hour: string) => `Wed 12 Mar 2031 ${hour}–23:00`
+
+  test('the worker was away during three changes', async () => {
+    const { w, move, pushes } = await known()
+    for (const hour of ['15:00', '14:00', '12:15']) await move(hour)
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toContain(`New: ${times('13:15')}\r\n  Old: ${times('18:00')}`)
+    expect(smsTexts()).toEqual([expect.stringContaining('now Wed 12 Mar 2031 13:15-23:00')])
+    expect(pushes()).toBe(1)
+  })
+
+  test('only the mail server was away: SMS told each change, the email tells them together', async () => {
+    const { w, move, pushes } = await known()
+    mail.react = () => '451 later'
+    for (const hour of ['14:00', '12:15']) {
+      await move(hour)
+      await w.deliverAll()
+    }
+    expect([smsTexts().length, pushes()]).toEqual([2, 2])
+    mail.react = () => undefined
+    mail.received.length = 0
+    await w.makeDue()
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toContain(`New: ${times('13:15')}\r\n  Old: ${times('18:00')}`)
+  })
+
+  test('the later message comes first on one channel, after another has told both: still no time that nobody was told', async () => {
+    const { w, person, move } = await known()
+    mail.react = () => '451 later'
+    await move('14:00')
+    await w.deliver('email')
+    mail.react = () => undefined
+    mail.received.length = 0
+    await move('12:15')
+    await w.deliverAll(['sms', 'push', 'email']) // the first email waits a minute
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toContain(`New: ${times('13:15')}\r\n  Old: ${times('18:00')}`)
+    await w.makeDue()
+    await w.deliverAll()
+    expect(await w.states(person.id)).toMatchObject([{ email: 'sent:1' }, { email: 'skipped:outdated:1' }, { email: 'sent:1' }])
+  })
+
+  test('asked and changed while the worker was away: one question, and no SMS weeks ahead (BR-17)', async () => {
+    for (const channels of [['email', 'push', 'sms'], ['sms', 'push', 'email']] as Channel[][]) {
+      const { w, move, pushes } = await known({ told: false })
+      await move('10:00')
+      await w.deliverAll(channels)
+      expect(mails()).toHaveLength(1)
+      expect(mailTexts()[0]).toContain('Subject: New shift: Summer Stage')
+      expect(mailTexts()[0]).toContain(times('11:00'))
+      expect(mailTexts()[0]).not.toContain('Old:')
+      expect([pushes(), smsTexts()]).toEqual([1, []])
+    }
+  })
+
+  test('three new places', async () => {
+    const { w, place, pushes } = await known()
+    for (const name of ['Fort', 'Hall 1', 'Hall 2']) await place(name)
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toMatch(/New place: Hall 2\s+Old place: City Park/)
+    expect(pushes()).toBe(1)
+  })
+
+  test('new times, then a new place: one text on each channel says both', async () => {
+    const { w, move, place, pushes } = await known()
+    await move('15:00')
+    await place('Fort')
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toMatch(new RegExp(`New: ${times('16:00')}\\s+Old: ${times('18:00')}[^]*New place: Fort\\s+Old place: City Park`))
+    expect([pushes(), smsTexts()]).toEqual([1, [expect.stringContaining('New place: Fort.')]])
+  })
+
+  test('two shifts changed twice: the email once, and the SMS does not repeat itself', async () => {
+    const { w, person, event, move } = await known()
+    const late = await w.shift(event, { name: 'Late', startsAt: at('22:30'), endsAt: at('23:30') })
+    await w.save(event.id, (tx) => tx.insert(shiftAssignments).values({ companyId: w.companyId, eventId: event.id, shiftId: late.id, employeeId: person.id }))
+    await w.deliverAll()
+    mail.received.length = provider.received.length = 0
+    for (const minutes of [10, 20]) await w.save(event.id, (tx) => tx.update(eventShifts).set({ startsAt: sql`starts_at + make_interval(mins => ${minutes})` }).where(eq(eventShifts.eventId, event.id)))
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toMatch(new RegExp(`New: ${times('18:30')}\\s+Old: ${times('18:00')}`))
+    expect(smsTexts()).toEqual([expect.stringMatching(/18:30-23:00, \+ 1 more/), expect.stringMatching(/now Thu 13 Mar 2031 00:00-00:30\./)])
+    mail.received.length = 0
+    await move('16:00')
+    await w.deliverAll()
+    expect(mailTexts()[0]).toContain(`Old: ${times('18:30')}`)
+  })
+
+  test('cancelled, confirmed again and cancelled: one cancellation, with the times they knew', async () => {
+    const { w, event, move, pushes } = await known()
+    await move('14:00')
+    for (const status of ['cancelled', 'tentative', 'confirmed', 'cancelled'] as const) await w.status(event.id, status)
+    await w.deliverAll()
+    expect(mails()).toHaveLength(1)
+    expect(mailTexts()[0]).toContain(times('18:00'))
+    expect(smsTexts()).toEqual([expect.stringMatching(/^Cancelled: .*18:00-23:00/)])
+    expect(pushes()).toBe(1)
+  })
+
+  test('taken off after a change that did not reach them: every channel says the times they knew', async () => {
+    const { w, person, event, move } = await known({ phone: null })
+    await move('14:00')
+    await w.save(event.id, (tx) => tx.delete(shiftAssignments).where(eq(shiftAssignments.employeeId, person.id)))
+    await w.deliverAll(['push', 'email'])
+    expect(mailTexts()).toEqual([expect.stringContaining(times('18:00'))])
+    expect(mailTexts()[0]).toContain('You are off a shift')
+  })
+
+  test('no, yes and no again: the manager hears it once', async () => {
+    const { w, person, event, shift } = await known()
+    const no = async () => {
+      const data = JSON.stringify({ employee_id: person.id, changes: [{ shift_id: shift.id, change: 'declined' }] })
+      await w.run((tx) => tx.execute(sql`insert into notifications (company_id, event_id, employee_id, kind, data) values (${w.companyId}, ${event.id}, ${w.owner.employeeId}, 'declined', ${data}::jsonb)`))
+    }
+    await w.run((tx) => tx.update(shiftAssignments).set({ response: 'declined', respondedAt: new Date(), respondedBy: person.id }))
+    await no()
+    await no()
+    await w.deliverAll()
+    expect(await w.states(w.owner.employeeId)).toMatchObject([{ email: 'sent:1' }, { email: 'skipped:outdated:0' }])
+    await no()
+    await w.deliverAll()
+    expect(mails()).toHaveLength(2)
+  })
+
+  test('two workers at the same moment: the second waits, and finds it told', async () => {
+    const { w, move } = await known()
+    await move('14:00')
+    await move('12:15')
+    let sending = 0
+    const slowly: Partial<Senders> = { email: async (m) => {
+      sending++
+      await new Promise((r) => setTimeout(r, 200))
+      return senders.email(m)
+    } }
+    const outcomes = await Promise.all([w.deliver('email', slowly), w.deliver('email', slowly)])
+    expect([sending, mails().length]).toEqual([1, 1])
+    expect(outcomes.map((o) => o!.result).sort()).toEqual(['sent', 'skipped'])
+  })
+
+  test('a wrong year from before the app refused it, which ends in the year 10000 of world time, stops no message', async () => {
+    const w = await world()
+    const ana = await w.person()
+    const { event, shift } = await w.confirmed([ana])
+    await w.deliverAll()
+    const ends = (at: string) => w.save(event.id, (tx) => tx.execute(sql`update event_shifts set ends_at = ${at} where id = ${shift.id}`))
+    await ends('10000-01-01T04:00Z')
+    await w.deliverAll()
+    await ends(shift.endsAt.toISOString())
+    await w.deliverAll()
+    expect(await w.states(ana.id)).toMatchObject(Array(3).fill({ email: 'sent:1' }))
+  })
+
+  test('refused by the provider, moved back, and the retry comes first: they heard nothing, so nothing is said', async () => {
+    const { w, person, move } = await known({ email: null })
+    provider.react = () => ({ status: 503 })
+    await move('14:00')
+    await w.deliverAll()
+    await w.makeDue()
+    provider.react = () => ({ status: 201 })
+    provider.received.length = 0
+    await move('17:00')
+    await w.deliverAll()
+    expect((await w.states(person.id)).slice(1)).toMatchObject([{ sms: 'skipped:outdated:1', push: 'skipped:outdated:1' }, { sms: 'skipped:outdated:0', push: 'skipped:outdated:0' }])
+    expect(provider.received).toEqual([])
+  })
+
+  test('no answer on two channels, then moved back: both correct what may have arrived', async () => {
+    const { w, person, move } = await known()
+    provider.react = () => 'hang'
+    mail.react = (step) => (step === 'message' ? 'cut' : undefined)
+    await move('14:00')
+    await w.deliverAll()
+    provider.react = () => ({ status: 201 })
+    mail.react = () => undefined
+    mail.received.length = provider.received.length = 0
+    await move('17:00')
+    await w.makeDue()
+    await w.deliverAll()
+    expect((await w.states(person.id)).at(-1)).toMatchObject({ email: 'sent:1', push: 'sent:1', sms: 'sent:1' })
+    expect(mailTexts()).toEqual([expect.stringContaining(`New: ${times('18:00')}\r\n  Old: ${times('15:00')}`)])
+    expect(smsTexts()).toHaveLength(1)
   })
 })
 
@@ -497,13 +704,15 @@ describe('only what is still true is sent (FR-NOT-2)', () => {
     const w = await world()
     const person = await w.person()
     const { event, shift } = await w.confirmed([person])
+    await w.deliverAll()
+    mail.received.length = 0
     await w.moveShift(event.id, shift.id, hoursFromNow(100), hoursFromNow(104))
     await failing(w)
     await w.status(event.id, 'cancelled')
     await w.makeDue()
     await w.deliverAll()
     expect(await w.states(person.id)).toEqual([
-      { kind: 'assigned', email: 'skipped:outdated:0', push: 'skipped:outdated:0' },
+      { kind: 'assigned', email: 'sent:1', push: 'skipped:no_device:0' },
       { kind: 'times_changed', email: 'skipped:outdated:0', push: 'skipped:outdated:0', sms: 'skipped:outdated:1' },
       { kind: 'cancelled', email: 'sent:1', push: 'skipped:no_device:0', sms: 'sent:1' },
     ])
@@ -519,7 +728,7 @@ describe('only what is still true is sent (FR-NOT-2)', () => {
     await w.moveShift(event.id, shift.id, hoursFromNow(-6), hoursFromNow(-2))
     await w.deliverAll()
     expect(await w.states(person.id)).toMatchObject([{ kind: 'assigned' }, { kind: 'times_changed', email: 'sent:1', sms: 'sent:1' }])
-    const message = await w.run(async (tx) => readMessage(tx, await w.messageOf(person.id)))
+    const message = await w.run(async (tx) => readMessage(tx, await w.messageOf(person.id), 'push'))
     expect(message.changes).toMatchObject([{ kind: 'times_changed', needsAnswer: false }])
   })
 

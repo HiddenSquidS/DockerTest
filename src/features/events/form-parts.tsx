@@ -6,6 +6,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import type { Team } from '@/features/teams/queries'
 import { TeamCheckboxes } from '@/features/teams/team-fields'
 import type { Problem } from './times'
+import { readProblem } from '@/lib/text'
 import { detailsSchema } from './schemas'
 
 export type Details = { name: string; place: string; address: string; notes: string }
@@ -24,10 +25,21 @@ export function useProblemText(problems: Problem[], tried: boolean) {
   }
 }
 
-export type DetailErrors = Partial<Record<keyof Details, 'nameMissing' | 'placeMissing' | 'tooLong'>>
+/** What is wrong with a text, as the schema names it */
+export type DetailErrors = Partial<Record<keyof Details, string>>
 export function checkDetails(details: Details): DetailErrors {
   const checked = detailsSchema.safeParse(details)
   return checked.success ? {} : Object.fromEntries(checked.error.issues.map((i) => [i.path[0], i.message]))
+}
+
+/** Text for what is wrong with a name, a place or notes */
+export function useDetailError() {
+  const t = useTranslations('events.fields')
+  return (problem: string | undefined) => {
+    if (!problem) return undefined
+    const { key, max } = readProblem(problem)
+    return t(key as Parameters<typeof t>[0], { max })
+  }
 }
 
 /** After a refused save: to the first field that is marked, once it is marked. */
@@ -38,7 +50,8 @@ type DetailProps = { details: Details; errors: DetailErrors; onChange: (change: 
 export function PlaceFields({ details, errors, onChange, autoFocus }: DetailProps) {
   const t = useTranslations('events.fields')
   const common = useTranslations('common')
-  const error = (key: keyof Details) => errors[key] && t(errors[key])
+  const text = useDetailError()
+  const error = (key: keyof Details) => text(errors[key])
   return (
     <>
       <Field label={t('name')} error={error('name')}>{(p) => <Input {...p} autoFocus={autoFocus} value={details.name} onChange={(e) => onChange({ name: e.target.value })} />}</Field>
@@ -68,8 +81,9 @@ export function TeamsField({ teams, value, onChange, needed, missing }: { teams:
 export function NotesField({ details, errors, onChange }: DetailProps) {
   const t = useTranslations('events.fields')
   const common = useTranslations('common')
+  const text = useDetailError()
   return (
-    <Field label={t('notes')} hint={t('notesHint')} optional={common('optional')} error={errors.notes && t(errors.notes)}>
+    <Field label={t('notes')} hint={t('notesHint')} optional={common('optional')} error={text(errors.notes)}>
       {(p) => <Textarea {...p} rows={4} value={details.notes} onChange={(e) => onChange({ notes: e.target.value })} />}
     </Field>
   )

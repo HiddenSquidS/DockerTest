@@ -36,6 +36,16 @@ test('answering: accept one shift, decline another, change an answer', async ({ 
   await fits(page)
 })
 
+test('on a phone with another clock every shift names its time zone, also once it is accepted', async ({ browser }) => {
+  const world = makeWorld()
+  const page = await (await browser.newContext({ timezoneId: 'Europe/London' })).newPage()
+  await signInAs(page, world.lea)
+  await page.getByRole('button', { name: /^Accept:/ }).click()
+  await expect(page.getByText(/^Show, .*: accepted$/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('listitem')).toContainText('All times are local times in Europe/Skopje.')
+})
+
 test('tapping twice on one spot answers one shift only', async ({ page }) => {
   const world = makeWorld()
   await page.route('**/api/actions/me/answerShift', async (route) => {
@@ -132,7 +142,8 @@ test('the event page: place with a map link, crew names, gear, a phone number to
   await page.goto(`/me/events/${world.one.id}`)
   await expect(page.getByRole('link', { name: 'Open in maps' })).toHaveAttribute('href', /google\.com\/maps.*query=Harbour%2C%20Harbour%20street%201/)
   await expect(page.getByText('Door code of Harbour')).toBeVisible()
-  await fits(page) // with a long link in the notes
+  await fits(page) // with a long link in the notes, which can be tapped
+  await expect(page.getByRole('link', { name: 'https://drive.google.com/file/d/' })).toHaveAttribute('href', /^https:\/\/drive\.google\.com\/file\/d\/\w+\/view\?usp=sharing$/)
   await expect(page.getByText('Kim Crew').first()).toBeVisible()
   await expect(page.getByText('MIX-7')).toBeVisible()
   await expect(page.getByRole('link', { name: /Call Crew/ })).toHaveAttribute('href', 'tel:+38923111222')
@@ -277,6 +288,10 @@ test('installable: manifest, icons and service worker; company pages are not sto
   expect(manifest.icons.map((i: { purpose: string }) => i.purpose)).toEqual(expect.arrayContaining(['any', 'maskable']))
   for (const icon of manifest.icons) expect((await request.get(icon.src)).headers()['content-type']).toBe('image/png')
 
+  // The service worker, without a map that holds the app's source
+  expect(await (await request.get('/serwist/sw.js')).text()).not.toContain('sourceMappingURL')
+  expect((await request.get('/serwist/sw.js.map')).status()).toBe(404)
+
   await signInAs(page, 'ana')
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1)
   await copySaved(page)
@@ -306,6 +321,10 @@ test('a push message is shown, also one the app cannot read', async ({ page, con
     ['Backline', 'There is news about your shifts. Open the app to read it.', undefined],
     ['Event cancelled', 'Summer Stage', 'http://localhost/me'],
   ])
+  await page.goto('/profile')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/sign-in/)
+  await expect.poll(shown).toEqual([]) // the next person must not read them
 })
 
 test('only devices of real push services are saved, and only for people who are signed in', async ({ page, request }) => {

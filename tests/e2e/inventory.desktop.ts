@@ -24,6 +24,8 @@ test('a new item: mistakes are marked, a category is made on the spot, units are
   await page.getByRole('button', { name: 'Add units' }).click()
   await page.getByLabel('Label starts with').fill(prefix)
   await page.getByLabel('First number').fill('01')
+  await page.getByLabel('How many').fill('1.5')
+  await expect(page.getByText('must be whole numbers')).toBeVisible()
   await page.getByLabel('How many').fill('3')
   await expect(page.getByText(`Adds 3 units: ${prefix}01 to ${prefix}03`)).toBeVisible()
   await page.keyboard.press('Enter')
@@ -211,6 +213,55 @@ test('change the way of counting, archive, restore and delete; Back returns to t
   await page.getByRole('button', { name: 'Delete item' }).click()
   await expect(page).toHaveURL(/\/inventory$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Inventory' })).toBeVisible()
+})
+
+test('a second item with the same name needs a second press', async ({ page }) => {
+  await signInAs(page, 'manager')
+  const name = unique('Double item')
+  await createItem(page, name)
+  await page.goto('/inventory/new')
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.getByText('You already have an item with this name')).toBeVisible()
+  await expect(page.getByRole('link', { name })).toBeVisible()
+  await expect(page).toHaveURL(/\/new$/)
+  await page.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+})
+
+test('an edit form that was open while someone else saved is refused and keeps what was typed', async ({ page }) => {
+  const data = await gearData()
+  const amp = await data.units('Edited amp', 'EA', 1)
+  await signInAs(page, 'manager')
+  await page.goto(`/inventory/${amp.item}`)
+  const dialog = page.getByRole('dialog')
+
+  await unitAction(page, amp.label(1), 'Edit')
+  await dialog.getByLabel('Serial number').fill('SN-1')
+  await data.query("update equipment_units set status = 'out_of_service', condition = 'damaged', notes = 'Fuse blown' where id = $1", [amp.units[0]])
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByLabel('Serial number')).toHaveValue('SN-1')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Leave without saving' }).click()
+  await expect(dialog).toBeHidden()
+
+  await unitAction(page, amp.label(1), 'Edit')
+  await expect(dialog.getByLabel('Notes')).toHaveValue('Fuse blown')
+  await dialog.getByLabel('Serial number').fill('SN-1')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toBeHidden()
+
+  // Saved twice in a row without a reload
+  for (const brand of ['Vox', 'Fender']) {
+    await page.getByRole('button', { name: 'Edit details' }).click()
+    await dialog.getByLabel('Brand').fill(brand)
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const { rows } = await data.query('select i.brand, u.serial_number, u.condition, u.notes from equipment_items i join equipment_units u on u.item_id = i.id where i.id = $1', [amp.item])
+  expect(rows).toEqual([{ brand: 'Fender', serial_number: 'SN-1', condition: 'damaged', notes: 'Fuse blown' }])
+  await data.close()
 })
 
 test('categories can be renamed and deleted', async ({ page }) => {

@@ -31,7 +31,7 @@
     "previous": "Previous",
     "next": "Next",
     "foundMore": "and {count} more",
-    "emptyTitle": "No equipment yet",
+    "emptyTitle": "No gear yet",
     "emptyText": "Add what the company owns: one entry for each kind of gear, such as “SM58 microphone” or “XLR cable 10 m”. You can then put it on events.",
     "noMatchTitle": "Nothing matches",
     "noMatchText": "Check the spelling, or search for fewer words. Archived items have their own list.",
@@ -63,6 +63,8 @@
     "create": "Create item",
     "createAnother": "Create and add another",
     "created": "{name} created",
+    "sameName": "You already have an item with this name",
+    "sameNameText": "More of the same can be added to <item>{name}</item>. If you do want a second item, press the button again.",
     "unitsHint": "The labels are numbered, for example MIC-01, MIC-02. Leave “How many” empty to add units later."
   },
   "problems": {
@@ -71,7 +73,7 @@
     "labelMissing": "Enter a label.",
     "noteMissing": "Say what is wrong or where it is, so that others know.",
     "count": "Enter a whole number from 0 to 100,000.",
-    "tooLong": "This text is too long.",
+    "tooLong": "Use at most {max} characters.",
     "noLabels": "Enter at least one label.",
     "tooManyLabels": "Add at most 500 units at a time."
   },

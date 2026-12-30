@@ -7,7 +7,7 @@
   },
   "problems": {
     "name": "Enter a name.",
-    "tooLong": "This is too long."
+    "tooLong": "Use at most {max} characters."
   },
   "list": {
     "new": "New team",
@@ -39,7 +39,7 @@
   },
   "people": {
     "title": "People",
-    "leaderText": "A leader puts the people of this team on shifts of its events, takes them off, and records their answers. They see these people’s phone numbers, but cannot change events, shifts or equipment.",
+    "leaderText": "A leader puts the people of this team on shifts of its events, takes them off, and records their answers. They see these people’s phone numbers, but cannot change events, shifts or gear.",
     "add": "Add people",
     "addTo": "Add people to {name}",
     "search": "Search by name, phone or email",
@@ -58,6 +58,8 @@
     "remove": "Remove",
     "removeNamed": "Remove {name} from this team",
     "removed": "{name} is no longer in this team",
+    "leaderTitle": "Remove {name}, who leads this team?",
+    "leaderGone": "{name} then no longer leads this team. If you add them back, you have to make them leader again.",
     "lastTitle": "Remove {name} from their last team?",
     "lastText": "{name} is a manager who sees only their teams. Without a team they see no events and no people. Add them to another team, or let them see everything on their own page.",
     "emptyTitle": "Nobody in this team yet",

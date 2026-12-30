@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl'
 import { useState, type ReactNode } from 'react'
 import { DateTimeInput } from '@/components/date-time-input'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -43,6 +44,7 @@ export function TimesForm({ event, start, leftAt, hasOwn, submit, onSubmit, busy
   const [back, setBack] = useState(() => writeLocalTime(start.back, event.timeZone))
   const [tried, setTried] = useState(false)
   const [warned, setWarned] = useState(false)
+  useLeaveQuestion([out, back], !!busy)
   const [typedOut, typedBack] = [read(out, event.timeZone), read(back, event.timeZone)]
   const [outAt, backAt] = [typedOut.at, typedBack.at]
 

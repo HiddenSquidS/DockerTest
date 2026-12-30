@@ -1,11 +1,12 @@
 'use client'
-import { CircleCheck, Clock, Plus, Search, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Clock, Plus, TriangleAlert } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Select } from '@/components/ui/form'
-import { useAction } from '@/components/use-action'
+import { Input, SearchInput, Select } from '@/components/ui/form'
+import { useAction, type Failure } from '@/components/use-action'
 import { useDialog } from '@/features/event-crew/use-dialog'
 import { cn } from '@/lib/cn'
 import { writeLocalTime } from '@/lib/local-time'
@@ -15,18 +16,18 @@ import { LoadError } from './load-error'
 import { usePlanNames } from './plan-names'
 import type { StockItem } from './queries'
 import { Refusal } from './refusal'
-import type { GearTimes } from './schemas'
+import { readQuantity, type GearTimes } from './schemas'
 import type { EventInfo } from './section'
 import type { Added } from './service'
 import { TimesForm } from './times-form'
-import { UnitOptions } from './unit-options'
+import { canTake, UnitOptions } from './unit-options'
 import { useLoad } from './use-load'
 
 const PAGE = 50
 /** On touch screens a focused field opens the keyboard, which hides the list. */
 const hasMouse = () => matchMedia('(pointer: fine)').matches
 
-/** "Add equipment": find an item, see how many are free, add it, find the next. Each item is saved as it is added. */
+/** "Add gear": find an item, see how many are free, add it, find the next. Each item is saved as it is added. */
 export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<string, number> }) {
   const t = useTranslations('gear.picker')
   const timesText = useTranslations('gear.times')
@@ -46,6 +47,10 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
     setTimes(next)
     setChoosingTimes(false)
     stock.load({ eventId: event.id, times: next })
+  }
+  const lookFrom = (next: GearTimes) => {
+    flushSync(() => look(next)) // the search is there again
+    if (hasMouse()) search.current?.focus()
   }
   const start = () => {
     setLast(null)
@@ -76,6 +81,13 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
     if (hasMouse()) search.current?.select()
   }
 
+  // Someone else was faster, so the numbers here are old.
+  const refused = ({ error, details }: Failure) => {
+    setLast(null)
+    const gone = error === 'not_found' || details?.state === 'archived' // the item would go, and what was said about it too
+    if (!gone) void stock.update({ eventId: event.id, times })
+  }
+
   const window = stock.data?.window
   return (
     <Dialog
@@ -88,7 +100,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
       {choosingTimes && window ? (
         <div className="-mx-5 overflow-y-auto px-5 pb-6 sm:-mx-6 sm:px-6">
           <p className="mb-4 text-soft">{t('timesTitle')}</p>
-          <TimesForm event={event} start={window} hasOwn={times !== null} submit={timesText('show')} onSubmit={look} />
+          <TimesForm event={event} start={window} hasOwn={times !== null} submit={timesText('show')} onSubmit={lookFrom} />
         </div>
       ) : (
         <>
@@ -103,18 +115,15 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
           </div>
           {/* Above a phone's keyboard there is little room: only the search stays in place, and the whole sheet scrolls. */}
           <div role="search" className="mb-3 grid grid-cols-[2fr_3fr] gap-2 sm:grid-cols-[1fr_10rem_11rem] short:sticky short:top-0 short:z-10 short:-mx-5 short:mb-0 short:block short:bg-paper short:px-5 short:py-2">
-            <div className="relative col-span-2 sm:col-span-1">
-              <Search aria-hidden className="pointer-events-none absolute top-3 left-3 size-5 text-soft" />
-              <Input
-                ref={search} type="search" autoFocus={open && hasMouse()} aria-label={t('search')} placeholder={t('search')} className="pl-10" value={query}
-                onChange={(e) => { setQuery(e.target.value); setShown(PAGE) }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' && e.key !== 'ArrowDown') return
-                  e.preventDefault()
-                  list.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.select()
-                }}
-              />
-            </div>
+            <SearchInput
+              ref={search} data-autofocus={(open && hasMouse()) || undefined} aria-label={t('search')} placeholder={t('search')} className="col-span-2 sm:col-span-1" value={query}
+              onChange={(e) => { setQuery(e.target.value); setShown(PAGE) }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== 'ArrowDown') return
+                e.preventDefault()
+                list.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.select()
+              }}
+            />
             <Select aria-label={t('group')} className="max-sm:pr-7 max-sm:pl-2 short:hidden" value={group} onChange={(e) => { setGroup(e.target.value); setShown(PAGE) }}>
               <option value="">{t('allGroups')}</option>
               <option value="musical">{t('musical')}</option>
@@ -139,7 +148,7 @@ export function Picker({ event, onEvent }: { event: EventInfo; onEvent: Record<s
               <>
                 <ul ref={list} data-rows className="divide-y divide-line">
                   {matches.slice(0, shown).map((item) => (
-                    <PickerRow key={item.id} item={item} times={times} event={event} onEvent={onEvent[item.id] ?? 0} onAdded={(result) => added(item, result)} onRefused={() => setLast(null)} />
+                    <PickerRow key={item.id} item={item} times={times} event={event} onEvent={onEvent[item.id] ?? 0} onAdded={(result) => added(item, result)} onRefused={refused} />
                   ))}
                 </ul>
                 {matches.length > shown && <Button variant="secondary" className="my-4" onClick={() => setShown(shown + PAGE)}>{t('showMore')}</Button>}
@@ -181,20 +190,30 @@ function LastAdded({ item, result }: { item: StockItem; result: Added }) {
   )
 }
 
-function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: StockItem; times: GearTimes; event: EventInfo; onEvent: number; onAdded: (result: Added) => void; onRefused: () => void }) {
+function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: StockItem; times: GearTimes; event: EventInfo; onEvent: number; onAdded: (result: Added) => void; onRefused: (failure: Failure) => void }) {
   const t = useTranslations('gear.picker')
-  const [quantity, setQuantity] = useState('1')
+  const wrongText = useTranslations('gear')('wrongQuantity')
+  const id = useId()
+  const [typed, setTyped] = useState('1')
+  const quantity = readQuantity(typed)
+  const wrong = typed.trim() !== '' && !quantity
   const [chosen, setChosen] = useState<string[]>([])
   const [choosing, setChoosing] = useState(false)
   const units = useLoad(loadUnits)
   const onDone = (result: Added) => {
-    setQuantity('1')
+    setTyped('1')
     setChosen([])
     setChoosing(false)
     onAdded(result)
   }
-  const add = useAction(addGear, { onDone, onFail: onRefused })
-  const addThese = useAction(addUnits, { onDone, onFail: onRefused })
+  const onFail = (failure: Failure) => {
+    if (choosing) void units.update({ eventId: event.id, itemId: item.id, times })
+    onRefused(failure)
+  }
+  const add = useAction(addGear, { onDone, onFail })
+  const addThese = useAction(addUnits, { onDone, onFail })
+  // Without those that turned out to be taken
+  const possibleUnits = chosen.filter((unitId) => units.data?.some((unit) => unit.id === unitId && canTake(unit, event)))
   const plans = usePlanNames(event.timeZone)(item)
   const about = [item.brand, item.model, item.category].filter(Boolean).join(', ')
   // A tentative event may plan more pieces than there are; units are then chosen one by one.
@@ -202,7 +221,7 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
 
   return (
     <li className="py-3">
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[1fr_auto_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="col-span-2 min-w-0 sm:col-span-1">
           <p className="font-medium wrap-anywhere">{item.name}</p>
           <p className="text-sm leading-5 text-soft">
@@ -225,16 +244,17 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            if (Number(quantity) > 0) add.submit({ eventId: event.id, itemId: item.id, quantity: Number(quantity), times })
+            if (quantity) add.submit({ eventId: event.id, itemId: item.id, quantity, times })
           }}
         >
           <Input
-            inputMode="numeric" maxLength={6} aria-label={t('howMany', { item: item.name })} className="num w-16 text-center" disabled={!possible} value={quantity}
-            onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))} onFocus={(e) => e.target.select()}
+            inputMode="numeric" aria-label={t('howMany', { item: item.name })} aria-invalid={wrong || undefined} aria-describedby={wrong ? id : undefined}
+            className="num w-16 text-center" disabled={!possible} value={typed} onChange={(e) => setTyped(e.target.value)} onFocus={(e) => e.target.select()}
           />
-          <Button type="submit" variant="secondary" aria-label={t('addItem', { item: item.name })} busy={add.busy} disabled={!possible || !Number(quantity)}>{t('addButton')}</Button>
+          <Button type="submit" variant="secondary" aria-label={t('addItem', { item: item.name })} busy={add.busy} disabled={!possible || !quantity}>{t('addButton')}</Button>
         </form>
       </div>
+      {wrong && <p id={id} role="status" className="mt-1.5 text-sm font-medium text-stop-ink sm:text-right">{wrongText}</p>}
       {plans.length > 0 && item.free > 0 && (
         <p className="mt-1.5 flex items-start gap-2 text-sm leading-5 text-wait-ink">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -248,9 +268,9 @@ function PickerRow({ item, times, event, onEvent, onAdded, onRefused }: { item: 
           {!units.error && (units.busy || !units.data) && <p role="status" className="text-soft">{t('loading')}</p>}
           {!units.busy && units.data && (
             <>
-              <UnitOptions units={units.data} event={event} type="checkbox" chosen={chosen} onChange={setChosen} label={t('chooseUnitsOf', { item: item.name })} />
+              <UnitOptions units={units.data} event={event} type="checkbox" chosen={possibleUnits} onChange={setChosen} label={t('chooseUnitsOf', { item: item.name })} />
               <Refusal of={addThese} event={event} className="mt-3" />
-              <Button className="mt-3" busy={addThese.busy} disabled={!chosen.length} onClick={() => addThese.submit({ eventId: event.id, unitIds: chosen, times })}>{t('addChosen', { count: chosen.length })}</Button>
+              <Button className="mt-3" busy={addThese.busy} disabled={!possibleUnits.length} onClick={() => addThese.submit({ eventId: event.id, unitIds: possibleUnits, times })}>{t('addChosen', { count: possibleUnits.length })}</Button>
             </>
           )}
         </div>

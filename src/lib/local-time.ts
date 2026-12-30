@@ -9,13 +9,13 @@ export const localTimeSchema = z.object({
 })
 export type LocalTime = z.infer<typeof localTimeSchema>
 
-/** What a form's date and time say, in words and always with the year: "Sat 9 Jan 2027, 18:00". The day alone without a time. */
+/** What a form's date and time say, in words and always with the year: "Sat 9 Jan 2027 18:00". The day alone without a time. */
 export function typedInWords(local: string): string {
   const [date = '', time = ''] = local.split('T')
   const day = new Date(`${date}T00:00Z`)
   if (!/^[12]\d{3}-/.test(date) || Number.isNaN(day.getTime())) return '' // a year is typed digit by digit: 0002, 0020 ...
   const words = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(day).replace(',', '')
-  return time ? `${words}, ${time}` : words
+  return time ? `${words} ${time}` : words
 }
 
 const YEARS_AHEAD = 10

@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { fullName } from '@/features/people/schemas'
+import { fullName, newPassword } from '@/features/people/schemas'
 import { isPushEndpoint } from '@/lib/push-endpoint'
+import { text } from '@/lib/text'
 
 export const answerSchema = z.object({
   shiftId: z.uuid(),
@@ -13,15 +14,17 @@ export const answerSchema = z.object({
 })
 export type AnswerInput = z.infer<typeof answerSchema>
 
+/** The messages are keys under people.problems. `was`: the details as they were saved when the form was opened (src/lib/unchanged.ts) */
 export const profileSchema = z.object({
+  was: z.object({ fullName: z.string(), phone: z.string().nullable() }),
   fullName,
-  phone: z.string().max(40),
+  phone: text(40),
 })
 export type ProfileInput = z.infer<typeof profileSchema>
 
 export const passwordSchema = z.object({
-  current: z.string().min(1).max(128),
-  next: z.string().max(128),
+  current: z.string().min(1),
+  next: newPassword,
 })
 export type PasswordInput = z.infer<typeof passwordSchema>
 

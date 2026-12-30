@@ -5,7 +5,7 @@ import { saveEvent } from '@/db/save-event'
 import { equipmentItems, equipmentUnits, eventBulkItems, events, eventUnits } from '@/db/schema'
 import { groupBookings, type BookingLine } from '@/features/inventory/bookings'
 import { getItem, listCategories, listItems } from '@/features/inventory/queries'
-import { addUnitsSchema, itemFilterSchema, newItemSchema, setCountSchema, type ItemFilter } from '@/features/inventory/schemas'
+import { addUnitsSchema, editUnitSchema, itemFilterSchema, newCategorySchema, newItemSchema, setCountSchema, type ItemFilter } from '@/features/inventory/schemas'
 import * as service from '@/features/inventory/service'
 import { type AppError, toAppError } from '@/lib/errors'
 import type { Member } from '@/lib/permissions'
@@ -20,6 +20,10 @@ beforeAll(async () => {
 })
 
 const details = { name: 'Vox AC30', itemGroup: 'musical' as const, categoryId: null, newCategory: null, brand: null, model: null, notes: null }
+/** Many items here have the same name, which the form asks about. */
+const createItem = (m: Member, input: Parameters<typeof service.createItem>[1]) => service.createItem(m, { sameName: true, ...input })
+const { newCategory: _, ...savedItem } = details
+const savedUnit = { assetLabel: 'x', serialNumber: null, condition: 'good' as const, notes: null, status: 'in_service' as const }
 const filter = (over: Partial<Record<keyof ItemFilter, string>> = {}) => itemFilterSchema.parse(over)
 const refusal = (p: Promise<unknown>): Promise<AppError> => p.then(() => { throw new Error('was not refused') }, toAppError)
 const label = () => `L-${randomUUID().slice(0, 8)}`
@@ -50,15 +54,15 @@ describe('who may do it', () => {
     const theirs = { units: await b.unitItem('Theirs', 1), bulk: await b.bulkItem(), category: await service.createCategory(b.owner, { name: 'Theirs' }) }
     const mine = await a.unitItem('Mine', 1)
     const calls = (item: string, bulk: string, unit: string, category: string): [string, (m: Member) => Promise<unknown>][] => [
-      ['updateItem', (m) => service.updateItem(m, { id: item, ...details })],
+      ['updateItem', (m) => service.updateItem(m, { id: item, was: savedItem, ...details })],
       ['changeTracking', (m) => service.changeTracking(m, { id: item, tracking: 'bulk', quantity: 3 })],
       ['setCount', (m) => service.setCount(m, { id: bulk, quantity: 3 })],
       ['archiveItem', (m) => service.archiveItem(m, { id: item })],
       ['restoreItem', (m) => service.restoreItem(m, { id: item })],
       ['addUnits', (m) => service.addUnits(m, { itemId: item, units: [{ assetLabel: label(), serialNumber: null }] })],
-      ['updateUnit', (m) => service.updateUnit(m, { id: unit, assetLabel: label(), serialNumber: null, condition: 'good', notes: null })],
-      ['takeOutOfService', (m) => service.takeOutOfService(m, { id: unit, condition: 'good', notes: 'x' })],
-      ['returnToService', (m) => service.returnToService(m, { id: unit, condition: 'good', notes: null })],
+      ['updateUnit', (m) => service.updateUnit(m, { id: unit, assetLabel: label(), serialNumber: null, condition: 'good', notes: null, was: savedUnit })],
+      ['takeOutOfService', (m) => service.takeOutOfService(m, { id: unit, condition: 'good', notes: 'x', was: savedUnit })],
+      ['returnToService', (m) => service.returnToService(m, { id: unit, condition: 'good', notes: null, was: savedUnit })],
       ['retireUnit', (m) => service.retireUnit(m, { id: unit })],
       ['deleteUnit', (m) => service.deleteUnit(m, { id: unit })],
       ['deleteItem', (m) => service.deleteItem(m, { id: item })],
@@ -66,8 +70,8 @@ describe('who may do it', () => {
       ['deleteCategory', (m) => service.deleteCategory(m, { id: category })],
     ]
     for (const [name, call] of calls(theirs.units.id, theirs.bulk.id, theirs.units.units[0]!.id, theirs.category.id)) expect([name, (await refusal(call(owner))).code]).toEqual([name, 'not_found'])
-    expect((await refusal(service.createItem(owner, { ...details, tracking: 'individual', categoryId: theirs.category.id }))).code).toBe('not_found')
-    expect((await refusal(service.updateItem(owner, { id: mine.id, ...details, categoryId: theirs.category.id }))).code).toBe('not_found')
+    expect((await refusal(createItem(owner, { ...details, tracking: 'individual', categoryId: theirs.category.id }))).code).toBe('not_found')
+    expect((await refusal(service.updateItem(owner, { id: mine.id, was: { ...savedItem, name: 'Mine' }, ...details, categoryId: theirs.category.id }))).code).toBe('not_found')
     expect(await getItem(owner, theirs.units.id)).toBeNull()
     expect(await getItem(owner, 'no-id')).toBeNull()
     expect((await listItems(owner, filter({ q: 'Theirs' }))).total).toBe(0)
@@ -76,7 +80,7 @@ describe('who may do it', () => {
 
     const employee = (await a.person()).member
     const reads: [string, (m: Member) => Promise<unknown>][] = [
-      ['createItem', (m) => service.createItem(m, { ...details, tracking: 'individual' })],
+      ['createItem', (m) => createItem(m, { ...details, tracking: 'individual' })],
       ['createCategory', (m) => service.createCategory(m, { name: label() })],
       ['listItems', (m) => listItems(m, filter())], ['getItem', (m) => getItem(m, mine.id)], ['listCategories', (m) => listCategories(m)],
     ]
@@ -86,7 +90,7 @@ describe('who may do it', () => {
     for (const [name, call] of all) expect([name, (await refusal((async () => call(employee))())).code]).toEqual([name, 'forbidden'])
 
     const manager = (await a.person({ role: 'manager' })).member
-    const { id } = await service.createItem(manager, { ...details, tracking: 'bulk', quantity: 4 })
+    const { id } = await createItem(manager, { ...details, tracking: 'bulk', quantity: 4 })
     await service.setCount(manager, { id, quantity: 5 })
     expect((await getItem(manager, id))!.bulkQuantity).toBe(5)
   })
@@ -102,14 +106,50 @@ describe('items', () => {
     for (const quantity of ['0', '100000']) expect(setCountSchema.safeParse({ id: randomUUID(), quantity }).success).toBe(true)
   })
 
+  test('a name that nobody can see is no name, and a text that is too long says how long it may be', () => {
+    const problem = (result: { error?: { issues: { message: string }[] } }) => result.error?.issues.map((i) => i.message)
+    const form = { ...details, categoryId: '', newCategory: '', brand: '', model: '', notes: '', tracking: 'individual' }
+    for (const name of ['\u200B', '\u200B\u200B', '\0', ' \u00AD ']) {
+      expect(problem(newItemSchema.safeParse({ ...form, name }))).toEqual(['nameMissing'])
+      expect(problem(newCategorySchema.safeParse({ name }))).toEqual(['categoryMissing'])
+      expect(problem(addUnitsSchema.safeParse({ itemId: randomUUID(), units: [{ assetLabel: name, serialNumber: '' }] }))).toEqual(['labelMissing'])
+    }
+    expect(newItemSchema.parse({ ...form, name: 'SM\0 58' }).name).toBe('SM 58')
+    expect(problem(newItemSchema.safeParse({ ...form, name: 'x'.repeat(201), notes: 'x'.repeat(5001) }))).toEqual(['tooLong:200', 'tooLong:5000'])
+    expect(problem(editUnitSchema.safeParse({ ...savedUnit, id: randomUUID(), serialNumber: '', notes: '', assetLabel: 'x'.repeat(101), was: savedUnit }))).toEqual(['tooLong:100'])
+  })
+
+  test('a second item with the same name is only made once the person has seen that there is one', async () => {
+    const c = await makeCompany()
+    const item = { ...details, name: 'XLR 10 m', tracking: 'individual' as const }
+    const { id } = await service.createItem(c.owner, item)
+    expect(await refusal(service.createItem(c.owner, { ...item, name: 'xlr 10 M' }))).toMatchObject({ code: 'item_exists', details: { id, name: 'XLR 10 m' } })
+    expect((await listItems(c.owner, filter())).total).toBe(1)
+    const { id: second } = await service.createItem(c.owner, { ...item, sameName: true })
+    // An archived one is often replaced by one with the same name.
+    for (const old of [id, second]) await service.archiveItem(c.owner, { id: old })
+    await service.createItem(c.owner, item)
+  })
+
+  test('two people edit the same item: the second is asked to reload, and nothing is lost', async () => {
+    const { id } = await createItem(owner, { ...details, tracking: 'individual' })
+    const form = { ...details, id, was: savedItem }
+    const saves = [{ ...form, notes: 'Hums' }, { ...form, brand: 'Vox' }].map((input) => service.updateItem(owner, input).then(() => 'saved', (e) => toAppError(e).code))
+    expect((await Promise.all(saves)).sort()).toEqual(['reload', 'saved'])
+    // Going on from what was saved works, also with the same form again.
+    const saved = await service.updateItem(owner, { ...details, id, was: (await itemNow(id))!, notes: 'Hums' })
+    await service.updateItem(owner, { ...details, id, was: saved, notes: 'Hums', brand: 'Vox' })
+    expect(await itemNow(id)).toMatchObject({ notes: 'Hums', brand: 'Vox' })
+  })
+
   test('an item and its units are created together, or not at all', async () => {
     const [first, taken] = [label(), label()]
     const unit = (assetLabel: string) => ({ assetLabel, serialNumber: null })
     const item = { ...details, name: `Kit ${first}`, tracking: 'individual' as const }
-    const { id } = await service.createItem(owner, { ...item, units: [unit(first), unit(taken)] })
+    const { id } = await createItem(owner, { ...item, units: [unit(first), unit(taken)] })
     expect((await getItem(owner, id))!.units.map((u) => u.assetLabel).sort()).toEqual([first, taken].sort())
     const other = { ...item, name: `Other ${first}`, newCategory: `New ${first}` }
-    expect((await refusal(service.createItem(owner, { ...other, units: [unit(label()), unit(taken)] }))).code).toBe('label_taken')
+    expect((await refusal(createItem(owner, { ...other, units: [unit(label()), unit(taken)] }))).code).toBe('label_taken')
     expect((await listItems(owner, filter({ q: other.name }))).total).toBe(0)
     expect((await listCategories(owner)).map((c) => c.name)).not.toContain(other.newCategory)
   })
@@ -201,7 +241,7 @@ describe('units', () => {
     expect(addUnitsSchema.safeParse({ itemId: item.id, units: [] }).success).toBe(false)
 
     const [first] = (await getItem(owner, item.id))!.units
-    const edit = { id: first!.id, serialNumber: 'SN-9', condition: 'worn' as const, notes: 'Dent' }
+    const edit = { id: first!.id, serialNumber: 'SN-9', condition: 'worn' as const, notes: 'Dent', was: (await unitNow(first!.id))! }
     expect((await refusal(service.updateUnit(owner, { ...edit, assetLabel: first!.assetLabel === l1 ? l2 : l1 }))).code).toBe('label_taken')
     await service.updateUnit(owner, { ...edit, assetLabel: first!.assetLabel.toLowerCase() }) // its own label is not taken
     expect(await unitNow(first!.id)).toMatchObject({ serialNumber: 'SN-9', condition: 'worn', notes: 'Dent', status: 'in_service' })
@@ -223,12 +263,27 @@ describe('units', () => {
     const item = await a.unitItem('Mixer', 1)
     const unit = item.units[0]!.id
     const event = await bookedEvent(a, [unit])
-    await service.takeOutOfService(owner, { id: unit, condition: 'damaged', notes: 'At the repair shop' })
+    await service.takeOutOfService(owner, { id: unit, condition: 'damaged', notes: 'At the repair shop', was: (await unitNow(unit))! })
     expect(await unitNow(unit)).toMatchObject({ status: 'out_of_service', condition: 'damaged', notes: 'At the repair shop' })
     expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ eventId: event.id, state: 'out_of_service' }])
-    await service.returnToService(owner, { id: unit, condition: 'good', notes: null })
+    await service.returnToService(owner, { id: unit, condition: 'good', notes: null, was: (await unitNow(unit))! })
     expect((await getItem(owner, item.id))!.bookings).toMatchObject([{ state: 'in_service' }])
     expect(await unitNow(unit)).toMatchObject({ status: 'in_service', notes: null })
+  })
+
+  test('a form that was opened before a unit broke does not put back the old condition and note', async () => {
+    const { id } = (await a.unitItem('PAR light', 1)).units[0]!
+    const was = (await unitNow(id))!
+    const { assetLabel } = was
+    const broken = { condition: 'damaged' as const, notes: 'Fuse blown, at the repair shop' }
+    await service.takeOutOfService(owner, { id, was, ...broken })
+    const code = async (run: Promise<unknown>) => (await refusal(run)).code
+    expect(await code(service.updateUnit(owner, { id, was, assetLabel, serialNumber: 'SN9', condition: 'good', notes: null }))).toBe('reload')
+    expect(await code(service.takeOutOfService(owner, { id, was, condition: 'good', notes: 'Missing' }))).toBe('reload')
+    expect(await code(service.returnToService(owner, { id, was: { ...was, status: 'out_of_service' }, condition: 'good', notes: null }))).toBe('reload')
+    expect(await unitNow(id)).toMatchObject({ ...broken, serialNumber: null, status: 'out_of_service' })
+    await service.updateUnit(owner, { id, was: (await unitNow(id))!, assetLabel, serialNumber: 'SN9', ...broken })
+    expect(await unitNow(id)).toMatchObject({ ...broken, serialNumber: 'SN9', status: 'out_of_service' })
   })
 
   test('retiring is refused with the events; a line that has ended does not prevent it, nor do tentative events', async () => {
@@ -243,7 +298,7 @@ describe('units', () => {
     await setStatus(a, event.id, 'cancelled')
     await service.retireUnit(owner, { id: unit })
     expect((await unitNow(unit))!.status).toBe('retired')
-    await service.returnToService(owner, { id: unit, condition: 'good', notes: null }) // retired by mistake
+    await service.returnToService(owner, { id: unit, condition: 'good', notes: null, was: (await unitNow(unit))! }) // retired by mistake
   })
 
   test('retire, archive and delete against a confirmation at the same moment: never both', async () => {
@@ -333,10 +388,10 @@ test('categories: no doubles, rename, and deleting one keeps its items', async (
   const c = await makeCompany()
   const cables = await service.createCategory(c.owner, { name: 'Cables' })
   expect((await refusal(service.createCategory(c.owner, { name: 'cables' }))).code).toBe('category_taken')
-  const { id } = await service.createItem(c.owner, { ...details, categoryId: cables.id, tracking: 'individual' })
+  const { id } = await createItem(c.owner, { ...details, categoryId: cables.id, tracking: 'individual' })
   await service.renameCategory(c.owner, { id: cables.id, name: 'Leads' })
   // made while saving an item; a name that exists already means that category, also for two people at once
-  const made = await Promise.all(['leads', 'Mixers', 'MIXERS'].map((newCategory) => service.createItem(c.owner, { ...details, newCategory, tracking: 'individual' })))
+  const made = await Promise.all(['leads', 'Mixers', 'MIXERS'].map((newCategory) => createItem(c.owner, { ...details, newCategory, tracking: 'individual' })))
   const [one, two] = await Promise.all(made.slice(1).map((i) => getItem(c.owner, i.id)))
   expect(one!.categoryId).toBe(two!.categoryId)
   expect((await listCategories(c.owner)).map((x) => [x.name.toLowerCase(), x.items])).toEqual([['leads', 2], ['mixers', 2]])
@@ -348,10 +403,10 @@ describe('finding items (FR-INV-5)', () => {
   test('by name, brand, model, label and serial number, and with filters', async () => {
     const c = await makeCompany()
     const mics = await service.createCategory(c.owner, { name: 'Microphones' })
-    const sm58 = await service.createItem(c.owner, { ...details, name: 'Vocal mic', brand: 'Shure', model: 'SM58', categoryId: mics.id, tracking: 'individual' })
+    const sm58 = await createItem(c.owner, { ...details, name: 'Vocal mic', brand: 'Shure', model: 'SM58', categoryId: mics.id, tracking: 'individual' })
     await service.addUnits(c.owner, { itemId: sm58.id, units: [{ assetLabel: 'V-01', serialNumber: 'XK4471' }, { assetLabel: 'V-02', serialNumber: null }, { assetLabel: 'V-03', serialNumber: null }] })
-    const amp = await service.createItem(c.owner, { ...details, name: '100% valve amp', tracking: 'individual' })
-    const cable = await service.createItem(c.owner, { ...details, name: 'Кабел 10 м', itemGroup: 'miscellaneous', tracking: 'bulk', quantity: 60 })
+    const amp = await createItem(c.owner, { ...details, name: '100% valve amp', tracking: 'individual' })
+    const cable = await createItem(c.owner, { ...details, name: 'Кабел 10 м', itemGroup: 'miscellaneous', tracking: 'bulk', quantity: 60 })
     const find = async (over: Parameters<typeof filter>[0]) => (await listItems(c.owner, filter(over))).items.map((i) => i.id)
 
     expect(await find({ q: 'shure sm58' })).toEqual([sm58.id])
@@ -365,13 +420,14 @@ describe('finding items (FR-INV-5)', () => {
     expect(await find({ category: mics.id })).toEqual([sm58.id])
 
     const [v1, v2] = (await getItem(c.owner, sm58.id))!.units
-    await service.takeOutOfService(c.owner, { id: v1!.id, condition: 'good', notes: 'Missing' })
+    await service.takeOutOfService(c.owner, { id: v1!.id, condition: 'good', notes: 'Missing', was: v1! })
     await service.retireUnit(c.owner, { id: v2!.id })
     expect((await listItems(c.owner, filter({ status: 'out_of_service' }))).items).toMatchObject([{ id: sm58.id, units: 2, outOfService: 1, retired: 1 }])
     await service.archiveItem(c.owner, { id: sm58.id })
     expect(await find({})).toEqual([amp.id, cable.id])
     expect(await find({ archived: '1' })).toEqual([sm58.id])
     expect(filter({ group: 'x', page: '-2', category: 'y' })).toEqual({ q: '', page: 1 })
+    expect(await find({ q: '\0' })).toEqual([amp.id, cable.id]) // a damaged address
   })
 
   test('2,000 items stay fast, and no item is missing or shown twice between pages', async () => {

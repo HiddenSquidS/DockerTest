@@ -1,6 +1,7 @@
 'use client'
 import { useTranslations } from 'next-intl'
 import { useState, type FormEvent } from 'react'
+import { useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Actions, ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Notice } from '@/components/ui/feedback'
@@ -27,6 +28,7 @@ function CountForm({ value, label, hint, submit, done, run, onClose }: {
   const common = useTranslations('common')
   const [quantity, setQuantity] = useState(value)
   const save = useAction(run, { done, onDone: onClose })
+  useLeaveQuestion(quantity, save.busy)
   const refused = save.failure?.error === 'bulk_not_enough' ? (save.failure.details as { minimum: number; bookings: BookingLine[] } | undefined) : undefined
   const send = (e: FormEvent) => {
     e.preventDefault()

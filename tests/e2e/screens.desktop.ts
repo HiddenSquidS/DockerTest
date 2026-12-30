@@ -79,7 +79,7 @@ test('a tap beside a dialog closes it only while nothing was typed', async ({ pa
   // Looking for something is no change
   await crewSection(page).getByRole('button', { name: 'Add shift' }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Add equipment' }).click()
+  await page.getByRole('button', { name: 'Add gear' }).click()
   await dialog.getByRole('searchbox').fill('mic')
   await dialog.getByLabel('Group').selectOption('Musical')
   await page.mouse.click(5, 5)

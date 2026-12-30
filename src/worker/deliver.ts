@@ -3,8 +3,8 @@ import { pushSubscriptions } from '@/db/schema'
 import { rows, withCompany, type Tx } from '@/db/with-company'
 import { errorFields, log } from '@/lib/log'
 import type { Channel, Outcome } from '@/channels/outcome'
-import { headline, namedIn, type Message } from '@/messages/message'
-import { namedInSms, smsKinds } from '@/messages/sms'
+import { namedIn, type Message } from '@/messages/message'
+import { namedInSms } from '@/messages/sms'
 import { readMessage } from './read-message'
 
 /** `ended`: push devices that no longer exist */
@@ -13,7 +13,7 @@ export type Senders = Record<Channel, Sender>
 /** `told`: what the person knows now, if it was sent (app.untold) */
 type Done = { outcome: Outcome; ended?: string[]; told?: { until: string; shifts: string[]; place: boolean } }
 
-type Claimed = { id: string; attempts: number; last_error: string | null; expired: boolean }
+type Claimed = { id: string; employee_id: string; event_id: string; attempts: number; last_error: string | null; expired: boolean }
 
 const MINUTES = [1, 2, 5, 15, 30] // then every hour, until the message is 24 hours old
 
@@ -32,6 +32,8 @@ export async function deliverOne(companyId: string, channel: Channel, senders: S
       const row: Claimed | undefined = claimed ? await claimAgain(tx, claimed.id, channel) : await claimNext(tx, channel)
       if (!row) return
       claimed = row
+      // One text at a time for each person, event and channel: the next one leaves out what this one says.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`message ${channel} ${row.employee_id} ${row.event_id}`}, 0))`)
       done ??= await decide(tx, row, channel, senders)
       await store(tx, row, channel, done)
     })
@@ -52,10 +54,10 @@ const claimNext = async (tx: Tx, channel: Channel) =>
   (
     await rows<Claimed>(
       tx,
-      sql`select d.notification_id as id, d.attempts, d.last_error, n.created_at < now() - interval '24 hours' as expired
+      sql`select d.notification_id as id, n.employee_id, n.event_id, d.attempts, d.last_error, n.created_at < now() - interval '24 hours' as expired
           from notification_deliveries d join notifications n on n.id = d.notification_id
           where d.status = 'pending' and d.channel = ${channel} and d.next_attempt_at <= now()
-          order by d.next_attempt_at limit 1 for update of d skip locked`,
+          order by d.next_attempt_at, n.created_at limit 1 for update of d skip locked`,
     )
   )[0]
 
@@ -63,24 +65,24 @@ const claimAgain = async (tx: Tx, id: string, channel: Channel) =>
   (
     await rows<Claimed>(
       tx,
-      sql`select d.notification_id as id, d.attempts, d.last_error, n.created_at < now() - interval '24 hours' as expired
+      sql`select d.notification_id as id, n.employee_id, n.event_id, d.attempts, d.last_error, n.created_at < now() - interval '24 hours' as expired
           from notification_deliveries d join notifications n on n.id = d.notification_id
           where d.notification_id = ${id} and d.status = 'pending' and d.channel = ${channel} for update of d`,
     )
   )[0]
 
 async function decide(tx: Tx, row: Claimed, channel: Channel, senders: Senders): Promise<Done> {
-  const message = await readMessage(tx, row.id)
+  const message = await readMessage(tx, row.id, channel)
   const skip = (code: string) => ({ outcome: { result: 'skipped', code } as const })
-  if (!message.changes.length) return skip('outdated')
+  // An earlier try that got no answer may have arrived: what comes later has to know.
+  if (!message.changes.length) return skip(row.last_error?.endsWith('_unknown') ? 'outdated_unknown' : 'outdated')
   if (!message.person.isActive) return skip('inactive')
   if (row.expired) return { outcome: { result: 'rejected', code: 'expired' } }
   if (channel === 'email' && !message.person.email) return skip('no_address')
   if (channel === 'push' && !message.person.devices.length) return skip('no_device')
   if (channel === 'sms') {
     if (!message.person.phone) return skip('no_address')
-    // What made it urgent is no longer true, and the rest does not justify an SMS (BR-17).
-    if (!(smsKinds as readonly string[]).includes(headline(message).kind)) return skip('outdated')
+    if (!message.isUrgent) return skip('outdated') // what made it urgent is no longer true (BR-17)
   }
   const names = { email: () => ({ shifts: message.changes.map((c) => c.shiftId), place: true }), push: () => namedIn(message), sms: () => namedInSms(message) }[channel]()
   return Object.assign(await senders[channel](message), { told: { until: message.upTo, ...names } })

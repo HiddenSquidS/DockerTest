@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page'
@@ -17,7 +18,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const setup = await getSetup(member)
   return (
     <>
-      <PageHeader title={common('nav.home')} actions={setup.anyEvent && <ButtonLink href="/events/new">{t('plan')}</ButtonLink>}>
+      <PageHeader title={common('nav.home')} actions={setup.anyEvent && <ButtonLink href="/events/new"><Plus aria-hidden />{t('plan')}</ButtonLink>}>
         {formatDay(new Date(), setup.timeZone)}
       </PageHeader>
       {member.onlyTeams?.length === 0 ? (

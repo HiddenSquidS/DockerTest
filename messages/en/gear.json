@@ -1,16 +1,21 @@
 {
-  "title": "Equipment",
+  "title": "Gear",
   "eventTimes": "Out {times}",
   "eventTimesMostly": "Out {times}, except where own times are shown",
   "change": "Change",
   "changeItem": "Change {item}",
+  "wrongQuantity": "Enter a whole number from 1 to 100,000.",
   "empty": {
-    "title": "No equipment yet",
+    "title": "No gear yet",
     "text": "Add what this event needs. For every item you see how many are free at the event’s times.",
-    "readOnly": "No equipment was on this event."
+    "readOnly": "No gear was on this event."
   },
   "line": {
     "ownTimes": "Own times",
+    "eventTimes": "Event’s times",
+    "showAll": "Show all {count, number}",
+    "showAllOf": "Show all {count, number} of {item}",
+    "showFewer": "Show fewer",
     "outside": "outside the event’s times",
     "alreadyBack": "already back",
     "backSince": "Back since {time}",
@@ -56,7 +61,7 @@
     "saved": "Times saved"
   },
   "picker": {
-    "title": "Add equipment",
+    "title": "Add gear",
     "window": "Gear times: {times}",
     "changeTimes": "Other times",
     "timesTitle": "When does this gear go out and come back?",
@@ -85,7 +90,7 @@
     "none": "Nothing matches.",
     "noneText": "Try fewer letters, or another group or category.",
     "noItems": "The inventory is empty",
-    "noItemsText": "Add your equipment to the inventory first. Then you can plan it here.",
+    "noItemsText": "Add your gear to the inventory first. Then you can plan it here.",
     "toInventory": "Go to the inventory",
     "count": "{count, plural, one {# item} other {# items}}",
     "showMore": "Show more",

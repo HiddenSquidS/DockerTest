@@ -21,16 +21,22 @@ const states = [
   ['notAsked', 'tentative-fill'],
 ] as const
 
-/** How a crew stands: one strip of tape per person, and the same in words. */
+/** More pieces than this are too thin to see, and the gaps alone would be wider than the strip. */
+const PIECES = 32
+
+/** How a crew stands: one strip of tape per person, or for a large crew one per answer, and the same in words. */
 export function CrewStrip({ counts, t, className }: { counts: CrewCounts; t: ReturnType<typeof useTranslations<'crew'>>; className?: string }) {
   const present = states.filter(([key]) => counts[key] > 0)
   if (!present.length) return <p className={cn('text-soft', className)}>{t('counts.nobody')}</p>
+  const each = present.reduce((sum, [key]) => sum + counts[key], 0) <= PIECES
   return (
     <div className={className}>
       <div aria-hidden className="mb-1 flex h-2 max-w-48 gap-0.5">
-        {present.flatMap(([key, look]) => Array.from({ length: counts[key] }, (_, i) => <span key={`${key}${i}`} className={cn('h-1.5 min-w-0 flex-1 self-center rounded-full', look)} />))}
+        {present.flatMap(([key, look]) => Array.from({ length: each ? counts[key] : 1 }, (_, i) => (
+          <span key={`${key}${i}`} style={{ flexGrow: each ? 1 : counts[key] }} className={cn('h-1.5 min-w-1 basis-0 self-center rounded-full', look)} />
+        )))}
       </div>
-      <p className="num text-soft">{present.map(([key], i) => <Fragment key={key}>{i > 0 && ', '}<span className="whitespace-nowrap">{t(`counts.${key}`, { count: counts[key] })}</span></Fragment>)}</p>
+      <p className="num text-soft">{present.map(([key], i) => <Fragment key={key}>{i > 0 && ' '}<span className="inline-block">{t(`counts.${key}`, { count: counts[key] })}{i < present.length - 1 && ','}</span></Fragment>)}</p>
     </div>
   )
 }

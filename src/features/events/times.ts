@@ -33,6 +33,13 @@ const passed = (at: string, now: Date) => new Date(at) <= now
 const written = (at: string, timeZone: string) => writeLocalTime(new Date(at), timeZone)
 export const sameTime = (a: LocalTime, b: LocalTime) => a.local === b.local && a.which === b.which
 
+/** A year is typed digit by digit: 0002, 0020 ... Until it has four, the date is not chosen yet. */
+export const isWhole = (at: LocalTime) => /^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d$/.test(at.local)
+function readTyped(at: LocalTime, timeZone: string): Date {
+  if (!isWhole(at)) throw new AppError('invalid')
+  return readLocalTime(at, timeZone)
+}
+
 /** "out": left, not back yet. "over": back, or the shift has ended. "started": a shift that is running. */
 export type Happened = 'out' | 'started' | 'over'
 export function happened(item: Pick<PlanItem, 'kind' | 'from' | 'to'>, now: Date): Happened | null {
@@ -127,7 +134,7 @@ export function readTimes(was: EventTimes, input: TimesInput, now: Date): { chan
   const read = (saved: string, value: LocalTime, at: Omit<Problem, 'code'>): Date | undefined => {
     if (sameTime(value, written(saved, input.timeZone))) return undefined
     try {
-      return readLocalTime(value, input.timeZone)
+      return readTyped(value, input.timeZone)
     } catch (error) {
       problems.push({ ...at, code: error instanceof AppError ? error.code : 'invalid' })
       return undefined
@@ -198,7 +205,7 @@ export function readNewTimes(input: NewTimes, company: { prepMinutes: number; re
   const problems: Problem[] = []
   const read = (key: EventKey, value: LocalTime | null) => {
     try {
-      return value && readLocalTime(value, input.timeZone)
+      return value && readTyped(value, input.timeZone)
     } catch (error) {
       problems.push({ key, code: error instanceof AppError ? error.code : 'invalid' })
       return null

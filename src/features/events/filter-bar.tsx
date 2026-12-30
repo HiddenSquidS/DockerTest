@@ -1,26 +1,28 @@
 'use client'
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
 import Link from '@/components/link'
 import { Loading } from '@/components/loading'
-import { Button, ButtonLink } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/form'
+import { ButtonLink } from '@/components/ui/button'
+import { SearchInput, Select } from '@/components/ui/form'
 import { useFilter } from '@/components/use-filter'
+import { useTypedSearch } from '@/components/use-typed-search'
 import { cn } from '@/lib/cn'
+import { cleanText } from '@/lib/text'
 import type { Team } from '@/features/teams/queries'
 import { eventsHref, shiftMonth, type EventsFilter } from './filter'
 
-const Context = createContext<{ shown: EventsFilter; choose: (change: Partial<EventsFilter>) => void } | null>(null)
+const Context = createContext<{ shown: EventsFilter; choose: (change: Partial<EventsFilter>, how?: 'push' | 'replace') => void } | null>(null)
 const useShown = () => useContext(Context)!
 
 /** Around the events page. What is chosen inside adds up, also before the page for the first choice has come. */
 export function FilterScope({ filter, children }: { filter: EventsFilter; children: ReactNode }) {
   const router = useRouter()
-  const { shown, choose, opening } = useFilter(filter, (next) => router.push(eventsHref(next)))
+  const { shown, choose, opening } = useFilter(filter, (next, how) => router[how](eventsHref(next)))
   return (
-    <Context value={{ shown, choose: (change) => choose({ page: 1, ...change }) }}>
+    <Context value={{ shown, choose: (change, how) => choose({ page: 1, ...change }, how) }}>
       {children}
       {opening && <Loading />}
     </Context>
@@ -41,9 +43,9 @@ export function Views() {
   const { shown } = useShown()
   const choice = useChoice()
   return (
-    <nav aria-label={t('label')} className="flex w-full gap-1 rounded-control bg-floor p-1 sm:w-auto">
+    <nav aria-label={t('label')} className="flex w-full flex-wrap gap-1 rounded-control bg-floor p-1 sm:w-auto">
       {(['upcoming', 'past', 'month'] as const).map((view) => (
-        <Link key={view} {...choice({ view })} aria-current={shown.view === view ? 'page' : undefined} className={cn('grid min-h-8 flex-1 place-items-center rounded-input border border-transparent px-4 text-sm font-medium text-soft hover:text-ink pointer-coarse:min-h-11', shown.view === view && 'border-line bg-paper text-ink shadow-button')}>
+        <Link key={view} {...choice({ view })} aria-current={shown.view === view ? 'page' : undefined} className={cn('flex min-h-8 flex-1 items-center justify-center rounded-input border border-transparent px-[min(1rem,5vw)] text-sm font-medium text-soft hover:text-ink pointer-coarse:min-h-11', shown.view === view && 'border-line bg-paper text-ink shadow-button')}>
           {t(view)}
         </Link>
       ))}
@@ -54,16 +56,15 @@ export function Views() {
 export function EventSearch() {
   const t = useTranslations('events.search')
   const { shown, choose } = useShown()
-  const [typed, setTyped] = useState<string | null>(null) // until it is sent; otherwise the field follows the address
+  const { text, type, stop } = useTypedSearch(shown.search, (search) => choose({ search }, 'replace'))
   return (
-    <form role="search" className="flex w-full gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); choose({ search: (typed ?? shown.search).trim() }); setTyped(null) }}>
+    <form role="search" className="w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); stop(); choose({ search: cleanText(text) }, 'replace') }}>
       {/* For a form that is sent before the page's scripts run */}
       {shown.view !== 'upcoming' && <input type="hidden" name="view" value={shown.view} />}
       {shown.view === 'month' && shown.month && <input type="hidden" name="month" value={shown.month} />}
       {shown.cancelled && <input type="hidden" name="cancelled" value="1" />}
       {shown.team && <input type="hidden" name="team" value={shown.team} />}
-      <Input type="search" name="q" maxLength={100} value={typed ?? shown.search} onChange={(e) => setTyped(e.target.value)} aria-label={t('label')} placeholder={t('label')} className="sm:w-72" />
-      <Button type="submit" variant="secondary" className="px-3 pointer-coarse:min-w-11" aria-label={t('submit')}><Search aria-hidden /></Button>
+      <SearchInput name="q" maxLength={100} value={text} onChange={(e) => type(e.target.value)} aria-label={t('label')} placeholder={t('label')} />
     </form>
   )
 }
@@ -84,7 +85,7 @@ export function ShowCancelled() {
   const { shown } = useShown()
   const choice = useChoice()
   return (
-    <Link {...choice({ cancelled: !shown.cancelled })} className="inline-flex tap items-center font-medium text-blue hover:underline">
+    <Link {...choice({ cancelled: !shown.cancelled })} className="inline-flex tap items-center font-medium text-blue hover:underline print:hidden">
       {t(shown.cancelled ? 'hideCancelled' : 'showCancelled')}
     </Link>
   )

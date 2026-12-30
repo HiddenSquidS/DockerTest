@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { allSaved, useLeaveQuestion } from '@/components/leave'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { Panel, SectionHeader } from '@/components/ui/page'
@@ -24,11 +25,13 @@ type Run<I, T> = (input: I & { allowed: string[]; asOf: Date }) => Promise<Actio
 /**
  * Asks the server what saving `input` would do whenever it changes, and saves it. `input` is null while there is
  * nothing to save or something to correct. Overlaps on the screen are sent along as allowed. `clock` is the server's
- * time the form goes by; every answer sets it, so that gear that has left meanwhile is treated as such.
+ * time the form goes by; every answer sets it, so that gear that has left meanwhile is treated as such. `typed` is all
+ * that the person can change in the form.
  */
-export function useSaveTimes<I extends object>({ eventId, clock, input, look, save, done }: {
+export function useSaveTimes<I extends object>({ eventId, clock, typed, input, look, save, done }: {
   eventId: string
   clock: [Date, (now: Date) => void]
+  typed: unknown
   input: I | null
   look: Run<I, TimesPreview>
   save: Run<I, { told: number }>
@@ -42,12 +45,14 @@ export function useSaveTimes<I extends object>({ eventId, clock, input, look, sa
   const saving = useAction(save, {
     onDone: ({ told }) => {
       toast.success(done(told))
+      allSaved()
       router.push(`/events/${eventId}`)
     },
     onFail: ({ error, details }) => {
       if (error === 'gear_just_left') setNow(details!.now as Date)
     },
   })
+  useLeaveQuestion(typed, saving.busy)
   useEffect(() => {
     if (!key) return
     let stale = false

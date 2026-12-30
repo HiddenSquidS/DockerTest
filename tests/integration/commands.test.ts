@@ -150,13 +150,14 @@ test('change-login-email: signs in with the new address and the same password', 
   const next = `moved-${p.id}@example.com`
   expect(command('change-login-email', [email, next, 'no']).text).toContain('Nothing was changed.')
   expect(await signIn(email)).toBe(200)
-  const changed = command('change-login-email', [email, next.toUpperCase(), 'YES'])
-  expect([changed.status, changed.text]).toEqual([0, expect.stringMatching(/Mira Moved[\s\S]*Changed\./)])
+  // A wrong address is refused at once, and asked for again before the YES.
+  const taken = await makeCompany()
+  const changed = command('change-login-email', [email, 'nonsense', taken.email.toUpperCase(), next.toUpperCase(), 'YES'])
+  expect([changed.status, changed.text]).toEqual([0, expect.stringMatching(/Mira Moved[\s\S]*not an email address[\s\S]*already uses[\s\S]*Type YES[\s\S]*Changed\./)])
   expect([await signIn(email), await signIn(next)]).toEqual([401, 200])
   expect((await db.query('select email from employees where id = $1', [p.id])).rows).toEqual([{ email }])
 
-  const other = await makeCompany()
-  await expect(changeLoginEmail(db, userId, other.email.toUpperCase())).rejects.toThrow('already uses')
+  await expect(changeLoginEmail(db, userId, taken.email.toUpperCase())).rejects.toThrow('already uses')
   await expect(changeLoginEmail(db, userId, 'nonsense')).rejects.toThrow('not an email')
 })
 
@@ -172,11 +173,11 @@ test('a migration that fails names itself and the rule, not the row, and changes
 test('create-company: a wrong answer is explained and asked again, and the owner can sign in', async () => {
   const taken = await makeCompany()
   const email = `first-${taken.companyId}@example.com`
-  const { status, text } = command('create-company', ['First company', 'Macedonia', 'mk', 'Skopje', 'europe/skopje', '02 1', '02 311 1222', 'Olga Owner', 'olga', taken.email.toUpperCase(), email])
-  expect(text).toMatch(/not a country code[\s\S]*time zone is not known[\s\S]*not a phone number in MK[\s\S]*not an email address[\s\S]*already signs in with this[\s\S]*Created/)
+  const { status, text } = command('create-company', ['x'.repeat(5000), 'First company', 'Macedonia', 'mk', 'Skopje', 'europe/skopje', '02 1', '02 311 1222', 'x'.repeat(121), 'Olga Owner', 'olga', taken.email.toUpperCase(), email])
+  expect(text).toMatch(/Use at most 120 characters[\s\S]*not a country code[\s\S]*time zone is not known[\s\S]*not a phone number in MK[\s\S]*Use at most 120 characters[\s\S]*not an email address[\s\S]*already signs in with this[\s\S]*Created/)
   expect(status).toBe(0)
-  const { rows } = await db.query('select c.country, c.time_zone, c.contact_phone, p.role from companies c join employees p on p.company_id = c.id where p.email = $1', [email])
-  expect(rows).toEqual([{ country: 'MK', time_zone: 'Europe/Skopje', contact_phone: '+38923111222', role: 'owner' }])
+  const { rows } = await db.query('select c.name, p.full_name, c.country, c.time_zone, c.contact_phone, p.role from companies c join employees p on p.company_id = c.id where p.email = $1', [email])
+  expect(rows).toEqual([{ name: 'First company', full_name: 'Olga Owner', country: 'MK', time_zone: 'Europe/Skopje', contact_phone: '+38923111222', role: 'owner' }])
   const first = /password (\S+)/.exec(text)![1]!
   expect(await signIn(email, first)).toBe(200)
 })

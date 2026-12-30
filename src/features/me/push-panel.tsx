@@ -48,7 +48,7 @@ export function PushSettings({ vapidKey, appName }: { vapidKey: string; appName:
         {(push.state === 'ask' || push.state === 'off') && (
           <>
             {push.state === 'off' && <p>{t('off')}</p>}
-            <Button busy={push.busy} onClick={push.turnOn}><BellRing aria-hidden /> {t('turnOn')}</Button>
+            <Button variant="secondary" busy={push.busy} onClick={push.turnOn}><BellRing aria-hidden /> {t('turnOn')}</Button>
           </>
         )}
         {push.state === 'on' && (
@@ -78,7 +78,7 @@ export function PushInvitation({ vapidKey }: { vapidKey: string }) {
     setLater(true)
   }
   return (
-    <Panel className="mt-8">
+    <Panel className="mt-8 print:hidden">
       <h2>{t('title')}</h2>
       <p className="mt-1 text-soft">{t('why')} {push.state === 'install-first' && t('installFirst')}</p>
       {push.failed && <Notice tone="error" className="mt-3">{t('failed')}</Notice>}

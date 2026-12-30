@@ -7,6 +7,7 @@ import { editEvent, eventNow, type EventNow } from '@/features/events/edit-event
 import { AppError } from '@/lib/errors'
 import { readLocalTime, writeLocalTime, type LocalTime } from '@/lib/local-time'
 import { requireManager, type Member } from '@/lib/permissions'
+import { mergeEqualLines } from './merge'
 import { gearClashes, stockInWindow, unitsInWindow, type Clash, type StockItem, type UnitChoice, type Window } from './queries'
 import {
   MAX_QUANTITY, type addGearSchema, type addUnitsSchema, type GearTimes, type itemStockSchema, type lineSchema, type removeGearSchema,
@@ -124,7 +125,8 @@ export function setTimes(member: Member, { eventId, lines: shown, times, asOf }:
       const table = line.unitId ? eventUnits : eventBulkItems
       await tx.update(table).set({ ownGearOutAt: times && window.out, ownGearBackAt: times && window.back }).where(eq(table.id, line.lineId))
     }
-    return { clashes: await requireNoConflict(tx, member, event, ids) }
+    const merged = await mergeEqualLines(tx, eventId)
+    return { clashes: await requireNoConflict(tx, member, event, [...ids, ...merged]) }
   })
 }
 

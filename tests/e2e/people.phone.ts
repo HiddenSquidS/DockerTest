@@ -28,6 +28,8 @@ test('people and invitations on a phone, without sideways scrolling', async ({ p
   await expect(page.getByText('Signed up')).toHaveCount(1)
   await expect(page.getByRole('link', { name: '+389 71 234 567' })).toHaveAttribute('href', 'tel:+38971234567')
   await fits(page)
+  const email = page.getByRole('link', { name: `aleksandar.konstantinovski.dimitrievski-${id}@example.com` }).locator('span')
+  expect(await email.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true) // not cut off
   for (const path of ['/settings', '/people/new', '/people/teams', '/forgot-password', '/reset-password']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

@@ -15,7 +15,7 @@ export async function TeamEvents({ events, companyZone, severalTeams }: { events
   if (!events.length) return <Empty title={t('team.none')}>{t('team.noneText')}</Empty>
   return (
     <>
-      <ZoneNote timeZone={companyZone} at={events[0]!.startsAt} />
+      <ZoneNote timeZone={companyZone} at={events[0]!.startsAt} others={events.some((e) => e.timeZone !== companyZone)} className="mb-3" />
       <ul className="overflow-hidden rounded-panel border border-line bg-paper">
         {events.map((e) => (
           <li key={e.id} className="relative grid gap-x-8 gap-y-3 px-4 py-4 not-first:border-t not-first:border-t-line has-[a:hover]:bg-floor sm:px-5 md:grid-cols-[minmax(0,1fr)_16rem]">

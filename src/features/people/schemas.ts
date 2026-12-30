@@ -1,17 +1,16 @@
 import { z } from 'zod'
 import { pickedTeamsSchema } from '@/features/teams/schemas'
 import { isPhone } from '@/lib/phone'
+import { cleanText, text } from '@/lib/text'
 
-/** The messages are keys under people.problems. */
-const text = (max: number) => z.string().trim().max(max, 'tooLong')
-
-export const NAME_LENGTH = 120
-export const fullName = text(NAME_LENGTH).min(1, 'name')
+// The messages are keys under people.problems, for readProblem().
+export const fullName = text(120).min(1, 'name')
+export const optionalEmail = text(254).refine((email) => email === '' || z.email().safeParse(email).success, 'email')
 
 const details = {
   fullName,
   role: z.enum(['owner', 'manager', 'employee']),
-  email: z.union([z.literal(''), z.email('email').max(254, 'tooLong')], 'email'),
+  email: optionalEmail,
   phone: text(40),
   notes: text(2000),
   /** For a manager, and only an owner decides it: they see only the events and people of their teams (BR-18). */
@@ -32,11 +31,21 @@ export const personFormSchema = (country: string, needsTeam: (input: PersonValue
     .refine((input) => !needsTeam(input) || input.teams.chosen.length > 0, { path: ['teams'], error: 'team_needed', when: () => true })
 
 export const personSchema = z.object({ id: z.uuid() })
-export const editPersonSchema = z.object({ id: z.uuid(), ...details })
+/** Everything the form holds, as it is saved: what `was` compares (src/lib/unchanged.ts). `teams`: their ids */
+const savedPerson = z.object({
+  fullName: z.string(), role: details.role, email: z.string().nullable(), phone: z.string().nullable(), notes: z.string().nullable(),
+  seesOnlyTeams: z.boolean(), teams: z.array(z.uuid()),
+})
+export type SavedPerson = z.infer<typeof savedPerson>
+export const editPersonSchema = z.object({ id: z.uuid(), was: savedPerson, ...details })
 /** `shiftIds` are the shifts the manager was shown before confirming (BR-12). */
-export const deactivateSchema = z.object({ id: z.uuid(), shiftIds: z.array(z.uuid()) })
+export const deactivateSchema = z.object({ id: z.uuid(), shiftIds: z.array(z.uuid()).max(5000) })
 export const inviteSchema = z.object({ id: z.uuid(), by: z.enum(['email', 'link']) })
-export const acceptSchema = z.object({ token: z.string(), password: z.string().max(128) })
 
-/** The limits of the login library, as keys under people.auth. */
-export const passwordProblem = (password: string) => (password.length < 12 ? 'passwordShort' : password.length > 128 ? 'passwordLong' : null)
+const PASSWORD_LENGTH = 128
+/** The limits of the login library and our own, as keys under people.auth. Every form that sets a password shows it. */
+export const passwordProblem = (password: string) =>
+  password.length < 12 ? 'passwordShort' : password.length > PASSWORD_LENGTH ? 'passwordLong' : cleanText(password) ? null : 'passwordBlank'
+/** One that is too short has an error of its own, from the login library. */
+export const newPassword = z.string().max(PASSWORD_LENGTH).refine((password) => cleanText(password) !== '')
+export const acceptSchema = z.object({ token: z.string(), password: newPassword })

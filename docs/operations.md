@@ -270,7 +270,7 @@ docker compose exec db psql -U postgres -d eventapp -c "SELECT channel, status, 
 | Codes beginning with `google_` | About sign-in with Google or calendars, not messages | Section 17 |
 | `..._internal` | A fault in the app | Send the log to the programmer |
 | `skipped` with `no_device`, `no_address`, `sms_off` | The person has no notifications turned on, no email or no phone, or SMS is off | Nothing is broken |
-| `skipped` with `outdated`, `inactive` | It was no longer true, or the person was deactivated | Nothing: this is intended |
+| `skipped` with `outdated`, `outdated_unknown`, `inactive` | It was no longer true or already said, or the person was deactivated | Nothing: this is intended |
 | `failed` with `expired` | It waited longer than 24 hours | Tell the people yourself |
 
 Failures are tried again after 1, 2, 5, 15 and 30 minutes, then every hour, for 24 hours. After you have corrected a setting (`docker compose up -d --wait`), waiting messages leave by themselves within the hour.

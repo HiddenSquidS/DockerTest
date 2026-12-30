@@ -20,10 +20,14 @@ export async function readCopy(): Promise<SavedCopy | null> {
   return copy && isUsable(copy, stored.get(PERSON_KEY), Date.now()) ? copy : null
 }
 
-/** At sign-out, and whenever a page for signed-out people opens. */
+/** At sign-out, and whenever a page for signed-out people opens. Also the messages still shown on the phone: the next person could read them. */
 export async function forgetCopy(): Promise<void> {
   stored.remove(PERSON_KEY)
   try {
     await window.caches?.delete(COPY_CACHE)
   } catch {} // storing is blocked, so there is no copy either
+  try {
+    const shown = await (await navigator.serviceWorker?.getRegistration())?.getNotifications?.()
+    shown?.forEach((message) => message.close())
+  } catch {} // the browser shows none
 }

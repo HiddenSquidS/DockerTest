@@ -1,4 +1,14 @@
 import type { Client } from 'pg'
+import { WrongAnswer } from './ask'
+
+/** The address as it is saved, if this login can have it */
+export async function newLoginEmail(db: Client, userId: string, email: string): Promise<string> {
+  const address = email.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new WrongAnswer('This is not an email address.')
+  const taken = await db.query('select from auth.users where lower(email) = $1 and id <> $2', [address, userId])
+  if (taken.rowCount) throw new WrongAnswer('Another login already uses this address.')
+  return address
+}
 
 /**
  * Changes the address someone signs in with. The password and open sessions stay; reset links to the old address stop working.
@@ -7,12 +17,9 @@ import type { Client } from 'pg'
  * Google account is recognised by its address (FR-ACC-7). Says how they signed in until now.
  */
 export async function changeLoginEmail(db: Client, userId: string, email: string): Promise<{ google: boolean; password: boolean }> {
-  const address = email.trim().toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('This is not an email address.')
   await db.query('begin')
   try {
-    const taken = await db.query('select from auth.users where lower(email) = $1 and id <> $2', [address, userId])
-    if (taken.rowCount) throw new Error('Another login already uses this address.')
+    const address = await newLoginEmail(db, userId, email)
     const old = await db.query<{ email: string }>('select lower(email) as email from auth.users where id = $1 for update', [userId])
     if (!old.rows[0]) throw new Error('No such login')
     await db.query('update auth.users set email = $2, updated_at = now() where id = $1', [userId, address])

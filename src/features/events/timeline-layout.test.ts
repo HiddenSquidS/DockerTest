@@ -38,6 +38,31 @@ describe('axis', () => {
     for (const [i, d] of named.entries()) expect((named[i + 1]?.x ?? 100) - d.x).toBeGreaterThanOrEqual(13)
   })
 
+  // Once a mistyped year drew a line for every day until then, and the server answered nobody meanwhile.
+  test.each([
+    ['2027-06-01T08:00', '2027-07-02T07:00', 'day'], ['2027-06-01T08:00', '2027-09-30T14:00', 'week'], ['2027-06-01T08:00', '2028-05-30T14:00', 'month'],
+    ['2027-06-01T08:00', '2072-06-01T14:00', 'year'], ['2027-06-01T08:00', '9999-12-31T14:00', 'year'], ['0207-06-01T08:00', '2027-06-01T14:00', 'year'],
+  ])('from %s to %s there are few marks, one for each %s, and names that fit', (from, to, unit) => {
+    const a = axis(from, to)
+    expect(a.unit).toBe(unit)
+    expect(a.hours).toEqual([])
+    expect(a.days.length).toBeLessThanOrEqual(33)
+    expect(a.days.map((d) => d.x)).toEqual(a.days.map((d) => d.x).sort((x, y) => x - y))
+    expect([a.from <= at(from), a.to >= at(to)]).toEqual([true, true])
+    for (const size of ['wide', 'narrow'] as const) {
+      const named = a.days.filter((d) => d[size])
+      expect(named.length).toBeGreaterThan(2)
+      for (const [i, d] of named.entries()) expect((named[i + 1]?.x ?? 103) - d.x).toBeGreaterThanOrEqual(13.9)
+    }
+  })
+
+  test('weeks begin on Mondays, months on the first, years in January', () => {
+    const starts = (to: string) => axis('2027-06-03T08:00', to).days.slice(0, 3).map((d) => toLocal(d.at, zone))
+    expect(starts('2027-08-20T08:00')).toEqual(['2027-06-03T00:00', '2027-06-07T00:00', '2027-06-14T00:00'])
+    expect(starts('2028-06-01T08:00')).toEqual(['2027-06-03T00:00', '2027-07-01T00:00', '2027-08-01T00:00'])
+    expect(starts('2097-06-01T08:00')).toEqual(['2027-06-03T00:00', '2028-01-01T00:00', '2031-01-01T00:00'])
+  })
+
   test('a short first evening gives its label up for the day after it', () => {
     expect(axis('2027-06-11T23:30', '2027-06-12T09:00').days.map((d) => d.narrow)).toEqual([false, true])
   })

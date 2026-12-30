@@ -1,6 +1,6 @@
 {
   "app": "Backline",
-  "appDescription": "Events, crew and equipment in one place",
+  "appDescription": "Events, crew and gear in one place",
   "skipToContent": "Skip to content",
   "close": "Close",
   "keep": "Go back",
@@ -14,6 +14,12 @@
   "reload": "Reload",
   "more": "More",
   "loading": "Loading",
+  "updated": "The app was updated. Reload the page once you have finished here.",
+  "leave": {
+    "title": "Leave without saving?",
+    "text": "What you typed here is not saved yet.",
+    "confirm": "Leave without saving"
+  },
   "nav": {
     "label": "Main menu",
     "home": "Home",
@@ -53,6 +59,7 @@
     "forgot": "Forgot your password?",
     "wrong": "This email and password do not match. Check both and try again.",
     "tooMany": "Too many attempts. Wait 15 minutes, or set a new password.",
+    "busy": "Too many sign-ins from your network at once. Wait a minute and try again.",
     "failed": "Could not reach the server. Check your connection and try again.",
     "deactivated": "This login no longer has access. Contact your company."
   },
@@ -74,6 +81,7 @@
     "twice": "The clocks go back that night, so this time happens twice. Which one do you mean?",
     "earlier": "The first one, before the clocks go back",
     "later": "The second one, after the clocks go back",
-    "zone": "All times are local times in {zone}."
+    "zone": "All times are local times in {zone}.",
+    "zoneOthers": "Times are local times in {zone}, except where another place is named."
   }
 }

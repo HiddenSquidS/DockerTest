@@ -1,9 +1,9 @@
 import { useTranslations } from 'next-intl'
 import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { formatDay, formatRange, formatTime } from '@/lib/time'
+import { formatDay, formatRange, formatTime, toLocal } from '@/lib/time'
 import type { Answer } from './queries'
-import { groupByTimes, layoutAxis, type Axis, type Span } from './timeline-layout'
+import { groupByTimes, layoutAxis, type Axis, type Span, type Unit } from './timeline-layout'
 
 export type TimelineProps = {
   timeZone: string
@@ -60,8 +60,7 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
       <div aria-hidden className={cn('relative tabular-nums text-xs leading-5 mx-3 lg:mr-5 lg:ml-[17rem]', axis.hours.length ? 'lg:h-11' : 'lg:h-6', axis.hours.some((h) => h.narrow) ? 'h-11' : 'h-6')}>
         {axis.days.map((d) => (
           <span key={d.at.getTime()} style={{ left: `${d.x}%` }} className={cn('absolute top-0 font-medium whitespace-nowrap', d.x > 0 && 'pl-1.5', !d.narrow && !d.wide && 'hidden', d.narrow !== d.wide && (d.wide ? 'hidden lg:inline' : 'lg:hidden'))}>
-            {formatDay(d.at, timeZone).split(' ').slice(0, 2).join(' ')}
-            <span className="hidden xl:inline"> {formatDay(d.at, timeZone).split(' ')[2]}</span>
+            <DayLabel at={d.at} timeZone={timeZone} unit={axis.unit} />
           </span>
         ))}
         {axis.hours.filter((h) => h.named).map((h, i, { length }) => (
@@ -85,6 +84,15 @@ export function Timeline({ timeZone, status, show, gear, shifts, ownTimes, now }
   )
 }
 
+/** "Fri 11", with the month where there is room; "14 Jun" for a week, "Jun" or "Jun 2028" for a month, "2028" for a year. */
+function DayLabel({ at, timeZone, unit }: { at: Date; timeZone: string; unit: Unit }) {
+  const [weekday, day, month, year] = formatDay(at, timeZone).split(' ')
+  if (unit === 'year') return toLocal(at, timeZone).slice(0, 4)
+  if (unit === 'month') return [month, year].filter(Boolean).join(' ')
+  if (unit === 'week') return `${day} ${month}`
+  return <>{weekday} {day}<span className="hidden xl:inline"> {month}</span></>
+}
+
 const percent = ({ left, width }: { left: number; width: number }): CSSProperties => ({ left: `${left}%`, width: `${width}%` })
 const Bar = ({ className }: { className: string }) => <span className={cn('w-full rounded-full', className)} />
 
@@ -104,7 +112,7 @@ function ShiftBar({ status, answers = [] }: { status: TimelineProps['status']; a
   )
 }
 
-/** One row of the picture: lines at midnight and at the hours, the time of the event as a beam behind, and now. */
+/** One row of the picture: lines at midnight (or at weeks, months and years) and at the hours, the time of the event as a beam behind, and now. */
 function Track({ axis, show, nowAt, children }: { axis: Axis; show: Span; nowAt: number | null; children: ReactNode }) {
   return (
     <div aria-hidden className="relative min-h-10 mx-3 lg:mr-5 lg:ml-0 lg:min-h-14">

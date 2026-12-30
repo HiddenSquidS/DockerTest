@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { useAction } from '@/components/use-action'
+import { cleanText } from '@/lib/text'
 import { createTeam } from './actions'
 import { TeamForm } from './team-form'
 
@@ -17,7 +18,7 @@ export function NewTeam() {
   const [open, setOpen] = useState(false)
   const create = useAction(async (input: { name: string }) => {
     const result = await createTeam(input)
-    if (result.ok) toast.success(t('form.created', { name: input.name.trim() }))
+    if (result.ok) toast.success(t('form.created', { name: cleanText(input.name) }))
     return result
   }, {
     onDone: ({ id }) => {
