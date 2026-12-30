@@ -294,21 +294,22 @@ describe('assigning', () => {
 
   test('two people with one name are told apart: by team, else by phone, and only among those the member sees', async () => {
     const w = await world()
-    const [one, two] = [await w.a.person({ fullName: 'Ivan Isti', phone: '+38970111111' }), await w.a.person({ fullName: 'ivan  isti', phone: '+38970222222' })]
+    // Written so that they stand in this order whatever language the database sorts in
+    const [one, two] = [await w.a.person({ fullName: 'Ivan  Isti', phone: '+38970111111' }), await w.a.person({ fullName: 'ivan isti', phone: '+38970222222' })]
     const names = async (member = w.a.owner) => (await getCrew(member, w.event.id)).candidates.map((c) => c.name.toLowerCase()).filter((name) => name.startsWith('ivan'))
-    expect(await names()).toEqual(['ivan isti (+389 70 111 111)', 'ivan  isti (+389 70 222 222)'])
+    expect(await names()).toEqual(['ivan  isti (+389 70 111 111)', 'ivan isti (+389 70 222 222)'])
     const boss = await w.a.person({ fullName: 'Lea' })
     const [sound, light] = [await w.a.team('Sound', [one, boss], [boss]), await w.a.team('Light', [two])]
     await w.a.eventTeam(w.event, sound, light)
-    expect(await names()).toEqual(['ivan isti (sound)', 'ivan  isti (light)'])
-    expect(await names(await w.a.memberNow(boss))).toEqual(['ivan isti'])
+    expect(await names()).toEqual(['ivan  isti (sound)', 'ivan isti (light)'])
+    expect(await names(await w.a.memberNow(boss))).toEqual(['ivan  isti'])
     await w.assign(w.shift, [one, two])
-    expect((await getCrew(w.a.owner, w.event.id)).shifts[0]!.crew.map((c) => c.name)).toEqual(['Ivan Isti (Sound)', 'ivan  isti (Light)'])
-    expect((await getCrew(await w.a.memberNow(boss), w.event.id)).shifts[0]!.crew.map((c) => [c.name, c.mine])).toEqual([['Ivan Isti', true], ['ivan  isti', false]])
-    expect((await tryConfirm(w.a.owner, { eventId: w.event.id, version: (await w.a.run((tx) => tx.select().from(events).where(eq(events.id, w.event.id))))[0]!.version })).told.map((p) => p.name)).toEqual(['Ivan Isti (Sound)', 'ivan  isti (Light)'])
-    expect(await refused(w.assign(w.shift, [one]))).toMatchObject({ details: { people: ['Ivan Isti (Sound)'] } })
+    expect((await getCrew(w.a.owner, w.event.id)).shifts[0]!.crew.map((c) => c.name)).toEqual(['Ivan  Isti (Sound)', 'ivan isti (Light)'])
+    expect((await getCrew(await w.a.memberNow(boss), w.event.id)).shifts[0]!.crew.map((c) => [c.name, c.mine])).toEqual([['Ivan  Isti', true], ['ivan isti', false]])
+    expect((await tryConfirm(w.a.owner, { eventId: w.event.id, version: (await w.a.run((tx) => tx.select().from(events).where(eq(events.id, w.event.id))))[0]!.version })).told.map((p) => p.name)).toEqual(['Ivan  Isti (Sound)', 'ivan isti (Light)'])
+    expect(await refused(w.assign(w.shift, [one]))).toMatchObject({ details: { people: ['Ivan  Isti (Sound)'] } })
     await w.confirm(w.event.id)
-    expect((await getAttention(w.a.owner, w.event.id))[0]!.causes).toMatchObject([{ kind: 'waiting', names: ['Ivan Isti (Sound)', 'ivan  isti (Light)'] }])
+    expect((await getAttention(w.a.owner, w.event.id))[0]!.causes).toMatchObject([{ kind: 'waiting', names: ['Ivan  Isti (Sound)', 'ivan isti (Light)'] }])
   })
 })
 
